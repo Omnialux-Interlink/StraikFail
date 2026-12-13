@@ -27,11 +27,14 @@ import {
   Sparkles,
   Film,
   Link2,
+  MapPin,
+  Plus,
+  RotateCcw,
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import {
   PROFILE_PUBLIC_SELECT,
-  fetchOwnExternalContacts,
+  fetchOwnPrivateProfileData,
   getErrorMessage,
   normalizeUserProfile,
   normalizeDiscoveryFeedRow,
@@ -49,6 +52,17 @@ import {
   formatCityLabel,
   extractStorageRelativePath,
 } from './lib/profileUtils';
+import {
+  SPAIN_PROVINCES,
+  normalizeSpanishSearchText,
+  searchSpainCities,
+  registerSpainMunicipality,
+} from './lib/spainMunicipalities';
+import {
+  canImmediatelyDeleteRemovedUrl,
+  computeStagedPathsToCleanupOnDiscard,
+  computeStoragePathsToDeleteAfterSave,
+} from './lib/storageSyncUtils';
 import {
   GENRE_TYPES,
   CULTURAL_WORK_CATEGORIES,
@@ -151,6 +165,17 @@ export default function App() {
   const [draftCityId, setDraftCityId] = useState<number | null>(null);
   const [citySearchQuery, setCitySearchQuery] = useState<string>('');
   const [showCityDropdown, setShowCityDropdown] = useState<boolean>(false);
+  const [remoteCities, setRemoteCities] = useState<CitySpain[]>([]);
+  const [searchingCities, setSearchingCities] = useState<boolean>(false);
+  const [showCustomCityForm, setShowCustomCityForm] = useState<boolean>(false);
+  const [customCityName, setCustomCityName] = useState<string>('');
+  const [customCityProvince, setCustomCityProvince] = useState<string>(
+    SPAIN_PROVINCES[0]?.name ?? 'Madrid'
+  );
+  const [registeringCustomCity, setRegisteringCustomCity] =
+    useState<boolean>(false);
+  const [hasUnsavedProfileChanges, setHasUnsavedProfileChanges] =
+    useState<boolean>(false);
   const [draftOwnDisciplines, setDraftOwnDisciplines] = useState<
     DisciplineSelection[]
   >([]);
@@ -206,8 +231,14 @@ export default function App() {
   const blockedUserIdsRef = useRef<Set<string>>(new Set());
   const preloadedImageUrlsRef = useRef<Set<string>>(new Set());
   const isProfileDirtyRef = useRef<boolean>(false);
+  const stagedUploadsRef = useRef<Set<string>>(new Set());
   const syncedProfileIdRef = useRef<string | null>(null);
   const snackbarTimerRef = useRef<number | null>(null);
+
+  const markProfileDirty = useCallback(() => {
+    isProfileDirtyRef.current = true;
+    setHasUnsavedProfileChanges(true);
+  }, []);
 
   const currentUserId = session?.user?.id ?? null;
 
@@ -286,7 +317,11 @@ export default function App() {
     blockedUserIdsRef.current.clear();
     preloadedImageUrlsRef.current.clear();
     isProfileDirtyRef.current = false;
+    stagedUploadsRef.current.clear();
     syncedProfileIdRef.current = null;
+    setHasUnsavedProfileChanges(false);
+    setShowCustomCityForm(false);
+    setRemoteCities([]);
     setCurrentProfile(null);
     setDiscoveryFeed([]);
     setMatches([]);
@@ -352,12 +387,12 @@ export default function App() {
     };
   }, [showSnackbar, resetLocalSessionState]);
 
-  // 3. Cargar catálogo `cities_spain` y perfil del usuario autenticado desde Supabase
+  // 3. Cargar catálogo `cities_spain` y perfil del usuario autenticado (público + campos privados vía RPC)
   const fetchCitiesAndProfile = useCallback(
     async (userId: string): Promise<boolean> => {
       setLoadingProfile(true);
       try {
-        const [citiesRes, profileRes, ownContacts] = await Promise.all([
+        const [citiesRes, profileRes, ownPrivateData] = await Promise.all([
           supabase
             .from('cities_spain')
             .select('id, name, province, latitude, longitude')
@@ -367,7 +402,7 @@ export default function App() {
             .select(PROFILE_PUBLIC_SELECT)
             .eq('id', userId)
             .maybeSingle(),
-          fetchOwnExternalContacts().catch(() => null),
+          fetchOwnPrivateProfileData().catch(() => null),
         ]);
 
         const loadedCities = (citiesRes.data as CitySpain[] | null) ?? [];
@@ -391,7 +426,13 @@ export default function App() {
         if (profileRes.data) {
           const normalizedProfile = normalizeUserProfile({
             ...(profileRes.data as unknown as UserProfile),
-            external_contacts: ownContacts,
+            favorite_photo_url: ownPrivateData?.favorite_photo_url ?? null,
+            proud_photo_url: ownPrivateData?.proud_photo_url ?? null,
+            proud_photo_caption: ownPrivateData?.proud_photo_caption ?? null,
+            favorite_cultural_work:
+              ownPrivateData?.favorite_cultural_work ?? null,
+            external_contacts: ownPrivateData?.external_contacts ?? null,
+            seeking_disciplines: ownPrivateData?.seeking_disciplines ?? [],
           });
           setCurrentProfile(normalizedProfile);
           return true;
@@ -422,6 +463,8 @@ export default function App() {
     if (!currentProfile) {
       syncedProfileIdRef.current = null;
       isProfileDirtyRef.current = false;
+      stagedUploadsRef.current.clear();
+      setHasUnsavedProfileChanges(false);
       setDraftName('');
       setDraftBio('');
       setDraftCityId(null);
@@ -457,6 +500,7 @@ export default function App() {
 
     syncedProfileIdRef.current = currentProfile.id;
     isProfileDirtyRef.current = false;
+    setHasUnsavedProfileChanges(false);
     setDraftName(currentProfile.full_name || '');
     setDraftBio(currentProfile.bio || '');
     setDraftCityId(currentProfile.city_id ?? null);
@@ -512,8 +556,14 @@ export default function App() {
     uploadingUnlockableSlot,
   ]);
 
-  // Indicador booleano estable de perfil apto para descubrimiento (ciudad + disciplina ampliada/Solo quedar o instrumento)
-  const hasValidDiscoveryProfile = isDiscoveryProfileReady(currentProfile);
+  // Indicadores de preparación del perfil para descubrimiento (modo radio por municipio o modo nacional "Toda España")
+  const hasDiscoveryDisciplines = isDiscoveryProfileReady(currentProfile, {
+    allowWithoutCity: true,
+  });
+  const hasProfileCity = Boolean(currentProfile?.city_id);
+  const hasValidDiscoveryProfile = isDiscoveryProfileReady(currentProfile, {
+    allowWithoutCity: isAllSpain,
+  });
 
   // Derivación unificada de instrumentos, nivel general y disponibilidad musical desde `draftOwnDisciplines`
   const derivedDraftLegacyMusic = useMemo(
@@ -532,21 +582,21 @@ export default function App() {
   // Edición unificada: `CategorySelector` es la única fuente de verdad para disciplinas, instrumentos y niveles
   const handleChangeDraftOwnDisciplines = useCallback(
     (nextOwn: DisciplineSelection[]) => {
-      isProfileDirtyRef.current = true;
+      markProfileDirty();
       setDraftOwnDisciplines(nextOwn);
       if (!hasSelectedMusicDiscipline(nextOwn)) {
         setDraftGenres([]);
       }
     },
-    []
+    [markProfileDirty]
   );
 
   const handleChangeDraftSeekingDisciplines = useCallback(
     (nextSeeking: DisciplineSelection[]) => {
-      isProfileDirtyRef.current = true;
+      markProfileDirty();
       setDraftSeekingDisciplines(nextSeeking);
     },
-    []
+    [markProfileDirty]
   );
 
   // Manejadores de filtros en la vista Explorar
@@ -1129,7 +1179,10 @@ export default function App() {
         ? citiesCatalog.find((c) => c.id === partner.city_id)
         : undefined;
 
-      const distanceKm = calculateHaversineDistanceKm(myCity, theirCity);
+      const distanceKm =
+        myCity && theirCity
+          ? calculateHaversineDistanceKm(myCity, theirCity)
+          : null;
 
       setInspectedPartnerProfile({
         id: partner.id,
@@ -1143,7 +1196,7 @@ export default function App() {
         genres: partner.genres,
         media_urls: partner.media_urls,
         disciplines_profile: partner.disciplines_profile ?? [],
-        seeking_disciplines: partner.seeking_disciplines ?? [],
+        seeking_disciplines: [],
         distance_km: distanceKm,
       });
     },
@@ -1381,6 +1434,7 @@ export default function App() {
           data: { publicUrl },
         } = supabase.storage.from(MEDIA_BUCKET_NAME).getPublicUrl(storagePath);
 
+        stagedUploadsRef.current.add(publicUrl);
         newlyUploaded.push({
           url: publicUrl,
           type: resolveMediaTypeFromMime(file.type),
@@ -1389,9 +1443,11 @@ export default function App() {
       }
 
       if (newlyUploaded.length > 0) {
-        isProfileDirtyRef.current = true;
+        markProfileDirty();
         setDraftMedia((prev) => [...prev, ...newlyUploaded]);
-        showSnackbar('Archivo(s) subido(s) correctamente.');
+        showSnackbar(
+          'Archivo(s) subido(s). Pulsa "Guardar perfil" para confirmar los cambios.'
+        );
       }
     } catch (err: unknown) {
       showSnackbar(
@@ -1406,38 +1462,106 @@ export default function App() {
     }
   };
 
+  // Retirada segura de archivo multimedia:
+  // Si el archivo ya estaba guardado en BD, NO se borra de Storage hasta que "Guardar perfil" tenga éxito.
+  // Solo se elimina de inmediato si era una subida temporal aún no guardada.
   const handleRemoveMediaItem = async (item: MediaItem) => {
     if (!currentUserId) return;
 
-    try {
+    const nextDraftMedia = draftMedia.filter((m) => m.url !== item.url);
+    const persistedBaseline = {
+      mediaUrls: currentProfile?.media_urls ?? [],
+      favoritePhotoUrl: currentProfile?.favorite_photo_url ?? null,
+      proudPhotoUrl: currentProfile?.proud_photo_url ?? null,
+    };
+
+    const shouldDeleteImmediately = canImmediatelyDeleteRemovedUrl({
+      url: item.url,
+      persistedBaseline,
+      stagedUrlsDuringEdit: Array.from(stagedUploadsRef.current),
+      nextDraftSnapshot: {
+        mediaUrls: nextDraftMedia,
+        favoritePhotoUrl: draftFavoritePhotoUrl.trim() || null,
+        proudPhotoUrl: draftProudPhotoUrl.trim() || null,
+      },
+    });
+
+    if (shouldDeleteImmediately) {
       const relativePath = extractStorageRelativePath(
         item.url,
         currentUserId,
         MEDIA_BUCKET_NAME
       );
       if (relativePath) {
-        const { error } = await supabase.storage
-          .from(MEDIA_BUCKET_NAME)
-          .remove([relativePath]);
-        if (error) {
-          showSnackbar(
-            `Error al eliminar archivo de Storage: ${error.message}`,
-            'error'
-          );
-          return;
+        try {
+          await supabase.storage.from(MEDIA_BUCKET_NAME).remove([relativePath]);
+        } catch {
+          // Limpieza best-effort de archivo temporal no persistido
         }
       }
-      isProfileDirtyRef.current = true;
-      setDraftMedia((prev) => prev.filter((m) => m.url !== item.url));
-    } catch (err: unknown) {
-      showSnackbar(
-        `Error de red al eliminar archivo: ${getErrorMessage(err)}`,
-        'error'
-      );
+      stagedUploadsRef.current.delete(item.url);
+    }
+
+    markProfileDirty();
+    setDraftMedia(nextDraftMedia);
+  };
+
+  // Retirada segura de foto desbloqueable (preserva archivos ya guardados en Storage hasta confirmar guardado)
+  const handleClearUnlockablePhoto = async (slot: 'favorite' | 'proud') => {
+    const targetUrl =
+      slot === 'favorite'
+        ? draftFavoritePhotoUrl.trim()
+        : draftProudPhotoUrl.trim();
+
+    if (currentUserId && targetUrl) {
+      const persistedBaseline = {
+        mediaUrls: currentProfile?.media_urls ?? [],
+        favoritePhotoUrl: currentProfile?.favorite_photo_url ?? null,
+        proudPhotoUrl: currentProfile?.proud_photo_url ?? null,
+      };
+      const shouldDeleteImmediately = canImmediatelyDeleteRemovedUrl({
+        url: targetUrl,
+        persistedBaseline,
+        stagedUrlsDuringEdit: Array.from(stagedUploadsRef.current),
+        nextDraftSnapshot: {
+          mediaUrls: draftMedia,
+          favoritePhotoUrl:
+            slot === 'favorite' ? null : draftFavoritePhotoUrl.trim() || null,
+          proudPhotoUrl:
+            slot === 'proud' ? null : draftProudPhotoUrl.trim() || null,
+        },
+      });
+
+      if (shouldDeleteImmediately) {
+        const relativePath = extractStorageRelativePath(
+          targetUrl,
+          currentUserId,
+          MEDIA_BUCKET_NAME
+        );
+        if (relativePath) {
+          try {
+            await supabase.storage
+              .from(MEDIA_BUCKET_NAME)
+              .remove([relativePath]);
+          } catch {
+            // Limpieza best-effort de subida temporal
+          }
+        }
+        stagedUploadsRef.current.delete(targetUrl);
+      }
+    }
+
+    markProfileDirty();
+    if (slot === 'favorite') {
+      setDraftFavoritePhotoUrl('');
+    } else {
+      setDraftProudPhotoUrl('');
+      setDraftProudPhotoCaption('');
     }
   };
 
-  // Subida directa de fotografía desbloqueable permanente ("Foto favorita" o "Foto de logro/orgullo") al bucket `profile-media`
+  // Subida directa de fotografía desbloqueable permanente ("Foto favorita" o "Foto de logro/orgullo")
+  // Flujo transaccional: nunca borra la foto previamente persistida hasta que `profiles.upsert` tenga éxito.
   const handleUploadUnlockablePhoto = async (
     slot: 'favorite' | 'proud',
     e: React.ChangeEvent<HTMLInputElement>
@@ -1467,10 +1591,6 @@ export default function App() {
       slot === 'favorite'
         ? draftFavoritePhotoUrl.trim()
         : draftProudPhotoUrl.trim();
-    const otherSlotUrl =
-      slot === 'favorite'
-        ? draftProudPhotoUrl.trim()
-        : draftFavoritePhotoUrl.trim();
 
     setUploadingUnlockableSlot(slot);
     try {
@@ -1496,31 +1616,49 @@ export default function App() {
         data: { publicUrl },
       } = supabase.storage.from(MEDIA_BUCKET_NAME).getPublicUrl(storagePath);
 
-      if (
-        previousUrl &&
-        previousUrl !== publicUrl &&
-        previousUrl !== otherSlotUrl &&
-        !draftMedia.some((item) => item.url === previousUrl)
-      ) {
-        const previousRelativePath = extractStorageRelativePath(
-          previousUrl,
-          currentUserId,
-          MEDIA_BUCKET_NAME
-        );
-        if (previousRelativePath && previousRelativePath !== storagePath) {
-          const { error: removeError } = await supabase.storage
-            .from(MEDIA_BUCKET_NAME)
-            .remove([previousRelativePath]);
-          if (removeError) {
-            console.warn(
-              'No se pudo eliminar la fotografía desbloqueable previa en Storage:',
-              removeError.message
-            );
+      stagedUploadsRef.current.add(publicUrl);
+
+      // Si se sustituye una subida temporal anterior aún no persistida en BD, limpiarla sin tocar fotos guardadas
+      if (previousUrl && previousUrl !== publicUrl) {
+        const persistedBaseline = {
+          mediaUrls: currentProfile?.media_urls ?? [],
+          favoritePhotoUrl: currentProfile?.favorite_photo_url ?? null,
+          proudPhotoUrl: currentProfile?.proud_photo_url ?? null,
+        };
+        const shouldCleanupStagedPrevious = canImmediatelyDeleteRemovedUrl({
+          url: previousUrl,
+          persistedBaseline,
+          stagedUrlsDuringEdit: Array.from(stagedUploadsRef.current),
+          nextDraftSnapshot: {
+            mediaUrls: draftMedia,
+            favoritePhotoUrl:
+              slot === 'favorite'
+                ? publicUrl
+                : draftFavoritePhotoUrl.trim() || null,
+            proudPhotoUrl:
+              slot === 'proud' ? publicUrl : draftProudPhotoUrl.trim() || null,
+          },
+        });
+        if (shouldCleanupStagedPrevious) {
+          const previousRelativePath = extractStorageRelativePath(
+            previousUrl,
+            currentUserId,
+            MEDIA_BUCKET_NAME
+          );
+          if (previousRelativePath && previousRelativePath !== storagePath) {
+            try {
+              await supabase.storage
+                .from(MEDIA_BUCKET_NAME)
+                .remove([previousRelativePath]);
+            } catch {
+              // Limpieza best-effort de archivo temporal reemplazado
+            }
           }
+          stagedUploadsRef.current.delete(previousUrl);
         }
       }
 
-      isProfileDirtyRef.current = true;
+      markProfileDirty();
       if (slot === 'favorite') {
         setDraftFavoritePhotoUrl(publicUrl);
         showSnackbar(
@@ -1543,6 +1681,85 @@ export default function App() {
     }
   };
 
+  // Descartar cambios no guardados: limpia únicamente subidas temporales sin borrar ningún archivo ya guardado
+  const handleDiscardProfileChanges = useCallback(async () => {
+    if (!currentProfile) return;
+
+    if (currentUserId && stagedUploadsRef.current.size > 0) {
+      const stagedToCleanup = computeStagedPathsToCleanupOnDiscard({
+        userId: currentUserId,
+        persistedBaseline: {
+          mediaUrls: currentProfile.media_urls,
+          favoritePhotoUrl: currentProfile.favorite_photo_url ?? null,
+          proudPhotoUrl: currentProfile.proud_photo_url ?? null,
+        },
+        stagedUrlsDuringEdit: Array.from(stagedUploadsRef.current),
+        bucketName: MEDIA_BUCKET_NAME,
+      });
+
+      if (stagedToCleanup.length > 0) {
+        try {
+          await supabase.storage.from(MEDIA_BUCKET_NAME).remove(stagedToCleanup);
+        } catch {
+          // Limpieza best-effort de archivos temporales descartados
+        }
+      }
+    }
+
+    stagedUploadsRef.current.clear();
+    isProfileDirtyRef.current = false;
+    setHasUnsavedProfileChanges(false);
+    setShowCustomCityForm(false);
+
+    setDraftName(currentProfile.full_name || '');
+    setDraftBio(currentProfile.bio || '');
+    setDraftCityId(currentProfile.city_id ?? null);
+    const hydratedOwn =
+      currentProfile.disciplines_profile &&
+      currentProfile.disciplines_profile.length > 0
+        ? currentProfile.disciplines_profile
+        : buildLegacyDisciplinesFromInstruments(
+            currentProfile.instruments,
+            currentProfile.level
+          );
+    setDraftOwnDisciplines(hydratedOwn);
+    setDraftSeekingDisciplines(currentProfile.seeking_disciplines ?? []);
+    setDraftGenres(
+      hasSelectedMusicDiscipline(hydratedOwn) ? currentProfile.genres : []
+    );
+    setDraftMedia(currentProfile.media_urls);
+    setDraftFavoritePhotoUrl(currentProfile.favorite_photo_url || '');
+    setDraftProudPhotoUrl(currentProfile.proud_photo_url || '');
+    setDraftProudPhotoCaption(currentProfile.proud_photo_caption || '');
+    setDraftCulturalCategory(
+      currentProfile.favorite_cultural_work?.category || 'Canción'
+    );
+    setDraftCulturalTitle(currentProfile.favorite_cultural_work?.title || '');
+    setDraftCulturalNote(currentProfile.favorite_cultural_work?.note || '');
+    setDraftContactInstagram(currentProfile.external_contacts?.instagram || '');
+    setDraftContactWhatsapp(currentProfile.external_contacts?.whatsapp || '');
+    setDraftContactTelegram(currentProfile.external_contacts?.telegram || '');
+    setDraftContactOtherLabel(
+      currentProfile.external_contacts?.other_label || ''
+    );
+    setDraftContactOtherValue(
+      currentProfile.external_contacts?.other_value || ''
+    );
+
+    if (currentProfile.cities_spain) {
+      setCitySearchQuery(formatCityLabel(currentProfile.cities_spain));
+    } else if (currentProfile.city_id) {
+      const matchedCity = citiesCatalog.find(
+        (c) => c.id === currentProfile.city_id
+      );
+      setCitySearchQuery(matchedCity ? formatCityLabel(matchedCity) : '');
+    } else {
+      setCitySearchQuery('');
+    }
+
+    showSnackbar('Cambios descartados. Tus archivos guardados permanecen intactos.');
+  }, [currentProfile, currentUserId, citiesCatalog, showSnackbar]);
+
   const handleSaveProfile = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!currentUserId) return;
@@ -1551,6 +1768,12 @@ export default function App() {
       showSnackbar('El nombre no puede estar vacío.', 'error');
       return;
     }
+
+    const persistedBeforeSave = {
+      mediaUrls: currentProfile?.media_urls ?? [],
+      favoritePhotoUrl: currentProfile?.favorite_photo_url ?? null,
+      proudPhotoUrl: currentProfile?.proud_photo_url ?? null,
+    };
 
     setSavingProfile(true);
     try {
@@ -1619,9 +1842,41 @@ export default function App() {
         return;
       }
 
+      // Solo TRAS confirmar la persistencia en PostgreSQL limpiamos en Storage
+      // las imágenes obsoletas que ya no estén referenciadas por el perfil guardado.
+      const pathsToDelete = computeStoragePathsToDeleteAfterSave({
+        userId: currentUserId,
+        persistedBeforeSave,
+        persistedAfterSave: {
+          mediaUrls: draftMedia,
+          favoritePhotoUrl: normalizedFavoritePhoto,
+          proudPhotoUrl: normalizedProudPhoto,
+        },
+        stagedUrlsDuringEdit: Array.from(stagedUploadsRef.current),
+        bucketName: MEDIA_BUCKET_NAME,
+      });
+
+      if (pathsToDelete.length > 0) {
+        try {
+          const { error: cleanupError } = await supabase.storage
+            .from(MEDIA_BUCKET_NAME)
+            .remove(pathsToDelete);
+          if (cleanupError) {
+            console.warn(
+              'No se pudieron limpiar archivos obsoletos en Storage tras guardar:',
+              cleanupError.message
+            );
+          }
+        } catch {
+          // Limpieza diferida best-effort sin afectar al perfil ya guardado
+        }
+      }
+
+      stagedUploadsRef.current.clear();
       const refreshed = await fetchCitiesAndProfile(currentUserId);
       if (refreshed) {
         isProfileDirtyRef.current = false;
+        setHasUnsavedProfileChanges(false);
       }
       showSnackbar('Perfil, disciplinas y recompensas guardados correctamente.');
     } catch (err: unknown) {
@@ -1665,17 +1920,120 @@ export default function App() {
     }
   };
 
-  // Filtrado del Autocomplete predictivo de Ciudad sobre `cities_spain`
+  // Búsqueda escalable de municipios españoles en servidor (RPC `search_cities_spain`)
+  useEffect(() => {
+    if (!showCityDropdown) return;
+    const trimmed = citySearchQuery.trim();
+    if (trimmed.length < 2) {
+      setRemoteCities([]);
+      setSearchingCities(false);
+      return;
+    }
+
+    let isActive = true;
+    const timer = window.setTimeout(async () => {
+      setSearchingCities(true);
+      try {
+        const results = await searchSpainCities(trimmed, 40);
+        if (!isActive) return;
+        setRemoteCities(results);
+        if (results.length > 0) {
+          setCitiesCatalog((prev) => {
+            const byId = new Map(prev.map((c) => [c.id, c]));
+            let changed = false;
+            results.forEach((city) => {
+              if (!byId.has(city.id)) {
+                byId.set(city.id, city);
+                changed = true;
+              }
+            });
+            return changed ? Array.from(byId.values()) : prev;
+          });
+        }
+      } catch {
+        // Si la búsqueda remota falla temporalmente, el filtrado local sigue funcionando
+      } finally {
+        if (isActive) {
+          setSearchingCities(false);
+        }
+      }
+    }, 220);
+
+    return () => {
+      isActive = false;
+      window.clearTimeout(timer);
+    };
+  }, [showCityDropdown, citySearchQuery]);
+
+  // Alta validada de cualquier municipio español adicional en `cities_spain`
+  const handleRegisterCustomMunicipality = async () => {
+    const cleanName = customCityName.trim();
+    if (cleanName.length < 2) {
+      showSnackbar(
+        'Escribe el nombre del municipio español (mínimo 2 caracteres).',
+        'error'
+      );
+      return;
+    }
+
+    setRegisteringCustomCity(true);
+    try {
+      const createdCity = await registerSpainMunicipality({
+        name: cleanName,
+        province: customCityProvince,
+      });
+
+      setCitiesCatalog((prev) =>
+        prev.some((c) => c.id === createdCity.id)
+          ? prev
+          : [...prev, createdCity].sort((a, b) => a.name.localeCompare(b.name))
+      );
+      markProfileDirty();
+      setDraftCityId(createdCity.id);
+      setCitySearchQuery(formatCityLabel(createdCity));
+      setShowCustomCityForm(false);
+      setShowCityDropdown(false);
+      setCustomCityName('');
+      showSnackbar(
+        `Municipio ${formatCityLabel(createdCity)} seleccionado. Pulsa "Guardar perfil" para confirmarlo.`
+      );
+    } catch (err: unknown) {
+      showSnackbar(
+        `No se pudo añadir el municipio: ${getErrorMessage(err)}`,
+        'error'
+      );
+    } finally {
+      setRegisteringCustomCity(false);
+    }
+  };
+
+  // Filtrado del Autocomplete predictivo de Ciudad sobre `cities_spain` (insensible a tildes)
   const filteredCities = useMemo<CitySpain[]>(() => {
-    const q = citySearchQuery.trim().toLowerCase();
-    if (!q) return citiesCatalog;
-    return citiesCatalog.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.province.toLowerCase().includes(q) ||
-        formatCityLabel(c).toLowerCase().includes(q)
-    );
-  }, [citiesCatalog, citySearchQuery]);
+    const mergedMap = new Map<number, CitySpain>();
+    citiesCatalog.forEach((c) => mergedMap.set(c.id, c));
+    remoteCities.forEach((c) => mergedMap.set(c.id, c));
+    const merged = Array.from(mergedMap.values());
+
+    const q = normalizeSpanishSearchText(citySearchQuery);
+    if (!q) return merged.slice(0, 60);
+
+    return merged
+      .filter(
+        (c) =>
+          normalizeSpanishSearchText(c.name).includes(q) ||
+          normalizeSpanishSearchText(c.province).includes(q) ||
+          normalizeSpanishSearchText(formatCityLabel(c)).includes(q)
+      )
+      .sort((a, b) => {
+        const aName = normalizeSpanishSearchText(a.name);
+        const bName = normalizeSpanishSearchText(b.name);
+        const aPrefix = aName.startsWith(q) ? 0 : 1;
+        const bPrefix = bName.startsWith(q) ? 0 : 1;
+        if (aPrefix !== bPrefix) return aPrefix - bPrefix;
+        return a.name.localeCompare(b.name, 'es');
+      })
+      .slice(0, 60);
+  }, [citiesCatalog, remoteCities, citySearchQuery]);
 
   // Datos actuales para el modal "Ver vista previa del perfil"
   const previewProfileItem = useMemo<DiscoveryFeedItem>(() => {
@@ -1686,14 +2044,14 @@ export default function App() {
       bio: draftBio.trim(),
       level: derivedDraftLegacyMusic.level,
       city_id: draftCityId,
-      city_name: cityObj ? cityObj.name : 'Sin ciudad',
+      city_name: cityObj ? cityObj.name : 'España',
       province: cityObj ? cityObj.province : null,
       instruments: derivedDraftLegacyMusic.instruments,
       genres: effectiveDraftGenres,
       media_urls: draftMedia,
       disciplines_profile: draftOwnDisciplines,
       seeking_disciplines: draftSeekingDisciplines,
-      distance_km: 0.0,
+      distance_km: cityObj ? 0.0 : null,
     };
   }, [
     currentUserId,
@@ -1945,7 +2303,6 @@ export default function App() {
   // ============================================================================
   // ESTRUCTURA PRINCIPAL POST-LOGIN (SOLO ACCESIBLE CON SESIÓN REAL EN SUPABASE)
   // ============================================================================
-  const isProfileIncomplete = !hasValidDiscoveryProfile;
   const isMobileExperienceActive =
     activeSection === 'matches' && mobileExperienceOpen;
 
@@ -2040,15 +2397,15 @@ export default function App() {
              SECCIÓN 1: EXPLORAR (/explore)
              ================================================================== */
           <div className="flex-1 flex flex-col">
-            {isProfileIncomplete ? (
-              /* Condición de Estado Vacío: city_id == null o sin disciplinas/instrumentos */
+            {!hasDiscoveryDisciplines ? (
+              /* Estado Vacío: faltan disciplinas/instrumentos en el perfil */
               <div className="flex-1 flex items-center justify-center p-6">
                 <div className="max-w-md w-full bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] p-8 text-center space-y-5">
                   <div className="w-14 h-14 rounded-full bg-[#0F0F13] border border-[#00E5FF] flex items-center justify-center mx-auto">
                     <Sparkles className="w-6 h-6 text-[#00E5FF]" />
                   </div>
                   <p className="text-base font-medium text-white leading-relaxed">
-                    Para descubrir perfiles cerca de ti, primero debes configurar tu ciudad y al menos una disciplina (o &ldquo;Solo quedar&rdquo;) en tu perfil.
+                    Para empezar a descubrir perfiles afines, configura al menos una disciplina (o &ldquo;Solo quedar&rdquo;) y tu municipio en tu perfil.
                   </p>
                   <button
                     type="button"
@@ -2057,6 +2414,39 @@ export default function App() {
                   >
                     Configurar mi perfil
                   </button>
+                </div>
+              </div>
+            ) : !hasProfileCity && !isAllSpain ? (
+              /* Estado informativo: sin municipio configurado para búsqueda por radio km, pero puede activar "Toda España" */
+              <div className="flex-1 flex items-center justify-center p-6">
+                <div className="max-w-md w-full bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] p-8 text-center space-y-5">
+                  <div className="w-14 h-14 rounded-full bg-[#0F0F13] border border-[#00E5FF] flex items-center justify-center mx-auto">
+                    <MapPin className="w-6 h-6 text-[#00E5FF]" />
+                  </div>
+                  <div className="space-y-2">
+                    <p className="text-base font-semibold text-white leading-relaxed">
+                      Para filtrar por distancia en kilómetros necesitas elegir tu municipio en tu perfil.
+                    </p>
+                    <p className="text-xs text-[#8B8B99] leading-relaxed">
+                      Si prefieres explorar ya sin configurar ubicación, puedes activar el modo nacional &ldquo;Toda España&rdquo;.
+                    </p>
+                  </div>
+                  <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection('profile')}
+                      className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-xs hover:opacity-90 transition-opacity cursor-pointer shadow-[0_0_18px_rgba(0,229,255,0.35)]"
+                    >
+                      Elegir mi municipio
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsAllSpain(true)}
+                      className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-full bg-[#0F0F13] border border-[#00E5FF] text-[#00E5FF] font-bold text-xs hover:bg-[#00E5FF] hover:text-[#0F0F13] transition-colors cursor-pointer"
+                    >
+                      Explorar toda España
+                    </button>
+                  </div>
                 </div>
               </div>
             ) : (
@@ -2531,7 +2921,7 @@ export default function App() {
                     required
                     value={draftName}
                     onChange={(e) => {
-                      isProfileDirtyRef.current = true;
+                      markProfileDirty();
                       setDraftName(e.target.value);
                     }}
                     placeholder="Tu nombre o alias"
@@ -2547,7 +2937,7 @@ export default function App() {
                     rows={3}
                     value={draftBio}
                     onChange={(e) => {
-                      isProfileDirtyRef.current = true;
+                      markProfileDirty();
                       setDraftBio(e.target.value);
                     }}
                     placeholder="Cuéntanos tus intereses, disciplinas, proyectos o qué tipo de planes buscas..."
@@ -2556,57 +2946,167 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Buscador predictivo manual de Ciudad (Autocomplete sobre cities_spain sin GPS) */}
+              {/* Buscador predictivo manual de Ciudad (Autocomplete escalable sobre cities_spain sin GPS) */}
               <div ref={cityDropdownContainerRef} className="space-y-2 relative">
-                <label className="block text-xs font-medium text-[#8B8B99]">
-                  Ciudad (Municipio)
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-medium text-[#8B8B99]">
+                    Ciudad (Municipio de España)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowCustomCityForm((prev) => !prev);
+                      if (!customCityName && citySearchQuery.trim()) {
+                        setCustomCityName(
+                          citySearchQuery.split('(')[0]?.trim() || ''
+                        );
+                      }
+                    }}
+                    className="text-[11px] font-semibold text-[#00E5FF] hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>¿No aparece tu municipio?</span>
+                  </button>
+                </div>
+
                 <div className="relative">
                   <input
                     type="text"
                     value={citySearchQuery}
                     onFocus={() => setShowCityDropdown(true)}
                     onChange={(e) => {
-                      isProfileDirtyRef.current = true;
+                      markProfileDirty();
                       setCitySearchQuery(e.target.value);
                       setShowCityDropdown(true);
                     }}
-                    placeholder="Escribe para buscar tu municipio (ej. Zaragoza, Teruel, Madrid...)"
+                    placeholder="Escribe para buscar cualquier municipio o provincia (ej. Zaragoza, Vigo, Alcoy...)"
                     className="w-full bg-transparent border-0 border-b border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none py-2.5 pr-9 text-sm text-white transition-colors"
                   />
-                  <Search className="w-4 h-4 text-[#00E5FF] absolute right-2 top-3 pointer-events-none" />
+                  {searchingCities ? (
+                    <Loader2 className="w-4 h-4 text-[#00E5FF] animate-spin absolute right-2 top-3 pointer-events-none" />
+                  ) : (
+                    <Search className="w-4 h-4 text-[#00E5FF] absolute right-2 top-3 pointer-events-none" />
+                  )}
                 </div>
 
                 {showCityDropdown && (
-                  <div className="bg-[#0F0F13] border border-[#2A2A35] rounded-xl max-h-52 overflow-y-auto divide-y divide-[#2A2A35] shadow-2xl">
+                  <div className="bg-[#0F0F13] border border-[#2A2A35] rounded-xl max-h-60 overflow-y-auto divide-y divide-[#2A2A35] shadow-2xl">
                     {filteredCities.length === 0 ? (
-                      <div className="px-4 py-3 text-xs text-[#8B8B99]">
-                        No se encontraron municipios que coincidan.
+                      <div className="px-4 py-3 text-xs text-[#8B8B99] space-y-2">
+                        <p>
+                          No se encontraron municipios con &ldquo;
+                          {citySearchQuery.trim()}&rdquo;.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCustomCityName(citySearchQuery.trim());
+                            setShowCustomCityForm(true);
+                            setShowCityDropdown(false);
+                          }}
+                          className="inline-flex items-center gap-1.5 text-[#00E5FF] font-semibold hover:underline cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>
+                            Añadir &ldquo;{citySearchQuery.trim()}&rdquo; como
+                            municipio de España
+                          </span>
+                        </button>
                       </div>
                     ) : (
-                      filteredCities.map((c) => {
-                        const isSelected = c.id === draftCityId;
-                        return (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() => {
-                              isProfileDirtyRef.current = true;
-                              setDraftCityId(c.id);
-                              setCitySearchQuery(formatCityLabel(c));
-                              setShowCityDropdown(false);
-                            }}
-                            className={`w-full text-left px-4 py-2.5 text-xs flex items-center justify-between cursor-pointer ${
-                              isSelected
-                                ? 'bg-[#00E5FF] text-[#0F0F13] font-bold'
-                                : 'text-white hover:bg-[#1A1A24]'
-                            }`}
-                          >
-                            <span>{formatCityLabel(c)}</span>
-                          </button>
-                        );
-                      })
+                      <>
+                        {filteredCities.map((c) => {
+                          const isSelected = c.id === draftCityId;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => {
+                                markProfileDirty();
+                                setDraftCityId(c.id);
+                                setCitySearchQuery(formatCityLabel(c));
+                                setShowCityDropdown(false);
+                                setShowCustomCityForm(false);
+                              }}
+                              className={`w-full text-left px-4 py-2.5 text-xs flex items-center justify-between cursor-pointer ${
+                                isSelected
+                                  ? 'bg-[#00E5FF] text-[#0F0F13] font-bold'
+                                  : 'text-white hover:bg-[#1A1A24]'
+                              }`}
+                            >
+                              <span>{formatCityLabel(c)}</span>
+                            </button>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCustomCityName(
+                              citySearchQuery.split('(')[0]?.trim() || ''
+                            );
+                            setShowCustomCityForm(true);
+                            setShowCityDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2.5 text-xs text-[#00E5FF] hover:bg-[#1A1A24] flex items-center gap-1.5 font-semibold cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5 shrink-0" />
+                          <span>Añadir otro municipio de España</span>
+                        </button>
+                      </>
                     )}
+                  </div>
+                )}
+
+                {showCustomCityForm && (
+                  <div className="rounded-xl bg-[#0F0F13] border border-[#00E5FF]/40 p-4 space-y-3">
+                    <p className="text-xs font-semibold text-white">
+                      Registrar otro municipio de España
+                    </p>
+                    <p className="text-[11px] text-[#8B8B99]">
+                      Añade tu localidad indicando su provincia para poder buscar y calcular distancias aproximadas.
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        maxLength={100}
+                        value={customCityName}
+                        onChange={(e) => setCustomCityName(e.target.value)}
+                        placeholder="Nombre del municipio (ej. Alcañiz, Astorga...)"
+                        className="w-full bg-[#1A1A24] border border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none rounded-lg px-3 py-2 text-xs text-white"
+                      />
+                      <select
+                        value={customCityProvince}
+                        onChange={(e) => setCustomCityProvince(e.target.value)}
+                        className="w-full bg-[#1A1A24] border border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none rounded-lg px-3 py-2 text-xs text-white"
+                        aria-label="Provincia española"
+                      >
+                        {SPAIN_PROVINCES.map((prov) => (
+                          <option key={prov.name} value={prov.name}>
+                            {prov.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={registeringCustomCity}
+                        onClick={() => setShowCustomCityForm(false)}
+                        className="min-h-[34px] px-3.5 py-1.5 rounded-full bg-[#1A1A24] border border-[#2A2A35] text-xs text-[#8B8B99] hover:text-white cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={registeringCustomCity}
+                        onClick={handleRegisterCustomMunicipality}
+                        className="min-h-[34px] px-4 py-1.5 rounded-full bg-[#00E5FF] text-[#0F0F13] text-xs font-bold hover:opacity-90 cursor-pointer disabled:opacity-50"
+                      >
+                        {registeringCustomCity
+                          ? 'Añadiendo...'
+                          : 'Añadir y seleccionar'}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -2642,7 +3142,7 @@ export default function App() {
                             key={genre}
                             type="button"
                             onClick={() => {
-                              isProfileDirtyRef.current = true;
+                              markProfileDirty();
                               setDraftGenres((prev) =>
                                 prev.includes(genre)
                                   ? prev.filter((g) => g !== genre)
@@ -2718,10 +3218,7 @@ export default function App() {
                       {draftFavoritePhotoUrl && (
                         <button
                           type="button"
-                          onClick={() => {
-                            isProfileDirtyRef.current = true;
-                            setDraftFavoritePhotoUrl('');
-                          }}
+                          onClick={() => handleClearUnlockablePhoto('favorite')}
                           className="min-h-[36px] px-3 py-1.5 rounded-full bg-[#0F0F13] border border-[#2A2A35] text-[#FF007F] hover:border-[#FF007F] text-xs font-semibold cursor-pointer"
                         >
                           Quitar
@@ -2756,7 +3253,7 @@ export default function App() {
                                 key={`fav-pick-${img.url}-${idx}`}
                                 type="button"
                                 onClick={() => {
-                                  isProfileDirtyRef.current = true;
+                                  markProfileDirty();
                                   setDraftFavoritePhotoUrl(img.url);
                                 }}
                                 className={`w-12 h-12 rounded-lg overflow-hidden border-2 transition-all cursor-pointer ${
@@ -2783,7 +3280,7 @@ export default function App() {
                     type="url"
                     value={draftFavoritePhotoUrl}
                     onChange={(e) => {
-                      isProfileDirtyRef.current = true;
+                      markProfileDirty();
                       setDraftFavoritePhotoUrl(e.target.value);
                     }}
                     placeholder="O pega aquí la URL directa de tu foto favorita"
@@ -2831,11 +3328,7 @@ export default function App() {
                       {draftProudPhotoUrl && (
                         <button
                           type="button"
-                          onClick={() => {
-                            isProfileDirtyRef.current = true;
-                            setDraftProudPhotoUrl('');
-                            setDraftProudPhotoCaption('');
-                          }}
+                          onClick={() => handleClearUnlockablePhoto('proud')}
                           className="min-h-[36px] px-3 py-1.5 rounded-full bg-[#0F0F13] border border-[#2A2A35] text-[#FF007F] hover:border-[#FF007F] text-xs font-semibold cursor-pointer"
                         >
                           Quitar
@@ -2870,7 +3363,7 @@ export default function App() {
                                 key={`proud-pick-${img.url}-${idx}`}
                                 type="button"
                                 onClick={() => {
-                                  isProfileDirtyRef.current = true;
+                                  markProfileDirty();
                                   setDraftProudPhotoUrl(img.url);
                                 }}
                                 className={`w-12 h-12 rounded-lg overflow-hidden border-2 transition-all cursor-pointer ${
@@ -2897,7 +3390,7 @@ export default function App() {
                     type="url"
                     value={draftProudPhotoUrl}
                     onChange={(e) => {
-                      isProfileDirtyRef.current = true;
+                      markProfileDirty();
                       setDraftProudPhotoUrl(e.target.value);
                     }}
                     placeholder="O pega aquí la URL directa de tu foto de logro o experiencia"
@@ -2909,7 +3402,7 @@ export default function App() {
                     maxLength={120}
                     value={draftProudPhotoCaption}
                     onChange={(e) => {
-                      isProfileDirtyRef.current = true;
+                      markProfileDirty();
                       setDraftProudPhotoCaption(e.target.value);
                     }}
                     placeholder="Contexto breve opcional (ej. Mi primer bolo en sala, cima del Aneto...)"
@@ -2939,7 +3432,7 @@ export default function App() {
                           key={category}
                           type="button"
                           onClick={() => {
-                            isProfileDirtyRef.current = true;
+                            markProfileDirty();
                             setDraftCulturalCategory(category);
                           }}
                           className={`min-h-[32px] px-3 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
@@ -2959,7 +3452,7 @@ export default function App() {
                     maxLength={120}
                     value={draftCulturalTitle}
                     onChange={(e) => {
-                      isProfileDirtyRef.current = true;
+                      markProfileDirty();
                       setDraftCulturalTitle(e.target.value);
                     }}
                     placeholder="Título y autor/artista (ej. In Rainbows - Radiohead, Hollow Knight, Whiplash...)"
@@ -2971,7 +3464,7 @@ export default function App() {
                     maxLength={160}
                     value={draftCulturalNote}
                     onChange={(e) => {
-                      isProfileDirtyRef.current = true;
+                      markProfileDirty();
                       setDraftCulturalNote(e.target.value);
                     }}
                     placeholder="Breve motivo opcional (ej. Me marcó muchísimo y siempre vuelvo a ella)"
@@ -3003,7 +3496,7 @@ export default function App() {
                         maxLength={120}
                         value={draftContactInstagram}
                         onChange={(e) => {
-                          isProfileDirtyRef.current = true;
+                          markProfileDirty();
                           setDraftContactInstagram(e.target.value);
                         }}
                         placeholder="@tu_usuario"
@@ -3019,7 +3512,7 @@ export default function App() {
                         maxLength={60}
                         value={draftContactWhatsapp}
                         onChange={(e) => {
-                          isProfileDirtyRef.current = true;
+                          markProfileDirty();
                           setDraftContactWhatsapp(e.target.value);
                         }}
                         placeholder="+34 600 123 456"
@@ -3035,7 +3528,7 @@ export default function App() {
                         maxLength={120}
                         value={draftContactTelegram}
                         onChange={(e) => {
-                          isProfileDirtyRef.current = true;
+                          markProfileDirty();
                           setDraftContactTelegram(e.target.value);
                         }}
                         placeholder="@tu_telegram"
@@ -3052,7 +3545,7 @@ export default function App() {
                           maxLength={48}
                           value={draftContactOtherLabel}
                           onChange={(e) => {
-                            isProfileDirtyRef.current = true;
+                            markProfileDirty();
                             setDraftContactOtherLabel(e.target.value);
                           }}
                           placeholder="Email / TikTok"
@@ -3063,7 +3556,7 @@ export default function App() {
                           maxLength={180}
                           value={draftContactOtherValue}
                           onChange={(e) => {
-                            isProfileDirtyRef.current = true;
+                            markProfileDirty();
                             setDraftContactOtherValue(e.target.value);
                           }}
                           placeholder="tu@email.com o https://..."
@@ -3075,15 +3568,28 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Botón principal: Guardar perfil */}
-              <button
-                type="submit"
-                disabled={savingProfile}
-                className="w-full min-h-[48px] rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer shadow-[0_0_20px_rgba(0,229,255,0.35)] disabled:opacity-50"
-              >
-                <CheckCircle2 className="w-5 h-5" />
-                <span>{savingProfile ? 'Guardando...' : 'Guardar perfil'}</span>
-              </button>
+              {/* Botón principal: Guardar perfil (+ Descartar cambios sin tocar archivos guardados) */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                {hasUnsavedProfileChanges && currentProfile && (
+                  <button
+                    type="button"
+                    disabled={savingProfile}
+                    onClick={handleDiscardProfileChanges}
+                    className="sm:w-auto min-h-[48px] px-6 rounded-full bg-[#0F0F13] border border-[#2A2A35] hover:border-[#FF007F] text-[#8B8B99] hover:text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Descartar cambios</span>
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="flex-1 min-h-[48px] rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-sm flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer shadow-[0_0_20px_rgba(0,229,255,0.35)] disabled:opacity-50"
+                >
+                  <CheckCircle2 className="w-5 h-5" />
+                  <span>{savingProfile ? 'Guardando...' : 'Guardar perfil'}</span>
+                </button>
+              </div>
             </form>
 
             {/* Pie de página: Cerrar Sesión y Eliminar mi cuenta definitivamente (#FF007F) */}

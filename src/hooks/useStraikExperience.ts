@@ -3,18 +3,18 @@ import { supabase } from '../lib/supabase';
 import {
   STRAIK_STAGE_NUMBERS,
   advanceStraikStage,
-  buildStageReward,
-  fetchRevealedSecretsForStage,
+  completeStraikStage,
   fetchRevealedStraikPlans,
   loadOrCreateStraikExperience,
   loadOwnStraikPlanProposal,
   markStraikPlanReady,
   normalizeStraikExperience,
   patchStraikStageResult,
+  resolveSharedChoiceStage,
   savePrivateStageSecret,
   saveStraikPlanProposal,
 } from '../lib/straikExperienceUtils';
-import { fetchUnlockedPartnerExternalContacts } from '../lib/profileUtils';
+import { fetchStraikUnlockedPartnerRewards } from '../lib/profileUtils';
 import {
   WordTetrisGameState,
   createInitialWordTetrisGameState,
@@ -36,16 +36,10 @@ import {
 import {
   SharedChoiceGameId,
   SharedChoiceGameState,
-  buildSharedChoiceSummary,
   createInitialSharedChoiceState,
-  isSharedChoiceGameId,
-  normalizeSelectedPair,
-  resolvePhase1Pairs,
-  resolvePhase2Tiebreak,
-  resolveSinglePlayerPairFallback,
 } from '../lib/sharedChoiceEngine';
 import { getProgressiveUnlockStatuses } from '../components/StraikUnlockablesVault';
-import { ExternalContactLinks, MatchRecord } from '../types/models';
+import { MatchRecord, UnlockedPartnerProfileRewards } from '../types/models';
 import {
   Stage1PrivateSecret,
   Stage2PrivateSecret,
@@ -98,8 +92,8 @@ export function useStraikExperience({
   const [revealedPlans, setRevealedPlans] = useState<
     Record<string, StraikPlanProposal>
   >({});
-  const [unlockedPartnerContacts, setUnlockedPartnerContacts] =
-    useState<ExternalContactLinks | null>(null);
+  const [unlockedPartnerRewards, setUnlockedPartnerRewards] =
+    useState<UnlockedPartnerProfileRewards | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [viewedStage, setViewedStage] = useState<StraikStageNumber>(1);
@@ -157,7 +151,7 @@ export function useStraikExperience({
     setPartnerInRoom(false);
     setEditingPlanInline(false);
     setRevealedPlans({});
-    setUnlockedPartnerContacts(null);
+    setUnlockedPartnerRewards(null);
 
     const bootstrap = async () => {
       try {
@@ -193,20 +187,21 @@ export function useStraikExperience({
           }
         }
 
-        if (
-          result.experience.status === 'completed' ||
-          result.experience.stage_results['5']?.revealed
-        ) {
+        const hasAnyUnlockedProfileReward =
+          Boolean(result.experience.stage_results['1']?.revealed) ||
+          Boolean(result.experience.stage_results['2']?.revealed) ||
+          Boolean(result.experience.stage_results['3']?.revealed) ||
+          Boolean(result.experience.stage_results['5']?.revealed) ||
+          result.experience.status === 'completed';
+
+        if (hasAnyUnlockedProfileReward) {
           try {
-            const partnerContacts = await fetchUnlockedPartnerExternalContacts(
-              matchId,
-              partnerId
-            );
+            const rewards = await fetchStraikUnlockedPartnerRewards(matchId);
             if (isActive) {
-              setUnlockedPartnerContacts(partnerContacts);
+              setUnlockedPartnerRewards(rewards);
             }
           } catch {
-            // Si aún no está habilitado o hubo un fallo transitorio, el efecto reactivo lo reintentará
+            // El efecto reactivo reintentará al sincronizar cambios de etapa
           }
         }
       } catch (err) {
@@ -324,345 +319,64 @@ export function useStraikExperience({
     []
   );
 
-  // Finalizar Etapa 4 o 5 con resultado persistente y desbloqueos correspondientes
-  const finalizeSharedChoiceStage = useCallback(
+  // Resolver en servidor las Etapas 4 o 5 cuando ambos participantes hayan bloqueado su decisión
+  const resolveSharedChoiceOnServer = useCallback(
     async (
       exp: StraikExperienceRow,
-      stageNum: 4 | 5,
-      params: {
-        finalChoiceState: SharedChoiceGameState;
-        outcome: 'won' | 'lost';
-        score: number;
-        summary: string;
-        revealedSecrets: Record<
-          string,
-          Stage4PrivateSecret | Stage5PrivateSecret
-        >;
-      }
+      stageNum: 4 | 5
     ): Promise<StraikExperienceRow> => {
       const stageKey = `${stageNum}` as '4' | '5';
-      const existingResult = exp.stage_results[stageKey];
-      const reward = buildStageReward(stageNum, params.outcome);
-      const now = new Date().toISOString();
+      if (exp.stage_results[stageKey]?.revealed) return exp;
 
-      const nextStageResult: StraikStageResult = {
-        ...existingResult,
-        stage: stageNum,
-        outcome: params.outcome,
-        submitted_by: {
-          ...existingResult.submitted_by,
-          ...params.finalChoiceState.phase1SubmittedBy,
-          [currentUserId]: true,
-        },
-        revealed: true,
-        score: params.score,
-        summary: params.summary,
-        revealed_secrets: params.revealedSecrets,
-        shared_choice_state: params.finalChoiceState,
-        completed_at: now,
-      };
-
-      const saved = await patchStraikStageResult(
-        matchId,
-        stageNum,
-        nextStageResult,
-        {
-          reward,
-          markCompleted: stageNum === 5,
-        }
-      );
-      setExperience(saved);
-
-      if (stageNum === 4) {
-        const plans = await fetchRevealedStraikPlans(matchId, ownPlanProposal);
-        setRevealedPlans(plans);
-      }
-
-      if (stageNum === 5) {
-        try {
-          const partnerContacts = await fetchUnlockedPartnerExternalContacts(
-            matchId,
-            partnerId
-          );
-          setUnlockedPartnerContacts(partnerContacts);
-        } catch {
-          // Se sincronizará mediante el efecto de isStage5Unlocked
-        }
-      }
-
-      return saved;
-    },
-    [currentUserId, matchId, ownPlanProposal, partnerId]
-  );
-
-  // Resolver Fase 1 de Etapa 4 o 5 cuando ambos participantes bloquearon sus 2 juegos
-  const resolveSharedChoicePhase1 = useCallback(
-    async (
-      exp: StraikExperienceRow,
-      stageNum: 4 | 5,
-      localSecretOverride?: StraikPrivateSecretRecord | null
-    ) => {
-      const stageKey = `${stageNum}` as '4' | '5';
-      const stageRes = exp.stage_results[stageKey];
-      if (stageRes.revealed) return exp;
-
-      const currentChoiceState = getSharedChoiceStateFor(exp, stageNum);
-      if (currentChoiceState.phase !== 'pick_two') return exp;
+      const prevPhase = getSharedChoiceStateFor(exp, stageNum).phase;
 
       try {
-        const ownSecret = localSecretOverride ?? ownSecrets[stageNum] ?? null;
-        const revealedSecrets = await fetchRevealedSecretsForStage(
-          matchId,
-          stageNum,
-          false,
-          ownSecret
-        );
+        const saved = await resolveSharedChoiceStage(matchId, stageNum);
+        setExperience(saved);
 
-        const s1 = revealedSecrets[match.user1_id];
-        const s2 = revealedSecrets[match.user2_id];
-        const pair1 =
-          s1 && (s1.kind === 'stage4' || s1.kind === 'stage5')
-            ? normalizeSelectedPair(s1.selectedPair)
-            : null;
-        const pair2 =
-          s2 && (s2.kind === 'stage4' || s2.kind === 'stage5')
-            ? normalizeSelectedPair(s2.selectedPair)
-            : null;
+        const nextStageResult = saved.stage_results[stageKey];
+        const nextPhase = nextStageResult?.shared_choice_state?.phase;
 
-        if (!pair1 || !pair2) {
-          return exp;
-        }
-
-        const phase1Outcome = resolvePhase1Pairs(pair1, pair2);
-        const revealedPairs: Record<
-          string,
-          [SharedChoiceGameId, SharedChoiceGameId]
-        > = {
-          [match.user1_id]: pair1,
-          [match.user2_id]: pair2,
-        };
-
-        // Caso A: pares distintos -> intersección exacta de 1 juego -> etapa resuelta al instante
-        if (
-          phase1Outcome.status === 'resolved' &&
-          phase1Outcome.winningGameId
-        ) {
-          const now = new Date().toISOString();
-          const summary = buildSharedChoiceSummary(
-            stageNum,
-            'unique_overlap',
-            phase1Outcome.winningGameId
-          );
-          const finalChoiceState: SharedChoiceGameState = {
-            ...currentChoiceState,
-            phase: 'resolved',
-            phase1SubmittedBy: {
-              [match.user1_id]: true,
-              [match.user2_id]: true,
-            },
-            phase1RevealedPairs: revealedPairs,
-            winningGameId: phase1Outcome.winningGameId,
-            resolutionMode: 'unique_overlap',
-            resolutionSummary: summary,
-            resolvedAt: now,
-          };
-
-          const typedSecrets: Record<
-            string,
-            Stage4PrivateSecret | Stage5PrivateSecret
-          > = {};
-          if (s1 && (s1.kind === 'stage4' || s1.kind === 'stage5')) {
-            typedSecrets[match.user1_id] = s1;
+        if (nextStageResult?.revealed) {
+          if (stageNum === 4) {
+            const plans = await fetchRevealedStraikPlans(
+              matchId,
+              ownPlanProposal
+            );
+            setRevealedPlans(plans);
+            onShowSnackbar(
+              '¡Etapa 4 resuelta! Propuestas de plan personalizadas desbloqueadas.'
+            );
+          } else {
+            try {
+              const rewards = await fetchStraikUnlockedPartnerRewards(matchId);
+              setUnlockedPartnerRewards(rewards);
+            } catch {
+              // Se reintentará mediante el efecto reactivo de recompensas
+            }
+            onShowSnackbar(
+              '¡Etapa 5 completada! Experiencia cerrada y contactos externos desbloqueados.'
+            );
           }
-          if (s2 && (s2.kind === 'stage4' || s2.kind === 'stage5')) {
-            typedSecrets[match.user2_id] = s2;
-          }
-
-          const saved = await finalizeSharedChoiceStage(exp, stageNum, {
-            finalChoiceState,
-            outcome: 'won',
-            score: 300,
-            summary,
-            revealedSecrets: typedSecrets,
-          });
-
-          onShowSnackbar(
-            stageNum === 5
-              ? '¡Etapa 5 completada! Experiencia cerrada y contactos externos desbloqueados.'
-              : '¡Etapa 4 resuelta! Propuestas de plan personalizadas desbloqueadas.'
-          );
-          return saved;
-        }
-
-        // Caso B: ambos eligieron exactamente el mismo par de 2 juegos -> abrir Fase 2 de desempate
-        if (
-          phase1Outcome.status === 'tiebreak_needed' &&
-          phase1Outcome.tiedPair
-        ) {
-          const nextChoiceState: SharedChoiceGameState = {
-            ...currentChoiceState,
-            phase: 'tiebreak_one',
-            phase1SubmittedBy: {
-              [match.user1_id]: true,
-              [match.user2_id]: true,
-            },
-            phase1RevealedPairs: revealedPairs,
-            tiedPair: phase1Outcome.tiedPair,
-            phase2SubmittedBy: {},
-          };
-
-          const saved = await patchStraikStageResult(matchId, stageNum, {
-            ...stageRes,
-            shared_choice_state: nextChoiceState,
-          });
-          setExperience(saved);
+        } else if (prevPhase !== 'tiebreak_one' && nextPhase === 'tiebreak_one') {
           onShowSnackbar(
             '¡Elegisteis exactamente el mismo par! Escoged 1 de esos 2 juegos para desempatar.'
           );
-          return saved;
         }
 
-        return exp;
+        return saved;
       } catch (err) {
         onShowSnackbar(
           getErrorMessage(
             err,
-            'No se pudo resolver la primera votación compartida.'
+            'No se pudo resolver la votación compartida en servidor.'
           ),
           'error'
         );
         return exp;
       }
     },
-    [
-      finalizeSharedChoiceStage,
-      getSharedChoiceStateFor,
-      match.user1_id,
-      match.user2_id,
-      matchId,
-      onShowSnackbar,
-      ownSecrets,
-    ]
-  );
-
-  // Resolver Fase 2 (desempate entre 2 opciones) cuando ambos participantes bloquearon su voto
-  const resolveSharedChoicePhase2 = useCallback(
-    async (
-      exp: StraikExperienceRow,
-      stageNum: 4 | 5,
-      localSecretOverride?: StraikPrivateSecretRecord | null
-    ) => {
-      const stageKey = `${stageNum}` as '4' | '5';
-      const stageRes = exp.stage_results[stageKey];
-      if (stageRes.revealed) return exp;
-
-      const currentChoiceState = getSharedChoiceStateFor(exp, stageNum);
-      if (
-        currentChoiceState.phase !== 'tiebreak_one' ||
-        !currentChoiceState.tiedPair
-      ) {
-        return exp;
-      }
-
-      try {
-        const ownSecret = localSecretOverride ?? ownSecrets[stageNum] ?? null;
-        const revealedSecrets = await fetchRevealedSecretsForStage(
-          matchId,
-          stageNum,
-          false,
-          ownSecret
-        );
-
-        const s1 = revealedSecrets[match.user1_id];
-        const s2 = revealedSecrets[match.user2_id];
-        const pick1 =
-          s1 && (s1.kind === 'stage4' || s1.kind === 'stage5')
-            ? s1.tiebreakPick
-            : undefined;
-        const pick2 =
-          s2 && (s2.kind === 'stage4' || s2.kind === 'stage5')
-            ? s2.tiebreakPick
-            : undefined;
-
-        if (!isSharedChoiceGameId(pick1) || !isSharedChoiceGameId(pick2)) {
-          return exp;
-        }
-
-        const tiebreakOutcome = resolvePhase2Tiebreak(
-          currentChoiceState.seed,
-          stageNum,
-          currentChoiceState.tiedPair,
-          pick1,
-          pick2
-        );
-
-        const now = new Date().toISOString();
-        const summary = buildSharedChoiceSummary(
-          stageNum,
-          tiebreakOutcome.resolutionMode,
-          tiebreakOutcome.winningGameId
-        );
-
-        const finalChoiceState: SharedChoiceGameState = {
-          ...currentChoiceState,
-          phase: 'resolved',
-          phase2SubmittedBy: {
-            [match.user1_id]: true,
-            [match.user2_id]: true,
-          },
-          phase2RevealedPicks: {
-            [match.user1_id]: pick1,
-            [match.user2_id]: pick2,
-          },
-          winningGameId: tiebreakOutcome.winningGameId,
-          resolutionMode: tiebreakOutcome.resolutionMode,
-          resolutionSummary: summary,
-          resolvedAt: now,
-        };
-
-        const typedSecrets: Record<
-          string,
-          Stage4PrivateSecret | Stage5PrivateSecret
-        > = {};
-        if (s1 && (s1.kind === 'stage4' || s1.kind === 'stage5')) {
-          typedSecrets[match.user1_id] = s1;
-        }
-        if (s2 && (s2.kind === 'stage4' || s2.kind === 'stage5')) {
-          typedSecrets[match.user2_id] = s2;
-        }
-
-        const saved = await finalizeSharedChoiceStage(exp, stageNum, {
-          finalChoiceState,
-          outcome: 'won',
-          score:
-            tiebreakOutcome.resolutionMode === 'tiebreak_unanimous' ? 300 : 250,
-          summary,
-          revealedSecrets: typedSecrets,
-        });
-
-        onShowSnackbar(
-          stageNum === 5
-            ? '¡Desempate resuelto y Etapa 5 completada! Contactos externos desbloqueados.'
-            : '¡Desempate resuelto! Propuestas de plan personalizadas desbloqueadas.'
-        );
-        return saved;
-      } catch (err) {
-        onShowSnackbar(
-          getErrorMessage(err, 'No se pudo resolver el desempate.'),
-          'error'
-        );
-        return exp;
-      }
-    },
-    [
-      finalizeSharedChoiceStage,
-      getSharedChoiceStateFor,
-      match.user1_id,
-      match.user2_id,
-      matchId,
-      onShowSnackbar,
-      ownSecrets,
-    ]
+    [getSharedChoiceStateFor, matchId, onShowSnackbar, ownPlanProposal]
   );
 
   // Sincronizar planes revelados cuando la Etapa 4 pasa a estar resuelta (localmente o por Realtime)
@@ -692,19 +406,26 @@ export function useStraikExperience({
     };
   }, [isStage4Revealed, matchId, ownPlanProposal, onShowSnackbar]);
 
-  // Sincronizar contactos externos del compañero solo cuando la Etapa 5 está completada/revelada
-  const isStage5Unlocked = Boolean(
-    experience &&
-      (experience.status === 'completed' ||
-        experience.stage_results['5']?.revealed)
-  );
+  // Sincronizar recompensas progresivas del perfil del compañero (Etapas 1, 2, 3 y 5) exclusivamente vía RPC segura
+  const unlockedProfileRewardSignature = useMemo(() => {
+    if (!experience) return '';
+    const s1 = Boolean(experience.stage_results['1']?.revealed);
+    const s2 = Boolean(experience.stage_results['2']?.revealed);
+    const s3 = Boolean(experience.stage_results['3']?.revealed);
+    const s5 =
+      experience.status === 'completed' ||
+      Boolean(experience.stage_results['5']?.revealed);
+    if (!s1 && !s2 && !s3 && !s5) return '';
+    return `${s1 ? 1 : 0}-${s2 ? 1 : 0}-${s3 ? 1 : 0}-${s5 ? 1 : 0}`;
+  }, [experience]);
+
   useEffect(() => {
-    if (!isStage5Unlocked) return;
+    if (!unlockedProfileRewardSignature) return;
     let isActive = true;
-    void fetchUnlockedPartnerExternalContacts(matchId, partnerId)
-      .then((contacts) => {
+    void fetchStraikUnlockedPartnerRewards(matchId)
+      .then((rewards) => {
         if (isActive) {
-          setUnlockedPartnerContacts(contacts);
+          setUnlockedPartnerRewards(rewards);
         }
       })
       .catch((err) => {
@@ -712,7 +433,7 @@ export function useStraikExperience({
           onShowSnackbar(
             getErrorMessage(
               err,
-              'No se pudieron cargar los contactos externos desbloqueados.'
+              'No se pudieron cargar los desbloqueos del perfil del compañero.'
             ),
             'error'
           );
@@ -721,7 +442,7 @@ export function useStraikExperience({
     return () => {
       isActive = false;
     };
-  }, [isStage5Unlocked, matchId, partnerId, onShowSnackbar]);
+  }, [unlockedProfileRewardSignature, matchId, onShowSnackbar]);
 
   // Guardar la propuesta personalizada de plan estrictamente para `(match_id, currentUserId)`
   const handleSaveStraikPlan = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -763,7 +484,7 @@ export function useStraikExperience({
     }
   };
 
-  // Auto-resolución en tiempo real de las Etapas 4 y 5
+  // Auto-resolución en tiempo real de las Etapas 4 y 5 en servidor
   useEffect(() => {
     if (!experience) return;
     const stageNum = experience.current_stage;
@@ -783,7 +504,7 @@ export function useStraikExperience({
       const guardKey = `${matchId}:${stageNum}:p1`;
       if (bothP1 && !autoRevealGuardRef.current.has(guardKey)) {
         autoRevealGuardRef.current.add(guardKey);
-        void resolveSharedChoicePhase1(experience, stageNum);
+        void resolveSharedChoiceOnServer(experience, stageNum);
       }
       return;
     }
@@ -795,7 +516,7 @@ export function useStraikExperience({
       const guardKey = `${matchId}:${stageNum}:p2`;
       if (bothP2 && !autoRevealGuardRef.current.has(guardKey)) {
         autoRevealGuardRef.current.add(guardKey);
-        void resolveSharedChoicePhase2(experience, stageNum);
+        void resolveSharedChoiceOnServer(experience, stageNum);
       }
     }
   }, [
@@ -803,8 +524,7 @@ export function useStraikExperience({
     match.user1_id,
     match.user2_id,
     matchId,
-    resolveSharedChoicePhase1,
-    resolveSharedChoicePhase2,
+    resolveSharedChoiceOnServer,
   ]);
 
   // ============================================================================
@@ -893,40 +613,20 @@ export function useStraikExperience({
     if (!experience || submitting) return;
     setSubmitting(true);
     try {
-      const revealedSecrets = await fetchRevealedSecretsForStage(
-        matchId,
-        1,
-        true,
-        ownSecrets[1] ?? null
-      );
-
-      const reward = buildStageReward(1, outcome);
-      const now = new Date().toISOString();
-
-      const nextStage1Result: StraikStageResult = {
-        ...experience.stage_results['1'],
-        stage: 1,
+      const persisted = await completeStraikStage(matchId, 1, {
         outcome,
-        submitted_by: {
-          ...experience.stage_results['1'].submitted_by,
-          [match.user1_id]: Boolean(finalGameState.namedBy[match.user1_id]),
-          [match.user2_id]: Boolean(finalGameState.namedBy[match.user2_id]),
-        },
-        revealed: true,
         score,
         summary,
-        revealed_secrets: revealedSecrets,
-        game_state: finalGameState,
-        completed_at: now,
-      };
-
-      const persisted = await patchStraikStageResult(
-        matchId,
-        1,
-        nextStage1Result,
-        { reward }
-      );
+        finalState: finalGameState,
+      });
       setExperience(persisted);
+
+      try {
+        const rewards = await fetchStraikUnlockedPartnerRewards(matchId);
+        setUnlockedPartnerRewards(rewards);
+      } catch {
+        // Se reintentará mediante el efecto reactivo
+      }
 
       onShowSnackbar(
         outcome === 'won'
@@ -1077,48 +777,24 @@ export function useStraikExperience({
     if (!experience || submitting) return;
     setSubmitting(true);
     try {
-      let ownRecord = ownSecrets[2] ?? null;
       if (stage2PrivateState) {
-        ownRecord = await persistStage2PrivatePlayerState(
-          stage2PrivateState,
-          true
-        );
+        await persistStage2PrivatePlayerState(stage2PrivateState, true);
       }
 
-      const revealedSecrets = await fetchRevealedSecretsForStage(
-        matchId,
-        2,
-        true,
-        ownRecord
-      );
-
-      const reward = buildStageReward(2, outcome);
-      const now = new Date().toISOString();
-
-      const nextStage2Result: StraikStageResult = {
-        ...experience.stage_results['2'],
-        stage: 2,
+      const persisted = await completeStraikStage(matchId, 2, {
         outcome,
-        submitted_by: {
-          ...experience.stage_results['2'].submitted_by,
-          [match.user1_id]: true,
-          [match.user2_id]: true,
-        },
-        revealed: true,
         score,
         summary,
-        revealed_secrets: revealedSecrets,
-        association_state: finalGameState,
-        completed_at: now,
-      };
-
-      const persisted = await patchStraikStageResult(
-        matchId,
-        2,
-        nextStage2Result,
-        { reward }
-      );
+        finalState: finalGameState,
+      });
       setExperience(persisted);
+
+      try {
+        const rewards = await fetchStraikUnlockedPartnerRewards(matchId);
+        setUnlockedPartnerRewards(rewards);
+      } catch {
+        // Se reintentará mediante el efecto reactivo
+      }
 
       onShowSnackbar(
         outcome === 'won'
@@ -1273,48 +949,24 @@ export function useStraikExperience({
     if (!experience || submitting) return;
     setSubmitting(true);
     try {
-      let ownRecord = ownSecrets[3] ?? null;
       if (stage3PrivateState) {
-        ownRecord = await persistStage3PrivatePlayerState(
-          stage3PrivateState,
-          true
-        );
+        await persistStage3PrivatePlayerState(stage3PrivateState, true);
       }
 
-      const revealedSecrets = await fetchRevealedSecretsForStage(
-        matchId,
-        3,
-        true,
-        ownRecord
-      );
-
-      const reward = buildStageReward(3, outcome);
-      const now = new Date().toISOString();
-
-      const nextStage3Result: StraikStageResult = {
-        ...experience.stage_results['3'],
-        stage: 3,
+      const persisted = await completeStraikStage(matchId, 3, {
         outcome,
-        submitted_by: {
-          ...experience.stage_results['3'].submitted_by,
-          [match.user1_id]: true,
-          [match.user2_id]: true,
-        },
-        revealed: true,
         score,
         summary,
-        revealed_secrets: revealedSecrets,
-        impostor_state: finalGameState,
-        completed_at: now,
-      };
-
-      const persisted = await patchStraikStageResult(
-        matchId,
-        3,
-        nextStage3Result,
-        { reward }
-      );
+        finalState: finalGameState,
+      });
       setExperience(persisted);
+
+      try {
+        const rewards = await fetchStraikUnlockedPartnerRewards(matchId);
+        setUnlockedPartnerRewards(rewards);
+      } catch {
+        // Se reintentará mediante el efecto reactivo
+      }
 
       onShowSnackbar(
         outcome === 'won'
@@ -1332,7 +984,7 @@ export function useStraikExperience({
   };
 
   // ============================================================================
-  // ETAPAS 4 Y 5: ELECCIÓN COMPARTIDA (2 DE 3 JUEGOS + DESEMPATE)
+  // ETAPAS 4 Y 5: ELECCIÓN COMPARTIDA (2 DE 3 JUEGOS + DESEMPATE EN SERVIDOR)
   // ============================================================================
   const handleSharedChoicePhase1Submit = async (
     stageNum: 4 | 5,
@@ -1396,7 +1048,7 @@ export function useStraikExperience({
 
       if (bothReady) {
         autoRevealGuardRef.current.add(`${matchId}:${stageNum}:p1`);
-        await resolveSharedChoicePhase1(persisted, stageNum, record);
+        await resolveSharedChoiceOnServer(persisted, stageNum);
       } else {
         onShowSnackbar(
           `Tus 2 juegos secretos de la Etapa ${stageNum} están bloqueados. Esperando a ${match.partner.full_name}.`
@@ -1479,7 +1131,7 @@ export function useStraikExperience({
 
       if (bothReady) {
         autoRevealGuardRef.current.add(`${matchId}:${stageNum}:p2`);
-        await resolveSharedChoicePhase2(persisted, stageNum, record);
+        await resolveSharedChoiceOnServer(persisted, stageNum);
       } else {
         onShowSnackbar(
           `Tu voto de desempate en la Etapa ${stageNum} quedó bloqueado en secreto. Esperando a ${match.partner.full_name}.`
@@ -1488,146 +1140,6 @@ export function useStraikExperience({
     } catch (err) {
       onShowSnackbar(
         getErrorMessage(err, 'No se pudo guardar tu voto de desempate.'),
-        'error'
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleSharedChoiceResolveWithoutWaiting = async (stageNum: 4 | 5) => {
-    if (!experience || submitting) return;
-    setSubmitting(true);
-    try {
-      const currentChoiceState = getSharedChoiceStateFor(experience, stageNum);
-      const ownSecret = ownSecrets[stageNum] ?? null;
-      const revealedSecretsRaw = await fetchRevealedSecretsForStage(
-        matchId,
-        stageNum,
-        true,
-        ownSecret
-      );
-
-      const typedSecrets: Record<
-        string,
-        Stage4PrivateSecret | Stage5PrivateSecret
-      > = {};
-      Object.entries(revealedSecretsRaw).forEach(([uid, payload]) => {
-        if (payload.kind === 'stage4' || payload.kind === 'stage5') {
-          typedSecrets[uid] = payload;
-        }
-      });
-
-      const ownPayload = typedSecrets[currentUserId];
-      const ownPair = normalizeSelectedPair(ownPayload?.selectedPair);
-      const ownTiebreak = isSharedChoiceGameId(ownPayload?.tiebreakPick)
-        ? ownPayload.tiebreakPick
-        : null;
-
-      let winningGameId: SharedChoiceGameId = 'private_word_tetris';
-      if (ownTiebreak) {
-        winningGameId = ownTiebreak;
-      } else if (ownPair) {
-        winningGameId = resolveSinglePlayerPairFallback(
-          currentChoiceState.seed,
-          stageNum,
-          ownPair
-        );
-      }
-
-      const now = new Date().toISOString();
-      const summary = buildSharedChoiceSummary(
-        stageNum,
-        'manual_close',
-        winningGameId
-      );
-
-      const finalChoiceState: SharedChoiceGameState = {
-        ...currentChoiceState,
-        phase: 'resolved',
-        ...(ownPair
-          ? {
-              phase1RevealedPairs: {
-                ...(currentChoiceState.phase1RevealedPairs || {}),
-                [currentUserId]: ownPair,
-              },
-            }
-          : {}),
-        ...(ownTiebreak
-          ? {
-              phase2RevealedPicks: {
-                ...(currentChoiceState.phase2RevealedPicks || {}),
-                [currentUserId]: ownTiebreak,
-              },
-            }
-          : {}),
-        winningGameId,
-        resolutionMode: 'manual_close',
-        resolutionSummary: summary,
-        resolvedAt: now,
-      };
-
-      await finalizeSharedChoiceStage(experience, stageNum, {
-        finalChoiceState,
-        outcome: 'won',
-        score: 200,
-        summary,
-        revealedSecrets: typedSecrets,
-      });
-
-      onShowSnackbar(
-        stageNum === 5
-          ? 'Etapa 5 completada. Experiencia finalizada y contactos externos desbloqueados.'
-          : 'Etapa 4 resuelta. Propuesta de plan desbloqueada.'
-      );
-    } catch (err) {
-      onShowSnackbar(
-        getErrorMessage(err, 'No se pudo cerrar la etapa.'),
-        'error'
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleSharedChoiceCloseWithoutMatch = async (stageNum: 4 | 5) => {
-    if (!experience || submitting) return;
-    setSubmitting(true);
-    try {
-      const currentChoiceState = getSharedChoiceStateFor(experience, stageNum);
-      const now = new Date().toISOString();
-      const fallbackGame: SharedChoiceGameId =
-        currentChoiceState.tiedPair?.[0] || 'private_word_tetris';
-      const summary =
-        stageNum === 5
-          ? 'Segunda elección cerrada sin bloqueo. Se completan las 5 etapas y se revelan los contactos externos.'
-          : 'Primera elección cerrada sin bloqueo. Se desbloquea la propuesta de plan y queda habilitada la Etapa 5.';
-
-      const finalChoiceState: SharedChoiceGameState = {
-        ...currentChoiceState,
-        phase: 'resolved',
-        winningGameId: fallbackGame,
-        resolutionMode: 'manual_close',
-        resolutionSummary: summary,
-        resolvedAt: now,
-      };
-
-      await finalizeSharedChoiceStage(experience, stageNum, {
-        finalChoiceState,
-        outcome: 'lost',
-        score: 0,
-        summary,
-        revealedSecrets: {},
-      });
-
-      onShowSnackbar(
-        stageNum === 5
-          ? 'Etapa 5 cerrada sin bloqueo. Contactos externos desbloqueados.'
-          : 'Etapa 4 cerrada sin bloqueo. Ya puedes pasar a la Etapa 5.'
-      );
-    } catch (err) {
-      onShowSnackbar(
-        getErrorMessage(err, 'No se pudo cerrar la etapa sin bloqueo.'),
         'error'
       );
     } finally {
@@ -1896,7 +1408,7 @@ export function useStraikExperience({
     editingPlanInline,
     setEditingPlanInline,
     revealedPlans,
-    unlockedPartnerContacts,
+    unlockedPartnerRewards,
     loading,
     submitting,
     viewedStage,
@@ -1934,8 +1446,6 @@ export function useStraikExperience({
     handleStage3FinishGame,
     handleSharedChoicePhase1Submit,
     handleSharedChoicePhase2Submit,
-    handleSharedChoiceResolveWithoutWaiting,
-    handleSharedChoiceCloseWithoutMatch,
     handleAdvanceToNextStage,
   };
 }

@@ -27,8 +27,6 @@ interface SharedChoiceStageProps {
     pair: [SharedChoiceGameId, SharedChoiceGameId]
   ) => Promise<void> | void;
   onSubmitPhase2Tiebreak: (pick: SharedChoiceGameId) => Promise<void> | void;
-  onResolveWithoutWaiting: () => Promise<void> | void;
-  onCloseWithoutMatch: () => Promise<void> | void;
 }
 
 export const SharedChoiceStage: React.FC<SharedChoiceStageProps> = ({
@@ -42,8 +40,6 @@ export const SharedChoiceStage: React.FC<SharedChoiceStageProps> = ({
   submitting,
   onSubmitPhase1Pair,
   onSubmitPhase2Tiebreak,
-  onResolveWithoutWaiting,
-  onCloseWithoutMatch,
 }) => {
   const [selectedPairDraft, setSelectedPairDraft] = useState<
     SharedChoiceGameId[]
@@ -137,18 +133,8 @@ export const SharedChoiceStage: React.FC<SharedChoiceStageProps> = ({
               </p>
             )}
             <p className="text-xs text-[#8B8B99] max-w-md mx-auto leading-relaxed">
-              Si coincidís en el mismo juego, ese quedará seleccionado. Si elegís juegos distintos, el sistema desempatará de forma aleatoria reproducible entre ambos.
+              Si coincidís en el mismo juego, ese quedará seleccionado. Si elegís juegos distintos, el servidor desempatará de forma aleatoria reproducible en cuanto ambos hayáis votado.
             </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => void onResolveWithoutWaiting()}
-              className="min-h-[42px] px-5 py-2 rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-xs cursor-pointer hover:opacity-90 transition-opacity disabled:opacity-50"
-            >
-              Resolver ahora sin esperar
-            </button>
           </div>
         </div>
       );
@@ -258,29 +244,9 @@ export const SharedChoiceStage: React.FC<SharedChoiceStageProps> = ({
           )}
           <p className="text-xs text-[#8B8B99] max-w-md mx-auto leading-relaxed">
             {partnerPhase1Locked
-              ? `Ambos habéis enviado vuestro par en la Etapa ${stageNumber}. Comparando coincidencias en tiempo real...`
-              : `${partnerName} no puede ver tus 2 juegos elegidos. Cuando envíe su par, si tenéis 1 coincidencia se elegirá automáticamente; si coinciden los 2, pasaréis al desempate.`}
+              ? `Ambos habéis enviado vuestro par en la Etapa ${stageNumber}. Comparando coincidencias en servidor en tiempo real...`
+              : `${partnerName} no puede ver tus 2 juegos elegidos. Para proteger vuestros secretos y desbloqueos, la etapa se resolverá automáticamente en cuanto ${partnerName} confirme también su par.`}
           </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => void onResolveWithoutWaiting()}
-            className="min-h-[42px] px-5 py-2 rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-xs cursor-pointer hover:opacity-90 transition-opacity disabled:opacity-50"
-          >
-            Resolver ahora sin esperar
-          </button>
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => void onCloseWithoutMatch()}
-            className="min-h-[42px] px-4 py-2 rounded-full bg-[#1A1A24] border border-[#FF007F]/60 text-[#FF007F] hover:bg-[#FF007F] hover:text-white font-semibold text-xs transition-colors cursor-pointer disabled:opacity-50"
-          >
-            {stageNumber === 5
-              ? 'Cerrar Etapa 5 y finalizar'
-              : 'Cerrar sin bloqueo y pasar a Etapa 5'}
-          </button>
         </div>
       </div>
     );
@@ -355,16 +321,9 @@ export const SharedChoiceStage: React.FC<SharedChoiceStageProps> = ({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <button
-          type="button"
-          disabled={submitting}
-          onClick={() => void onCloseWithoutMatch()}
-          className="min-h-[42px] px-4 py-2 rounded-full bg-[#0F0F13] border border-[#FF007F]/50 text-[#FF007F] hover:bg-[#FF007F] hover:text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-        >
-          {stageNumber === 5
-            ? 'Cerrar etapa y finalizar'
-            : 'Saltar sin bloqueo a Etapa 5'}
-        </button>
+        <p className="text-[11px] text-[#8B8B99]">
+          Ambos debéis bloquear vuestros 2 juegos en secreto para resolver la Etapa {stageNumber}.
+        </p>
 
         <button
           type="button"

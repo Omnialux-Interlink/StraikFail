@@ -15,8 +15,10 @@ import {
   MatchRecord,
   MediaItem,
   MediaType,
+  OwnPrivateProfileData,
   SkillLevel,
   SupabaseMatchRow,
+  UnlockedPartnerProfileRewards,
   UserProfile,
 } from '../types/models';
 import {
@@ -30,11 +32,94 @@ const EARTH_RADIUS_KM = 6371.0;
 
 /**
  * Columnas públicas legibles de `public.profiles` para cualquier usuario autenticado.
- * Excluye explícitamente `external_contacts`, que queda protegido por permisos de columna
- * y solo se expone mediante RPCs `SECURITY DEFINER` tras desbloquear la Etapa 5 o para el propio perfil.
+ * Excluye explícitamente todos los campos privados y desbloqueables progresivos
+ * (`favorite_photo_url`, `proud_photo_url`, `proud_photo_caption`,
+ * `favorite_cultural_work`, `external_contacts` y `seeking_disciplines`),
+ * que quedan protegidos por permisos de columna en PostgreSQL y solo se entregan
+ * mediante RPCs `SECURITY DEFINER` (`get_own_private_profile_data` y
+ * `get_straik_unlocked_profile_rewards`).
  */
 export const PROFILE_PUBLIC_SELECT =
-  'id, full_name, bio, level, city_id, instruments, genres, media_urls, favorite_photo_url, proud_photo_url, proud_photo_caption, favorite_cultural_work, disciplines_profile, seeking_disciplines, updated_at, cities_spain(name, province)';
+  'id, full_name, bio, level, city_id, instruments, genres, media_urls, disciplines_profile, updated_at, cities_spain(name, province)';
+
+export async function fetchOwnPrivateProfileData(): Promise<OwnPrivateProfileData> {
+  const { data, error } = await supabase.rpc('get_own_private_profile_data');
+  if (error) {
+    throw error;
+  }
+
+  const row = Array.isArray(data)
+    ? (data[0] as Record<string, unknown> | undefined)
+    : data && typeof data === 'object'
+      ? (data as Record<string, unknown>)
+      : undefined;
+
+  return {
+    favorite_photo_url:
+      typeof row?.favorite_photo_url === 'string' &&
+      row.favorite_photo_url.trim()
+        ? row.favorite_photo_url.trim()
+        : null,
+    proud_photo_url:
+      typeof row?.proud_photo_url === 'string' && row.proud_photo_url.trim()
+        ? row.proud_photo_url.trim()
+        : null,
+    proud_photo_caption:
+      typeof row?.proud_photo_caption === 'string' &&
+      row.proud_photo_caption.trim()
+        ? row.proud_photo_caption.trim()
+        : null,
+    favorite_cultural_work: normalizeCulturalWork(row?.favorite_cultural_work),
+    external_contacts: normalizeExternalContacts(row?.external_contacts),
+    seeking_disciplines: normalizeDisciplineSelections(
+      row?.seeking_disciplines,
+      'seeking'
+    ),
+  };
+}
+
+export async function fetchStraikUnlockedPartnerRewards(
+  matchId: string
+): Promise<UnlockedPartnerProfileRewards | null> {
+  const { data, error } = await supabase.rpc(
+    'get_straik_unlocked_profile_rewards',
+    {
+      p_match_id: matchId,
+    }
+  );
+  if (error) {
+    throw error;
+  }
+
+  const row = Array.isArray(data)
+    ? (data[0] as Record<string, unknown> | undefined)
+    : data && typeof data === 'object'
+      ? (data as Record<string, unknown>)
+      : undefined;
+
+  if (!row || typeof row.partner_id !== 'string') {
+    return null;
+  }
+
+  return {
+    partner_id: row.partner_id,
+    favorite_photo_url:
+      typeof row.favorite_photo_url === 'string' && row.favorite_photo_url.trim()
+        ? row.favorite_photo_url.trim()
+        : null,
+    proud_photo_url:
+      typeof row.proud_photo_url === 'string' && row.proud_photo_url.trim()
+        ? row.proud_photo_url.trim()
+        : null,
+    proud_photo_caption:
+      typeof row.proud_photo_caption === 'string' &&
+      row.proud_photo_caption.trim()
+        ? row.proud_photo_caption.trim()
+        : null,
+    favorite_cultural_work: normalizeCulturalWork(row.favorite_cultural_work),
+    external_contacts: normalizeExternalContacts(row.external_contacts),
+  };
+}
 
 export async function fetchOwnExternalContacts(): Promise<ExternalContactLinks | null> {
   const { data, error } = await supabase.rpc('get_own_external_contacts');
@@ -437,12 +522,15 @@ export function buildLegacyDisciplinesFromInstruments(
 
 /**
  * Comprueba si un perfil cumple el requisito mínimo para explorar:
- * ciudad configurada y al menos una disciplina (incluyendo "Solo quedar") o instrumento legacy.
+ * al menos una disciplina (incluyendo "Solo quedar") o instrumento legacy,
+ * y localidad configurada cuando no se está en modo "Toda España".
  */
 export function isDiscoveryProfileReady(
-  profile: UserProfile | null | undefined
+  profile: UserProfile | null | undefined,
+  options?: { allowWithoutCity?: boolean }
 ): boolean {
-  if (!profile || profile.city_id === null) return false;
+  if (!profile) return false;
+  if (!options?.allowWithoutCity && profile.city_id === null) return false;
   const hasDisciplines =
     Array.isArray(profile.disciplines_profile) &&
     profile.disciplines_profile.length > 0;
@@ -683,10 +771,16 @@ export function normalizeUserProfile(raw: UserProfile): UserProfile {
 
 /**
  * Normaliza una fila devuelta por el RPC `get_discovery_feed` de Supabase.
+ * No expone `seeking_disciplines` (se usa solo internamente en servidor para afinidad).
  */
 export function normalizeDiscoveryFeedRow(
   row: DiscoveryFeedRpcRow
 ): DiscoveryFeedItem {
+  const parsedDistance =
+    row.distance_km === null || row.distance_km === undefined
+      ? null
+      : Number(row.distance_km);
+
   return {
     id: String(row.id),
     full_name: row.full_name || 'Perfil',
@@ -702,11 +796,10 @@ export function normalizeDiscoveryFeedRow(
       row.disciplines_profile,
       'profile'
     ),
-    seeking_disciplines: normalizeDisciplineSelections(
-      row.seeking_disciplines,
-      'seeking'
-    ),
-    distance_km: Number(row.distance_km ?? 0),
+    distance_km:
+      parsedDistance !== null && Number.isFinite(parsedDistance)
+        ? parsedDistance
+        : null,
   };
 }
 
@@ -726,7 +819,7 @@ export function buildMatchPartner(
   const distanceKm =
     'distance_km' in source && typeof source.distance_km === 'number'
       ? source.distance_km
-      : undefined;
+      : null;
 
   const favoritePhotoUrl =
     'favorite_photo_url' in source ? source.favorite_photo_url ?? null : null;

@@ -871,15 +871,27 @@ export const ImageWordAssociationGame: React.FC<
         <div className="flex items-center gap-2 text-[11px] text-[#8B8B99]">
           <ShieldCheck className="w-4 h-4 text-[#00E5FF] shrink-0" />
           <span>
-            Tus palabras no elegidas y tu foto asignada permanecen cifradas en tu sesión hasta resolverse la ronda.
+            Tus palabras no elegidas y tu foto asignada permanecen cifradas en servidor con AES-256 hasta resolverse la ronda.
           </span>
         </div>
 
         <button
           type="button"
-          disabled={submitting}
+          disabled={
+            submitting ||
+            (gameState.completedRounds.length === 0 &&
+              (!gameState.publishedClueWord ||
+                gameState.turnStep === 'choose_clue'))
+          }
           onClick={handleConcedeDefeat}
-          className="min-h-[40px] px-4 py-2 rounded-full bg-[#0F0F13] border border-[#FF007F]/50 text-[#FF007F] hover:bg-[#FF007F] hover:text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+          title={
+            gameState.completedRounds.length === 0 &&
+            (!gameState.publishedClueWord ||
+              gameState.turnStep === 'choose_clue')
+              ? 'Jugad al menos una pista antes de poder cerrar la etapa'
+              : undefined
+          }
+          className="min-h-[40px] px-4 py-2 rounded-full bg-[#0F0F13] border border-[#FF007F]/50 text-[#FF007F] hover:bg-[#FF007F] hover:text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
         >
           Cerrar partida y pasar a Etapa 3
         </button>

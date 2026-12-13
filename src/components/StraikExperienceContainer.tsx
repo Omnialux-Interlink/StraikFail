@@ -98,7 +98,7 @@ export const StraikExperienceContainer: React.FC<
     editingPlanInline,
     setEditingPlanInline,
     revealedPlans,
-    unlockedPartnerContacts,
+    unlockedPartnerRewards,
     loading,
     submitting,
     viewedStage,
@@ -136,8 +136,6 @@ export const StraikExperienceContainer: React.FC<
     handleStage3FinishGame,
     handleSharedChoicePhase1Submit,
     handleSharedChoicePhase2Submit,
-    handleSharedChoiceResolveWithoutWaiting,
-    handleSharedChoiceCloseWithoutMatch,
     handleAdvanceToNextStage,
   } = useStraikExperience({
     match,
@@ -457,7 +455,7 @@ export const StraikExperienceContainer: React.FC<
             currentUserId={currentUserId}
             currentProfile={currentProfile}
             partner={match.partner}
-            partnerExternalContacts={unlockedPartnerContacts}
+            partnerUnlockedRewards={unlockedPartnerRewards}
             ownPlanProposal={ownPlanProposal}
             revealedPlans={revealedPlans}
             onlyStage={viewedStage}
@@ -568,12 +566,6 @@ export const StraikExperienceContainer: React.FC<
           }
           onSubmitPhase2Tiebreak={(pick) =>
             handleSharedChoicePhase2Submit(viewedStage, pick)
-          }
-          onResolveWithoutWaiting={() =>
-            handleSharedChoiceResolveWithoutWaiting(viewedStage)
-          }
-          onCloseWithoutMatch={() =>
-            handleSharedChoiceCloseWithoutMatch(viewedStage)
           }
         />
       );
@@ -970,7 +962,7 @@ export const StraikExperienceContainer: React.FC<
               currentUserId={currentUserId}
               currentProfile={currentProfile}
               partner={match.partner}
-              partnerExternalContacts={unlockedPartnerContacts}
+              partnerUnlockedRewards={unlockedPartnerRewards}
               ownPlanProposal={ownPlanProposal}
               revealedPlans={revealedPlans}
               onOpenProfileEditor={onOpenProfileEditor}

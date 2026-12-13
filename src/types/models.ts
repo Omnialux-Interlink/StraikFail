@@ -117,6 +117,24 @@ export interface UserProfile {
 }
 
 
+export interface OwnPrivateProfileData {
+  favorite_photo_url: string | null;
+  proud_photo_url: string | null;
+  proud_photo_caption: string | null;
+  favorite_cultural_work: CulturalWorkInfo | null;
+  external_contacts: ExternalContactLinks | null;
+  seeking_disciplines: DisciplineSelection[];
+}
+
+export interface UnlockedPartnerProfileRewards {
+  partner_id: string;
+  favorite_photo_url: string | null;
+  proud_photo_url: string | null;
+  proud_photo_caption: string | null;
+  favorite_cultural_work: CulturalWorkInfo | null;
+  external_contacts: ExternalContactLinks | null;
+}
+
 export interface DiscoveryFeedRpcRow {
   id: string;
   full_name: string | null;
@@ -129,7 +147,6 @@ export interface DiscoveryFeedRpcRow {
   genres: GenreType[] | null;
   media_urls: MediaItem[] | null;
   disciplines_profile?: DisciplineSelection[] | null;
-  seeking_disciplines?: DisciplineSelection[] | null;
   distance_km: number | string | null;
 }
 
@@ -145,8 +162,9 @@ export interface DiscoveryFeedItem {
   genres: GenreType[];
   media_urls: MediaItem[];
   disciplines_profile?: DisciplineSelection[];
+  /** Solo presente en vista previa del propio perfil; nunca devuelto por el feed de terceros. */
   seeking_disciplines?: DisciplineSelection[];
-  distance_km: number;
+  distance_km: number | null;
 }
 
 export interface SupabaseMatchRow {
@@ -173,7 +191,7 @@ export interface MatchPartner {
   external_contacts?: ExternalContactLinks | null;
   disciplines_profile?: DisciplineSelection[];
   seeking_disciplines?: DisciplineSelection[];
-  distance_km?: number;
+  distance_km?: number | null;
 }
 
 export interface MatchRecord extends SupabaseMatchRow {

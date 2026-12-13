@@ -17,8 +17,8 @@ import {
   formatProfileDisciplinesSummary,
 } from '../lib/profileUtils';
 import {
-  ExternalContactLinks,
   MatchPartner,
+  UnlockedPartnerProfileRewards,
   UserProfile,
 } from '../types/models';
 import {
@@ -93,8 +93,8 @@ interface StraikUnlockablesVaultProps {
   partner: MatchPartner;
   ownPlanProposal: StraikPlanProposal | null;
   revealedPlans: Record<string, StraikPlanProposal>;
-  /** Contactos externos del compañero obtenidos vía RPC segura solo tras completar la Etapa 5. */
-  partnerExternalContacts?: ExternalContactLinks | null;
+  /** Recompensas del perfil del compañero obtenidas vía RPC segura solo para etapas realmente completadas. */
+  partnerUnlockedRewards?: UnlockedPartnerProfileRewards | null;
   /** Si se indica `onlyStage`, muestra solo la tarjeta de esa etapa (únicamente si ya está desbloqueada). */
   onlyStage?: StraikStageNumber;
   onOpenProfileEditor: () => void;
@@ -108,7 +108,7 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
   partner,
   ownPlanProposal,
   revealedPlans,
-  partnerExternalContacts,
+  partnerUnlockedRewards,
   onlyStage,
   onOpenProfileEditor,
   onShowSnackbar,
@@ -153,7 +153,8 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
   const renderUnlockedStageCard = (stageNum: StraikStageNumber) => {
     if (stageNum === 1) {
       const ownPhoto = currentProfile?.favorite_photo_url || null;
-      const partnerPhoto = partner.favorite_photo_url || null;
+      const partnerPhoto =
+        partnerUnlockedRewards?.favorite_photo_url ?? null;
       return (
         <div className="bg-[#0F0F13] border border-[#00E5FF]/40 rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -233,8 +234,9 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
     if (stageNum === 2) {
       const ownPhoto = currentProfile?.proud_photo_url || null;
       const ownCaption = currentProfile?.proud_photo_caption || null;
-      const partnerPhoto = partner.proud_photo_url || null;
-      const partnerCaption = partner.proud_photo_caption || null;
+      const partnerPhoto = partnerUnlockedRewards?.proud_photo_url ?? null;
+      const partnerCaption =
+        partnerUnlockedRewards?.proud_photo_caption ?? null;
       return (
         <div className="bg-[#0F0F13] border border-[#FF007F]/45 rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -322,7 +324,8 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
 
     if (stageNum === 3) {
       const ownWork = currentProfile?.favorite_cultural_work || null;
-      const partnerWork = partner.favorite_cultural_work || null;
+      const partnerWork =
+        partnerUnlockedRewards?.favorite_cultural_work ?? null;
       return (
         <div className="bg-[#0F0F13] border border-[#00E5FF]/40 rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -454,7 +457,7 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
 
     // Etapa 5: Contacto externo para cerrar el recorrido y continuar fuera de la app
     const partnerChannels = formatExternalContactChannels(
-      partnerExternalContacts ?? partner.external_contacts
+      partnerUnlockedRewards?.external_contacts ?? null
     );
     const ownChannels = formatExternalContactChannels(
       currentProfile?.external_contacts

@@ -606,16 +606,9 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleConcedeDefeat}
-                className="min-h-[40px] px-4 py-2 rounded-full bg-[#1A1A24] border border-[#FF007F]/50 text-[#FF007F] hover:bg-[#FF007F] hover:text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-              >
-                Cerrar como derrota y pasar a Etapa 2
-              </button>
-            </div>
+            <p className="text-[11px] text-[#8B8B99]">
+              Ambos debéis bloquear vuestros 3 nombres privados para iniciar el tablero y poder resolver la Etapa 1.
+            </p>
           </div>
         ) : (
           <form onSubmit={handleSubmitPrivateNames} className="space-y-4">
@@ -672,14 +665,9 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleConcedeDefeat}
-                className="min-h-[42px] px-4 py-2 rounded-full bg-[#0F0F13] border border-[#FF007F]/50 text-[#FF007F] hover:bg-[#FF007F] hover:text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-              >
-                Registrar derrota y pasar a Etapa 2
-              </button>
+              <p className="text-[11px] text-[#8B8B99]">
+                Tus palabras se guardan cifradas con AES-256 en servidor hasta cerrar la Etapa 1.
+              </p>
 
               <button
                 type="submit"

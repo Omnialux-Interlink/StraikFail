@@ -37,7 +37,7 @@ export const STRAIK_STAGES: readonly StraikStageMetadata[] = [
     subtitle:
       'Bautiza en privado tus piezas antes de encajarlas en la rejilla compartida.',
     privacyRule:
-      'Los nombres privados de tus piezas permanecen cifrados en tu vista hasta revelar la etapa.',
+      'Los nombres privados de tus piezas se guardan cifrados con AES-256 en servidor y solo se revelan al completar la etapa.',
     rewardTitle: 'Foto favorita desbloqueada',
     rewardDescription:
       'Revela la foto favorita guardada en el perfil permanente tras completar la Etapa 1.',
@@ -727,19 +727,19 @@ export interface LoadExperienceResult {
 
 export async function loadOrCreateStraikExperience(
   matchId: string,
-  userId: string
+  _userId: string
 ): Promise<LoadExperienceResult> {
+  const initial = createInitialStraikExperience(matchId);
+
   const [expRes, secretsRes] = await Promise.all([
-    supabase
-      .from('straik_experiences')
-      .select('*')
-      .eq('match_id', matchId)
-      .maybeSingle(),
-    supabase
-      .from('straik_stage_secrets')
-      .select('*')
-      .eq('match_id', matchId)
-      .eq('user_id', userId),
+    supabase.rpc('init_straik_experience', {
+      p_match_id: matchId,
+      p_seed: initial.seed,
+      p_config: initial.config,
+    }),
+    supabase.rpc('get_own_straik_stage_secrets', {
+      p_match_id: matchId,
+    }),
   ]);
 
   if (expRes.error) {
@@ -749,59 +749,10 @@ export async function loadOrCreateStraikExperience(
     throw secretsRes.error;
   }
 
-  let experience: StraikExperienceRow;
-  if (expRes.data) {
-    experience = normalizeStraikExperience(
-      expRes.data as Partial<StraikExperienceRow>,
-      matchId
-    );
-  } else {
-    const initial = createInitialStraikExperience(matchId);
-    const { data: inserted, error: insertError } = await supabase
-      .from('straik_experiences')
-      .upsert(
-        {
-          match_id: initial.match_id,
-          seed: initial.seed,
-          config: initial.config,
-          current_stage: initial.current_stage,
-          status: initial.status,
-          stage_results: initial.stage_results,
-          unlocked_rewards: initial.unlocked_rewards,
-          plan_ready_by: initial.plan_ready_by || {},
-        },
-        { onConflict: 'match_id', ignoreDuplicates: true }
-      )
-      .select('*')
-      .maybeSingle();
-
-    if (insertError) {
-      throw insertError;
-    }
-
-    if (inserted) {
-      experience = normalizeStraikExperience(
-        inserted as Partial<StraikExperienceRow>,
-        matchId
-      );
-    } else {
-      // Si el otro jugador insertó en paralelo, leemos la fila canónica recién creada
-      const { data: refetched, error: refetchError } = await supabase
-        .from('straik_experiences')
-        .select('*')
-        .eq('match_id', matchId)
-        .maybeSingle();
-
-      if (refetchError) {
-        throw refetchError;
-      }
-
-      experience = normalizeStraikExperience(
-        (refetched as Partial<StraikExperienceRow> | null) ?? initial,
-        matchId
-      );
-    }
-  }
+  const experience = normalizeStraikExperience(
+    (expRes.data as Partial<StraikExperienceRow> | null) ?? initial,
+    matchId
+  );
 
   const ownSecrets: Partial<
     Record<StraikStageNumber, StraikPrivateSecretRecord>
@@ -829,29 +780,23 @@ export async function savePrivateStageSecret(
   isLocked: boolean
 ): Promise<StraikPrivateSecretRecord> {
   const now = new Date().toISOString();
-  const { data, error } = await supabase
-    .from('straik_stage_secrets')
-    .upsert(
-      {
-        match_id: matchId,
-        stage_number: stageNumber,
-        user_id: userId,
-        secret_payload: payload,
-        is_locked: isLocked,
-        is_revealed: false,
-        updated_at: now,
-      },
-      { onConflict: 'match_id,stage_number,user_id' }
-    )
-    .select('*')
-    .maybeSingle();
+  const { data, error } = await supabase.rpc('save_straik_stage_secret', {
+    p_match_id: matchId,
+    p_stage_number: stageNumber,
+    p_secret_payload: payload,
+    p_is_locked: isLocked,
+  });
 
   if (error) {
     throw error;
   }
 
+  const row = Array.isArray(data)
+    ? (data[0] as StraikPrivateSecretRecord | undefined)
+    : (data as StraikPrivateSecretRecord | null);
+
   return (
-    (data as StraikPrivateSecretRecord | null) ?? {
+    row ?? {
       match_id: matchId,
       stage_number: stageNumber,
       user_id: userId,
@@ -865,7 +810,7 @@ export async function savePrivateStageSecret(
 
 /**
  * Marca de forma atómica `plan_ready_by[auth.uid()] = true` en `public.straik_experiences`
- * sin sobrescribir cambios concurrentes del otro jugador ni de las etapas.
+ * verificando en servidor que el llamante haya guardado primero su propuesta de plan.
  */
 export async function markStraikPlanReady(
   matchId: string
@@ -885,25 +830,20 @@ export async function markStraikPlanReady(
 }
 
 /**
- * Fusiona de forma atómica (con bloqueo FOR UPDATE en PostgreSQL) únicamente el resultado
- * de una etapa concreta, su recompensa opcional y el cierre al completar la Etapa 5,
- * preservando `plan_ready_by`, otras etapas y envíos simultáneos del otro jugador.
+ * Actualiza únicamente el estado en curso de la etapa activa en PostgreSQL.
+ * El servidor bloquea cualquier intento de forzar `revealed = true`, asignar
+ * resultados/recompensas o cerrar la etapa fuera de `complete_straik_stage` /
+ * `resolve_shared_choice_stage`.
  */
 export async function patchStraikStageResult(
   matchId: string,
   stageNumber: StraikStageNumber,
-  stageResult: StraikStageResult,
-  options?: {
-    reward?: StraikReward | null;
-    markCompleted?: boolean;
-  }
+  stageResult: StraikStageResult
 ): Promise<StraikExperienceRow> {
   const { data, error } = await supabase.rpc('patch_straik_stage_result', {
     p_match_id: matchId,
     p_stage_number: stageNumber,
     p_stage_result: stageResult,
-    p_reward: options?.reward ?? null,
-    p_mark_completed: Boolean(options?.markCompleted),
   });
 
   if (error) {
@@ -917,7 +857,66 @@ export async function patchStraikStageResult(
 }
 
 /**
- * Avanza `current_stage` (o cierra `status = 'completed'` en Etapa 5) de forma atómica y monótona.
+ * Finaliza y revela en servidor las Etapas 1, 2 o 3 tras validar orden secuencial
+ * y participación real de ambos jugadores, descifrando los secretos y otorgando
+ * la recompensa correspondiente desde PostgreSQL.
+ */
+export async function completeStraikStage(
+  matchId: string,
+  stageNumber: 1 | 2 | 3,
+  params: {
+    outcome: Exclude<StraikStageOutcome, 'pending'>;
+    score: number;
+    summary: string;
+    finalState: unknown;
+  }
+): Promise<StraikExperienceRow> {
+  const { data, error } = await supabase.rpc('complete_straik_stage', {
+    p_match_id: matchId,
+    p_stage_number: stageNumber,
+    p_outcome: params.outcome,
+    p_score: params.score,
+    p_summary: params.summary,
+    p_final_state: params.finalState,
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  return normalizeStraikExperience(
+    data as Partial<StraikExperienceRow> | null,
+    matchId
+  );
+}
+
+/**
+ * Resuelve de forma 100% autoritativa en servidor las Etapas 4 y 5
+ * (intersección 2 de 3, desempate reproducible, revelación de planes en Etapa 4
+ * y cierre `status = 'completed'` en Etapa 5).
+ */
+export async function resolveSharedChoiceStage(
+  matchId: string,
+  stageNumber: 4 | 5
+): Promise<StraikExperienceRow> {
+  const { data, error } = await supabase.rpc('resolve_shared_choice_stage', {
+    p_match_id: matchId,
+    p_stage_number: stageNumber,
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  return normalizeStraikExperience(
+    data as Partial<StraikExperienceRow> | null,
+    matchId
+  );
+}
+
+/**
+ * Avanza `current_stage` (o cierra `status = 'completed'` en Etapa 5) de forma
+ * estrictamente secuencial tras verificar la finalización de la etapa en servidor.
  */
 export async function advanceStraikStage(
   matchId: string,
@@ -939,13 +938,12 @@ export async function advanceStraikStage(
 }
 
 /**
- * Solicita a PostgreSQL revelar los secretos de la etapa (vía RPC `reveal_straik_stage` con RLS estricta)
- * y devuelve únicamente los secretos autorizados una vez desbloqueada la revelación.
+ * Consulta a PostgreSQL los secretos revelados de una etapa ya completada en servidor
+ * (sin parámetro `p_allow_partial`).
  */
 export async function fetchRevealedSecretsForStage(
   matchId: string,
   stageNumber: StraikStageNumber,
-  allowPartial: boolean,
   ownSecret?: StraikPrivateSecretRecord | null
 ): Promise<Record<string, StraikPrivateSecretPayload>> {
   const result: Record<string, StraikPrivateSecretPayload> = {};
@@ -956,7 +954,6 @@ export async function fetchRevealedSecretsForStage(
   const { data, error } = await supabase.rpc('reveal_straik_stage', {
     p_match_id: matchId,
     p_stage_number: stageNumber,
-    p_allow_partial: allowPartial,
   });
 
   if (error) {

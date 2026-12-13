@@ -890,15 +890,27 @@ export const ImpostorGame: React.FC<ImpostorGameProps> = ({
         <div className="flex items-center gap-2 text-[11px] text-[#8B8B99]">
           <ShieldCheck className="w-4 h-4 text-[#00E5FF] shrink-0" />
           <span>
-            Tu personaje secreto y las 5 palabras descartadas nunca salen de tu sesión protegida antes de la revelación.
+            Tu personaje secreto y las 5 palabras descartadas se protegen cifrados en servidor con AES-256 hasta la revelación.
           </span>
         </div>
 
         <button
           type="button"
-          disabled={submitting}
+          disabled={
+            submitting ||
+            (gameState.completedTurns.length === 0 &&
+              ((gameState.publishedWords?.length ?? 0) < 2 ||
+                gameState.turnStep === 'choose_words'))
+          }
           onClick={handleConcedeDefeat}
-          className="min-h-[40px] px-4 py-2 rounded-full bg-[#0F0F13] border border-[#FF007F]/50 text-[#FF007F] hover:bg-[#FF007F] hover:text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+          title={
+            gameState.completedTurns.length === 0 &&
+            ((gameState.publishedWords?.length ?? 0) < 2 ||
+              gameState.turnStep === 'choose_words')
+              ? 'Jugad al menos una pista antes de poder cerrar la etapa'
+              : undefined
+          }
+          className="min-h-[40px] px-4 py-2 rounded-full bg-[#0F0F13] border border-[#FF007F]/50 text-[#FF007F] hover:bg-[#FF007F] hover:text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
         >
           Cerrar partida y pasar a Etapa 4
         </button>

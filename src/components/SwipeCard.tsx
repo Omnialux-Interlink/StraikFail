@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -32,6 +32,7 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
   const [dragX, setDragX] = useState<number>(0);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [startX, setStartX] = useState<number | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
 
   const mediaList: MediaItem[] = Array.isArray(profile.media_urls)
     ? profile.media_urls
@@ -46,8 +47,11 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
   );
 
   const seekingDisciplines = useMemo(
-    () => normalizeDisciplineSelections(profile.seeking_disciplines, 'seeking'),
-    [profile.seeking_disciplines]
+    () =>
+      isPreview
+        ? normalizeDisciplineSelections(profile.seeking_disciplines, 'seeking')
+        : [],
+    [isPreview, profile.seeking_disciplines]
   );
 
   const hasStructuredDisciplines = ownDisciplines.length > 0;
@@ -61,6 +65,7 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
     setDragX(0);
     setIsDragging(false);
     setStartX(null);
+    activePointerIdRef.current = null;
   }, [profile.id]);
 
   useEffect(() => {
@@ -71,12 +76,28 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
     }
   }, [mediaList.length, mediaIndex]);
 
+  const resetGestureState = useCallback(() => {
+    activePointerIdRef.current = null;
+    setIsDragging(false);
+    setStartX(null);
+    setDragX(0);
+  }, []);
+
   const handlePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (isPreview || !onSwipe) return;
       if ((e.target as HTMLElement).closest('button, video, audio')) return;
+      activePointerIdRef.current = e.pointerId;
       setIsDragging(true);
       setStartX(e.clientX);
+      setDragX(0);
+      if (typeof e.currentTarget.setPointerCapture === 'function') {
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Algunos entornos de pruebas o navegadores rechazan pointerId sintéticos
+        }
+      }
     },
     [isPreview, onSwipe]
   );
@@ -84,23 +105,78 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (!isDragging || startX === null) return;
+      if (
+        activePointerIdRef.current !== null &&
+        e.pointerId !== activePointerIdRef.current
+      ) {
+        return;
+      }
       setDragX(e.clientX - startX);
     },
     [isDragging, startX]
   );
 
-  const handlePointerUp = useCallback(() => {
-    if (!isDragging) return;
-    setIsDragging(false);
-    setStartX(null);
-    if (dragX > SWIPE_THRESHOLD_PX && onSwipe) {
-      onSwipe('like');
-    } else if (dragX < -SWIPE_THRESHOLD_PX && onSwipe) {
-      onSwipe('pass');
-    } else {
-      setDragX(0);
-    }
-  }, [isDragging, dragX, onSwipe]);
+  const handlePointerUp = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!isDragging) return;
+      if (
+        activePointerIdRef.current !== null &&
+        e.pointerId !== activePointerIdRef.current
+      ) {
+        return;
+      }
+      if (
+        typeof e.currentTarget.hasPointerCapture === 'function' &&
+        e.currentTarget.hasPointerCapture(e.pointerId) &&
+        typeof e.currentTarget.releasePointerCapture === 'function'
+      ) {
+        try {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        } catch {
+          // Ignorar si ya fue liberado
+        }
+      }
+
+      const finalDragX = startX !== null ? e.clientX - startX : dragX;
+      activePointerIdRef.current = null;
+      setIsDragging(false);
+      setStartX(null);
+
+      if (finalDragX > SWIPE_THRESHOLD_PX && onSwipe) {
+        onSwipe('like');
+      } else if (finalDragX < -SWIPE_THRESHOLD_PX && onSwipe) {
+        onSwipe('pass');
+      } else {
+        setDragX(0);
+      }
+    },
+    [isDragging, startX, dragX, onSwipe]
+  );
+
+  const handlePointerCancel = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!isDragging && activePointerIdRef.current === null) return;
+      if (
+        activePointerIdRef.current !== null &&
+        e.pointerId !== activePointerIdRef.current
+      ) {
+        return;
+      }
+      if (
+        typeof e.currentTarget.hasPointerCapture === 'function' &&
+        e.currentTarget.hasPointerCapture(e.pointerId) &&
+        typeof e.currentTarget.releasePointerCapture === 'function'
+      ) {
+        try {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        } catch {
+          // Ignorar si ya fue liberado
+        }
+      }
+      resetGestureState();
+    },
+    [isDragging, resetGestureState]
+  );
 
   const rotationDeg = dragX * 0.04;
   const likeOpacity = Math.min(Math.max(dragX / SWIPE_THRESHOLD_PX, 0), 1);
@@ -114,7 +190,8 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
+      onLostPointerCapture={handlePointerCancel}
       style={{
         transform: `translate3d(${dragX}px, 0, 0) rotate(${rotationDeg}deg)`,
         transition: isDragging
@@ -281,7 +358,10 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
 
             <div className="shrink-0 text-right">
               <span className="font-mono text-sm font-semibold text-[#00E5FF] tabular-nums">
-                A {Number(profile.distance_km ?? 0).toFixed(1)} km
+                {typeof profile.distance_km === 'number' &&
+                Number.isFinite(profile.distance_km)
+                  ? `A ${profile.distance_km.toFixed(1)} km`
+                  : 'España'}
               </span>
             </div>
           </div>
@@ -333,8 +413,8 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
             </div>
           </div>
 
-          {/* Preferencias de "Qué busca" cuando el perfil las ha configurado */}
-          {seekingDisciplines.length > 0 && (
+          {/* Preferencias de "Qué busca" visibles exclusivamente en la vista previa del propio perfil */}
+          {isPreview && seekingDisciplines.length > 0 && (
             <div>
               <p className="text-xs font-medium text-[#8B8B99] mb-1.5">
                 Qué busca
