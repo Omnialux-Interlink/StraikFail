@@ -24,8 +24,8 @@
   }
 }
 
-/* Custom Range Slider for Dark Studio */
-input[type="range"].studio-slider {
+/* Control deslizante personalizado de StraikFail */
+input[type="range"].straik-slider {
   -webkit-appearance: none;
   appearance: none;
   background: #2A2A35;
@@ -34,7 +34,7 @@ input[type="range"].studio-slider {
   outline: none;
 }
 
-input[type="range"].studio-slider::-webkit-slider-thumb {
+input[type="range"].straik-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 20px;
@@ -47,7 +47,7 @@ input[type="range"].studio-slider::-webkit-slider-thumb {
   transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+input[type="range"].straik-slider::-webkit-slider-thumb:hover {
   transform: scale(1.15);
 }
 

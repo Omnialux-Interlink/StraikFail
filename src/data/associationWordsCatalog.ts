@@ -1,6 +1,6 @@
 /**
  * Catálogo amplio y variado de 1.000+ palabras en español para la Etapa 2
- * ("Asociación de imágenes y palabras") de StraikFailMusik.
+ * ("Asociación de imágenes y palabras") de StraikFail.
  *
  * Incluye sustantivos concretos, conceptos abstractos, música, naturaleza,
  * emociones, objetos cotidianos, verbos evocadores, texturas, lugares,

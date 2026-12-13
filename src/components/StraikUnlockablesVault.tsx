@@ -16,7 +16,7 @@ import {
   formatExternalContactChannels,
   formatProfileDisciplinesSummary,
 } from '../lib/profileUtils';
-import { MatchPartner, MusicianProfile } from '../types/models';
+import { MatchPartner, UserProfile } from '../types/models';
 import {
   StraikExperienceRow,
   StraikPlanProposal,
@@ -85,7 +85,7 @@ export function getProgressiveUnlockStatuses(
 interface StraikUnlockablesVaultProps {
   experience: StraikExperienceRow;
   currentUserId: string;
-  currentProfile: MusicianProfile | null;
+  currentProfile: UserProfile | null;
   partner: MatchPartner;
   ownPlanProposal: StraikPlanProposal | null;
   revealedPlans: Record<string, StraikPlanProposal>;

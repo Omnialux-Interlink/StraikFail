@@ -1,6 +1,6 @@
 -- ============================================================================
--- SONICMATCH ("DARK STUDIO") - SUPABASE PRODUCTION SQL DDL SCRIPT
--- Ejecutable íntegramente en el SQL Editor de Supabase
+-- STRAIKFAIL - ESQUEMA CONSOLIDADO DE SUPABASE (PROYECTO NUEVO / IDEMPOTENTE)
+-- Ejecutable íntegramente desde cero en el SQL Editor de Supabase
 -- ============================================================================
 
 -- Habilitar extensión pgcrypto para generación de UUIDs
@@ -50,7 +50,7 @@ EXCEPTION
 END $$;
 
 -- ============================================================================
--- 2. TABLAS RELACIONALES
+-- 2. TABLAS RELACIONALES PRINCIPALES
 -- ============================================================================
 
 -- 2.1. Catálogo de municipios españoles (>10.000 hab.)
@@ -59,12 +59,13 @@ CREATE TABLE IF NOT EXISTS public.cities_spain (
     name TEXT NOT NULL,
     province TEXT NOT NULL,
     latitude DOUBLE PRECISION NOT NULL,
-    longitude DOUBLE PRECISION NOT NULL
+    longitude DOUBLE PRECISION NOT NULL,
+    CONSTRAINT uq_cities_spain_name_province UNIQUE (name, province)
 );
 
 CREATE INDEX IF NOT EXISTS idx_cities_spain_name ON public.cities_spain (name);
 
--- Semilla inicial de 28 municipios españoles (>10.000 hab.) incluyendo Zaragoza y Teruel
+-- Semilla inicial idempotente de 28 municipios españoles (>10.000 hab.)
 INSERT INTO public.cities_spain (name, province, latitude, longitude) VALUES
     ('Zaragoza', 'Zaragoza', 41.6488, -0.8891),
     ('Teruel', 'Teruel', 40.3456, -1.1065),
@@ -93,7 +94,8 @@ INSERT INTO public.cities_spain (name, province, latitude, longitude) VALUES
     ('San Sebastián', 'Gipuzkoa', 43.3183, -1.9812),
     ('Santander', 'Cantabria', 43.4623, -3.8099),
     ('Castellón de la Plana', 'Castellón', 39.9864, -0.0513),
-    ('Tarragona', 'Tarragona', 41.1189, 1.2445);
+    ('Tarragona', 'Tarragona', 41.1189, 1.2445)
+ON CONFLICT (name, province) DO NOTHING;
 
 -- 2.2. Perfiles de usuario (1:1 con auth.users)
 CREATE TABLE IF NOT EXISTS public.profiles (
@@ -125,8 +127,10 @@ ALTER TABLE public.profiles
     ADD COLUMN IF NOT EXISTS seeking_disciplines JSONB NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE INDEX IF NOT EXISTS idx_profiles_city_id ON public.profiles (city_id);
-CREATE INDEX IF NOT EXISTS idx_profiles_disciplines_profile_gin ON public.profiles USING GIN (disciplines_profile);
-CREATE INDEX IF NOT EXISTS idx_profiles_seeking_disciplines_gin ON public.profiles USING GIN (seeking_disciplines);
+CREATE INDEX IF NOT EXISTS idx_profiles_disciplines_profile_gin
+    ON public.profiles USING GIN (disciplines_profile);
+CREATE INDEX IF NOT EXISTS idx_profiles_seeking_disciplines_gin
+    ON public.profiles USING GIN (seeking_disciplines);
 
 -- 2.3. Swipes (like / pass)
 CREATE TABLE IF NOT EXISTS public.swipes (
@@ -142,7 +146,7 @@ CREATE TABLE IF NOT EXISTS public.swipes (
 CREATE INDEX IF NOT EXISTS idx_swipes_swiper_id ON public.swipes (swiper_id);
 CREATE INDEX IF NOT EXISTS idx_swipes_swiped_id ON public.swipes (swiped_id);
 
--- 2.4. Matches (Emparejamientos confirmados)
+-- 2.4. Straiks confirmados (tabla técnica: public.matches)
 CREATE TABLE IF NOT EXISTS public.matches (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user1_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -168,20 +172,6 @@ CREATE TABLE IF NOT EXISTS public.user_blocks (
 CREATE INDEX IF NOT EXISTS idx_user_blocks_blocker ON public.user_blocks (blocker_id);
 CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked ON public.user_blocks (blocked_id);
 
--- 2.7. Bloqueos y Reportes (respaldo de compatibilidad histórica)
-CREATE TABLE IF NOT EXISTS public.blocks_reports (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    reporter_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-    reported_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-    reason TEXT NOT NULL DEFAULT 'Bloqueado por el usuario',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT uq_block_pair UNIQUE (reporter_id, reported_id),
-    CONSTRAINT chk_no_self_block_report CHECK (reporter_id <> reported_id)
-);
-
-CREATE INDEX IF NOT EXISTS idx_blocks_reporter ON public.blocks_reports (reporter_id);
-CREATE INDEX IF NOT EXISTS idx_blocks_reported ON public.blocks_reports (reported_id);
-
 -- ============================================================================
 -- 3. TRIGGERS Y FUNCIONES PL/pgSQL
 -- ============================================================================
@@ -203,6 +193,8 @@ BEGIN
         instruments,
         genres,
         media_urls,
+        disciplines_profile,
+        seeking_disciplines,
         updated_at
     )
     VALUES (
@@ -218,6 +210,8 @@ BEGIN
         '{}',
         '{}',
         '[]'::jsonb,
+        '[]'::jsonb,
+        '[]'::jsonb,
         NOW()
     )
     ON CONFLICT (id) DO NOTHING;
@@ -232,7 +226,7 @@ CREATE TRIGGER on_auth_user_created
     FOR EACH ROW
     EXECUTE FUNCTION public.handle_new_user();
 
--- 3.2. Trigger handle_new_swipe: Detecta like recíproco e inserta en matches (si no hay bloqueo bidireccional)
+-- 3.2. Trigger handle_new_swipe: Detecta like recíproco y crea Straik en matches (si no hay bloqueo bidireccional)
 CREATE OR REPLACE FUNCTION public.handle_new_swipe()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -249,11 +243,6 @@ BEGIN
             FROM public.user_blocks ub
             WHERE (ub.blocker_id = NEW.swiper_id AND ub.blocked_id = NEW.swiped_id)
                OR (ub.blocker_id = NEW.swiped_id AND ub.blocked_id = NEW.swiper_id)
-        ) OR EXISTS (
-            SELECT 1
-            FROM public.blocks_reports b
-            WHERE (b.reporter_id = NEW.swiper_id AND b.reported_id = NEW.swiped_id)
-               OR (b.reporter_id = NEW.swiped_id AND b.reported_id = NEW.swiper_id)
         ) INTO v_block_exists;
 
         IF v_block_exists THEN
@@ -290,7 +279,7 @@ CREATE TRIGGER on_swipe_created
     WHEN (NEW.direction = 'like')
     EXECUTE FUNCTION public.handle_new_swipe();
 
--- 3.2b. Triggers de limpieza automática de matches al registrar un bloqueo en user_blocks o blocks_reports
+-- 3.2b. Trigger de limpieza automática de Straiks al registrar un bloqueo en user_blocks
 CREATE OR REPLACE FUNCTION public.handle_new_user_block()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -312,28 +301,7 @@ CREATE TRIGGER on_user_block_created
     FOR EACH ROW
     EXECUTE FUNCTION public.handle_new_user_block();
 
-CREATE OR REPLACE FUNCTION public.handle_new_block_report()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-BEGIN
-    DELETE FROM public.matches
-    WHERE user1_id = LEAST(NEW.reporter_id, NEW.reported_id)
-      AND user2_id = GREATEST(NEW.reporter_id, NEW.reported_id);
-
-    RETURN NEW;
-END;
-$$;
-
-DROP TRIGGER IF EXISTS on_block_report_created ON public.blocks_reports;
-CREATE TRIGGER on_block_report_created
-    AFTER INSERT ON public.blocks_reports
-    FOR EACH ROW
-    EXECUTE FUNCTION public.handle_new_block_report();
-
--- 3.3. Helper de coincidencia jerárquica de disciplinas (soporta ID exacto, comodín any-<rama>, branchPath y compatibilidad legacy)
+-- 3.3. Helper de coincidencia jerárquica de disciplinas (ID exacto, comodín any-<rama>, branchPath y respaldo musical)
 CREATE OR REPLACE FUNCTION public.profile_matches_discipline_criterion(
     p_profile_disciplines JSONB,
     p_profile_instruments public.instrument_type[],
@@ -416,7 +384,7 @@ BEGIN
         END IF;
     END IF;
 
-    -- 2. Respaldo compatible con perfiles musicales legados (cuando aún no han rellenado disciplines_profile)
+    -- 2. Respaldo compatible con perfiles musicales sin disciplines_profile poblado
     IF (
         p_profile_disciplines IS NULL
         OR jsonb_typeof(p_profile_disciplines) <> 'array'
@@ -455,18 +423,20 @@ BEGIN
 END;
 $$;
 
--- 3.3b. RPC get_discovery_feed: Distancia Haversine + filtrado por disciplinas, nivel, instrumentos y géneros + priorización por "Qué busco" (SIN GPS)
+-- 3.3b. RPC get_discovery_feed: Distancia Haversine + búsqueda nacional explícita + filtrado por disciplinas, nivel, instrumentos y géneros + priorización por "Qué busco" (SIN GPS)
 DROP FUNCTION IF EXISTS public.get_discovery_feed(DOUBLE PRECISION, INT);
 DROP FUNCTION IF EXISTS public.get_discovery_feed(DOUBLE PRECISION, INT, public.instrument_type[], public.genre_type[]);
 DROP FUNCTION IF EXISTS public.get_discovery_feed(DOUBLE PRECISION, INT, public.instrument_type[], public.genre_type[], JSONB, TEXT);
+DROP FUNCTION IF EXISTS public.get_discovery_feed(DOUBLE PRECISION, INT, public.instrument_type[], public.genre_type[], JSONB, TEXT, BOOLEAN);
 
 CREATE OR REPLACE FUNCTION public.get_discovery_feed(
-    p_radius_km DOUBLE PRECISION,
+    p_radius_km DOUBLE PRECISION DEFAULT NULL,
     p_limit INT DEFAULT 10,
     p_instruments public.instrument_type[] DEFAULT NULL,
     p_genres public.genre_type[] DEFAULT NULL,
     p_disciplines JSONB DEFAULT NULL,
-    p_level TEXT DEFAULT NULL
+    p_level TEXT DEFAULT NULL,
+    p_all_spain BOOLEAN DEFAULT FALSE
 )
 RETURNS TABLE (
     id UUID,
@@ -618,18 +588,12 @@ BEGIN
               WHERE s.swiper_id = v_user_id
                 AND s.swiped_id = p.id
           )
-          -- Excluir perfiles bloqueados bidireccionalmente en user_blocks y blocks_reports
+          -- Excluir perfiles bloqueados bidireccionalmente en user_blocks
           AND NOT EXISTS (
               SELECT 1
               FROM public.user_blocks ub
               WHERE (ub.blocker_id = v_user_id AND ub.blocked_id = p.id)
                  OR (ub.blocker_id = p.id AND ub.blocked_id = v_user_id)
-          )
-          AND NOT EXISTS (
-              SELECT 1
-              FROM public.blocks_reports b
-              WHERE (b.reporter_id = v_user_id AND b.reported_id = p.id)
-                 OR (b.reporter_id = p.id AND b.reported_id = v_user_id)
           )
     )
     SELECT
@@ -647,13 +611,15 @@ BEGIN
         cd.seeking_disciplines,
         ROUND(cd.raw_distance_km::numeric, 1) AS distance_km
     FROM candidate_distances cd
-    WHERE cd.raw_distance_km <= p_radius_km
+    WHERE COALESCE(p_all_spain, FALSE)
+       OR p_radius_km IS NULL
+       OR cd.raw_distance_km <= p_radius_km
     ORDER BY
         (CASE WHEN cd.affinity_score > 0 THEN 0 ELSE 1 END) ASC,
         cd.affinity_score DESC,
         cd.raw_distance_km ASC,
         cd.id ASC
-    LIMIT p_limit;
+    LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 10), 100));
 END;
 $$;
 
@@ -683,7 +649,7 @@ END;
 $$;
 
 -- ============================================================================
--- 4. SEGURIDAD ROW LEVEL SECURITY (RLS) Y STORAGE
+-- 4. SEGURIDAD ROW LEVEL SECURITY (RLS) DE TABLAS PRINCIPALES
 -- ============================================================================
 
 ALTER TABLE public.cities_spain ENABLE ROW LEVEL SECURITY;
@@ -691,9 +657,8 @@ ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.swipes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.matches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_blocks ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.blocks_reports ENABLE ROW LEVEL SECURITY;
 
--- Políticas cities_spain (lectura pública/autenticada para el buscador)
+-- Políticas cities_spain (lectura pública/autenticada para el buscador de ciudad)
 DROP POLICY IF EXISTS "Cities readable by everyone" ON public.cities_spain;
 CREATE POLICY "Cities readable by everyone"
     ON public.cities_spain FOR SELECT
@@ -726,7 +691,7 @@ CREATE POLICY "Users can delete own profile"
     TO authenticated
     USING (auth.uid() = id);
 
--- Políticas swipes (privados del autor del swipe)
+-- Políticas swipes (privados del autor del swipe; incluye UPDATE para upsert seguro)
 DROP POLICY IF EXISTS "Users can view own swipes" ON public.swipes;
 CREATE POLICY "Users can view own swipes"
     ON public.swipes FOR SELECT
@@ -737,6 +702,13 @@ DROP POLICY IF EXISTS "Users can create own swipes" ON public.swipes;
 CREATE POLICY "Users can create own swipes"
     ON public.swipes FOR INSERT
     TO authenticated
+    WITH CHECK (auth.uid() = swiper_id);
+
+DROP POLICY IF EXISTS "Users can update own swipes" ON public.swipes;
+CREATE POLICY "Users can update own swipes"
+    ON public.swipes FOR UPDATE
+    TO authenticated
+    USING (auth.uid() = swiper_id)
     WITH CHECK (auth.uid() = swiper_id);
 
 -- Políticas matches (accesibles y eliminables solo por user1_id o user2_id, excluyendo bloqueos bidireccionales)
@@ -751,11 +723,6 @@ CREATE POLICY "Users can view own matches"
             WHERE (ub.blocker_id = matches.user1_id AND ub.blocked_id = matches.user2_id)
                OR (ub.blocker_id = matches.user2_id AND ub.blocked_id = matches.user1_id)
         )
-        AND NOT EXISTS (
-            SELECT 1 FROM public.blocks_reports b
-            WHERE (b.reporter_id = matches.user1_id AND b.reported_id = matches.user2_id)
-               OR (b.reporter_id = matches.user2_id AND b.reported_id = matches.user1_id)
-        )
     );
 
 DROP POLICY IF EXISTS "Users can delete own matches" ON public.matches;
@@ -764,7 +731,7 @@ CREATE POLICY "Users can delete own matches"
     TO authenticated
     USING (auth.uid() = user1_id OR auth.uid() = user2_id);
 
--- Políticas user_blocks (tabla principal: gestión exclusiva de bloqueos propios y lectura bidireccional)
+-- Políticas user_blocks (tabla principal de bloqueos: gestión propia y lectura bidireccional)
 DROP POLICY IF EXISTS "Users can view blocks involving them" ON public.user_blocks;
 CREATE POLICY "Users can view blocks involving them"
     ON public.user_blocks FOR SELECT
@@ -789,32 +756,6 @@ CREATE POLICY "Users can delete own user_blocks"
     ON public.user_blocks FOR DELETE
     TO authenticated
     USING (auth.uid() = blocker_id);
-
--- Políticas blocks_reports (respaldo histórico: gestión exclusiva de bloqueos propios y lectura bidireccional)
-DROP POLICY IF EXISTS "Users can view own blocks" ON public.blocks_reports;
-CREATE POLICY "Users can view own blocks"
-    ON public.blocks_reports FOR SELECT
-    TO authenticated
-    USING (auth.uid() = reporter_id OR auth.uid() = reported_id);
-
-DROP POLICY IF EXISTS "Users can create own blocks" ON public.blocks_reports;
-CREATE POLICY "Users can create own blocks"
-    ON public.blocks_reports FOR INSERT
-    TO authenticated
-    WITH CHECK (auth.uid() = reporter_id AND reporter_id <> reported_id);
-
-DROP POLICY IF EXISTS "Users can update own blocks" ON public.blocks_reports;
-CREATE POLICY "Users can update own blocks"
-    ON public.blocks_reports FOR UPDATE
-    TO authenticated
-    USING (auth.uid() = reporter_id)
-    WITH CHECK (auth.uid() = reporter_id AND reporter_id <> reported_id);
-
-DROP POLICY IF EXISTS "Users can delete own blocks" ON public.blocks_reports;
-CREATE POLICY "Users can delete own blocks"
-    ON public.blocks_reports FOR DELETE
-    TO authenticated
-    USING (auth.uid() = reporter_id);
 
 -- ============================================================================
 -- 5. BUCKET PÚBLICO 'profile-media' EN SUPABASE STORAGE Y POLÍTICAS RLS
@@ -874,7 +815,7 @@ CREATE POLICY "Authenticated users delete from own folder"
     );
 
 -- ============================================================================
--- 6. EXPERIENCIA COMPARTIDA DE 5 ETAPAS POR STRAIK (straik_experiences + secretos privados)
+-- 6. EXPERIENCIA COMPARTIDA DE 5 ETAPAS POR STRAIK
 -- ============================================================================
 
 -- 6.1. Estado compartido y progreso de las 5 etapas por match_id (sin datos secretos antes de revelarse)
@@ -894,7 +835,8 @@ CREATE TABLE IF NOT EXISTS public.straik_experiences (
 ALTER TABLE public.straik_experiences
     ADD COLUMN IF NOT EXISTS plan_ready_by JSONB NOT NULL DEFAULT '{}'::jsonb;
 
-CREATE INDEX IF NOT EXISTS idx_straik_experiences_status ON public.straik_experiences (status);
+CREATE INDEX IF NOT EXISTS idx_straik_experiences_status
+    ON public.straik_experiences (status);
 
 -- 6.2. Secretos privados por jugador y etapa (invisibles para el compañero hasta is_revealed = TRUE)
 CREATE TABLE IF NOT EXISTS public.straik_stage_secrets (
@@ -913,7 +855,7 @@ CREATE TABLE IF NOT EXISTS public.straik_stage_secrets (
 CREATE INDEX IF NOT EXISTS idx_straik_stage_secrets_match_stage
     ON public.straik_stage_secrets (match_id, stage_number);
 
--- 6.2b. Propuesta personalizada de plan por Straik concreto (match_id, author_user_id)
+-- 6.3. Propuesta personalizada de plan por Straik concreto (match_id, author_user_id)
 -- Privada hasta desbloquearse tras la Etapa 4; independiente para cada Straik y sin contaminar el perfil global
 CREATE TABLE IF NOT EXISTS public.straik_plan_proposals (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -929,7 +871,7 @@ CREATE TABLE IF NOT EXISTS public.straik_plan_proposals (
 CREATE INDEX IF NOT EXISTS idx_straik_plan_proposals_match
     ON public.straik_plan_proposals (match_id);
 
--- 6.3. RPC segura para revelar una etapa solo a los participantes del match
+-- 6.4. RPC segura para revelar una etapa solo a los participantes del Straik
 CREATE OR REPLACE FUNCTION public.reveal_straik_stage(
     p_match_id UUID,
     p_stage_number SMALLINT,
@@ -968,11 +910,6 @@ BEGIN
               WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
                  OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
           )
-          AND NOT EXISTS (
-              SELECT 1 FROM public.blocks_reports b
-              WHERE (b.reporter_id = m.user1_id AND b.reported_id = m.user2_id)
-                 OR (b.reporter_id = m.user2_id AND b.reported_id = m.user1_id)
-          )
     ) INTO v_is_participant;
 
     IF NOT v_is_participant THEN
@@ -1004,7 +941,7 @@ BEGIN
 END;
 $$;
 
--- 6.3b. RPC segura para revelar y consultar las propuestas de plan de un Straik tras la Etapa 4
+-- 6.5. RPC segura para revelar y consultar las propuestas de plan de un Straik tras la Etapa 4
 CREATE OR REPLACE FUNCTION public.reveal_straik_plan_proposals(
     p_match_id UUID
 )
@@ -1037,11 +974,6 @@ BEGIN
               WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
                  OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
           )
-          AND NOT EXISTS (
-              SELECT 1 FROM public.blocks_reports b
-              WHERE (b.reporter_id = m.user1_id AND b.reported_id = m.user2_id)
-                 OR (b.reporter_id = m.user2_id AND b.reported_id = m.user1_id)
-          )
     ) INTO v_is_participant;
 
     IF NOT v_is_participant THEN
@@ -1069,7 +1001,7 @@ BEGIN
 END;
 $$;
 
--- 6.4. RLS estricta para straik_experiences, straik_stage_secrets y straik_plan_proposals
+-- 6.6. RLS estricta para straik_experiences, straik_stage_secrets y straik_plan_proposals
 ALTER TABLE public.straik_experiences ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.straik_stage_secrets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.straik_plan_proposals ENABLE ROW LEVEL SECURITY;
@@ -1087,11 +1019,6 @@ CREATE POLICY "Match participants can read straik experiences"
                   SELECT 1 FROM public.user_blocks ub
                   WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
                      OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
-              )
-              AND NOT EXISTS (
-                  SELECT 1 FROM public.blocks_reports b
-                  WHERE (b.reporter_id = m.user1_id AND b.reported_id = m.user2_id)
-                     OR (b.reporter_id = m.user2_id AND b.reported_id = m.user1_id)
               )
         )
     );
@@ -1150,6 +1077,7 @@ CREATE POLICY "Users insert own straik secrets"
     TO authenticated
     WITH CHECK (
         auth.uid() = user_id
+        AND is_revealed = FALSE
         AND EXISTS (
             SELECT 1 FROM public.matches m
             WHERE m.id = straik_stage_secrets.match_id
@@ -1171,6 +1099,7 @@ CREATE POLICY "Users update own straik secrets"
     )
     WITH CHECK (
         auth.uid() = user_id
+        AND is_revealed = FALSE
         AND EXISTS (
             SELECT 1 FROM public.matches m
             WHERE m.id = straik_stage_secrets.match_id
@@ -1199,11 +1128,6 @@ CREATE POLICY "Users read own plan or revealed partner plan"
                   WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
                      OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
               )
-              AND NOT EXISTS (
-                  SELECT 1 FROM public.blocks_reports b
-                  WHERE (b.reporter_id = m.user1_id AND b.reported_id = m.user2_id)
-                     OR (b.reporter_id = m.user2_id AND b.reported_id = m.user1_id)
-              )
         )
         AND (
             auth.uid() = author_user_id
@@ -1217,6 +1141,7 @@ CREATE POLICY "Users insert own straik plan proposal"
     TO authenticated
     WITH CHECK (
         auth.uid() = author_user_id
+        AND is_revealed = FALSE
         AND EXISTS (
             SELECT 1 FROM public.matches m
             WHERE m.id = straik_plan_proposals.match_id
@@ -1238,6 +1163,7 @@ CREATE POLICY "Users update own straik plan proposal"
     )
     WITH CHECK (
         auth.uid() = author_user_id
+        AND is_revealed = FALSE
         AND EXISTS (
             SELECT 1 FROM public.matches m
             WHERE m.id = straik_plan_proposals.match_id
@@ -1251,19 +1177,42 @@ CREATE POLICY "Users delete own straik plan proposal"
     TO authenticated
     USING (auth.uid() = author_user_id);
 
--- Retirar la tabla legada de chat privado (public.messages) y habilitar Realtime para matches y experiencias de 5 etapas de forma idempotente
+-- ============================================================================
+-- 7. PERMISOS RPC Y PUBLICACIÓN REALTIME
+-- ============================================================================
+
+GRANT EXECUTE ON FUNCTION public.profile_matches_discipline_criterion(
+    JSONB,
+    public.instrument_type[],
+    public.skill_level,
+    JSONB
+) TO authenticated;
+
+GRANT EXECUTE ON FUNCTION public.get_discovery_feed(
+    DOUBLE PRECISION,
+    INT,
+    public.instrument_type[],
+    public.genre_type[],
+    JSONB,
+    TEXT,
+    BOOLEAN
+) TO authenticated;
+
+GRANT EXECUTE ON FUNCTION public.delete_own_account() TO authenticated;
+
+GRANT EXECUTE ON FUNCTION public.reveal_straik_stage(
+    UUID,
+    SMALLINT,
+    BOOLEAN
+) TO authenticated;
+
+GRANT EXECUTE ON FUNCTION public.reveal_straik_plan_proposals(
+    UUID
+) TO authenticated;
+
+-- Habilitar Realtime de forma idempotente exclusivamente para Straiks y experiencias de 5 etapas
 DO $$
 BEGIN
-    IF EXISTS (
-        SELECT 1
-        FROM pg_publication_tables
-        WHERE pubname = 'supabase_realtime'
-          AND schemaname = 'public'
-          AND tablename = 'messages'
-    ) THEN
-        ALTER PUBLICATION supabase_realtime DROP TABLE public.messages;
-    END IF;
-
     IF NOT EXISTS (
         SELECT 1
         FROM pg_publication_tables
@@ -1284,5 +1233,3 @@ BEGIN
         ALTER PUBLICATION supabase_realtime ADD TABLE public.straik_experiences;
     END IF;
 END $$;
-
-DROP TABLE IF EXISTS public.messages CASCADE;

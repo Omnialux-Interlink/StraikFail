@@ -1,6 +1,6 @@
-# StraikFail (StraikFailMusik)
+# StraikFail
 
-Plataforma web progresiva (PWA) con estética Dark Studio para conectar con personas afines cerca de tu municipio en **música, deporte, arte, juegos y rol, idiomas, aire libre, cocina, creación técnica o planes de «Solo quedar»**, sustituyendo el chat clásico por una **experiencia compartida de 5 etapas** tras cada Straik.
+Plataforma web progresiva (PWA) con interfaz oscura de alto contraste para conectar con personas afines cerca de tu municipio en **música, deporte, arte, juegos y rol, idiomas, aire libre, cocina, creación técnica o planes de «Solo quedar»**, sustituyendo la mensajería clásica por una **experiencia compartida de 5 etapas** tras cada Straik.
 
 ## Funcionalidades principales
 
@@ -22,7 +22,7 @@ Plataforma web progresiva (PWA) con estética Dark Studio para conectar con pers
 ## Requisitos previos
 
 - Node.js 20+
-- Un proyecto activo en [Supabase](https://supabase.com) con el esquema de `supabase_schema.sql` aplicado y un bucket público `profile-media` en Storage
+- Un proyecto nuevo o activo en [Supabase](https://supabase.com) con `supabase_schema.sql` ejecutado (crea tablas, semilla de `cities_spain`, funciones RPC, triggers, políticas RLS, bucket `profile-media` y publicación `supabase_realtime`)
 
 ## Configuración local
 
@@ -39,7 +39,7 @@ Plataforma web progresiva (PWA) con estética Dark Studio para conectar con pers
    VITE_SUPABASE_ANON_KEY="tu-anon-key-publica"
    ```
 
-3. Aplica `supabase_schema.sql` en el SQL Editor de Supabase (idempotente: añade `disciplines_profile`, `seeking_disciplines`, índices GIN, la función auxiliar `profile_matches_discipline_criterion` y actualiza el RPC `get_discovery_feed`).
+3. Ejecuta íntegramente `supabase_schema.sql` en el SQL Editor del nuevo proyecto de Supabase y habilita los proveedores de Auth que necesites (Email/Password y, opcionalmente, Google OAuth con tu URL de redirección).
 
 4. Inicia el servidor de desarrollo:
 

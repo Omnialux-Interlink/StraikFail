@@ -1,27 +1,10 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), '');
-
-  if (!process.env.VITE_SUPABASE_URL) {
-    const fallbackUrl = env.VITE_SUPABASE_URL || env.SUPABASE_URL;
-    if (fallbackUrl) {
-      process.env.VITE_SUPABASE_URL = fallbackUrl;
-    }
-  }
-
-  if (!process.env.VITE_SUPABASE_ANON_KEY) {
-    const fallbackAnonKey =
-      env.VITE_SUPABASE_ANON_KEY || env.SUPABASE_ANON_KEY;
-    if (fallbackAnonKey) {
-      process.env.VITE_SUPABASE_ANON_KEY = fallbackAnonKey;
-    }
-  }
-
+export default defineConfig(() => {
   return {
     plugins: [
       react(),

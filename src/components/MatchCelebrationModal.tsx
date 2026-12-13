@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { Sparkles, Compass, Zap, Volume2 } from 'lucide-react';
-import { MatchRecord, MusicianProfile } from '../types/models';
+import { MatchRecord, UserProfile } from '../types/models';
 import {
   formatProfileDisciplinesSummary,
   getPrimaryImageUrl,
@@ -10,7 +10,7 @@ import {
 
 interface MatchCelebrationModalProps {
   match: MatchRecord | null;
-  currentProfile: MusicianProfile | null;
+  currentProfile: UserProfile | null;
   onStartExperience: (match: MatchRecord) => void;
   onKeepExploring: () => void;
 }
@@ -20,7 +20,7 @@ interface WebkitWindow extends Window {
 }
 
 /**
- * Sintetiza un acorde armónico potente tipo "Studio Drop / Chord" usando Web Audio API
+ * Sintetiza un acorde armónico de celebración para nuevos Straiks usando Web Audio API
  * y devuelve una función de limpieza para cerrar el contexto de audio sin fugas de memoria.
  */
 export function playMatchStudioChord(): () => void {

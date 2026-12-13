@@ -239,9 +239,10 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
     return getLegalPlacementsForPiece(
       gameState.board,
       occupiedKeys,
-      assignedPiece
+      assignedPiece,
+      targetCellSet
     );
-  }, [assignedPiece, gameState.board, occupiedKeys]);
+  }, [assignedPiece, gameState.board, occupiedKeys, targetCellSet]);
 
   const activePreviewCells = useMemo(() => {
     const source = selectedPlacement || hoveredPlacement;
@@ -341,7 +342,8 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
     const legalMoves = getLegalPlacementsForPiece(
       gameState.board,
       occupiedKeys,
-      chosenPiece
+      chosenPiece,
+      targetCellSet
     );
 
     // Si la pieza asignada a partir de la interpretación NO cabe en ningún hueco -> Derrota conjunta
@@ -410,7 +412,8 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
       assignedPiece,
       rotation,
       target.anchorRow,
-      target.anchorCol
+      target.anchorCol,
+      targetCellSet
     );
     if (!verifiedCells) return;
 
@@ -497,7 +500,8 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
       assignedPiece,
       rotation,
       row,
-      col
+      col,
+      targetCellSet
     );
     if (!resolved) return;
 
@@ -522,7 +526,8 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
       assignedPiece,
       rotation,
       row,
-      col
+      col,
+      targetCellSet
     );
     setHoveredPlacement(resolved);
   };
@@ -885,7 +890,8 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
                   const fitsCount = getLegalPlacementsForPiece(
                     gameState.board,
                     occupiedKeys,
-                    piece
+                    piece,
+                    targetCellSet
                   ).length;
 
                   return (

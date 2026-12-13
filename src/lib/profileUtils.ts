@@ -6,21 +6,18 @@ import {
   CulturalWorkInfo,
   DISCIPLINE_LEVELS_PROFILE,
   DISCIPLINE_LEVELS_SEARCH,
-  DisciplineLevelSearch,
   DisciplineSelection,
   DiscoveryFeedItem,
   DiscoveryFeedRpcRow,
   ExternalContactLinks,
-  GenreType,
   InstrumentType,
   MatchPartner,
   MatchRecord,
   MediaItem,
   MediaType,
-  MusicianProfile,
-  ProfileDisciplineState,
   SkillLevel,
   SupabaseMatchRow,
+  UserProfile,
 } from '../types/models';
 import {
   countSelectionsInBranch,
@@ -29,16 +26,6 @@ import {
 } from '../data/categoriesCatalog';
 
 const EARTH_RADIUS_KM = 6371.0;
-const PROFILE_UNLOCKABLES_STORAGE_PREFIX = 'straik_profile_unlockables_v1:';
-const PROFILE_DISCIPLINES_STORAGE_PREFIX = 'straik_profile_disciplines_v1:';
-
-export interface ProfileUnlockablesSnapshot {
-  favorite_photo_url: string | null;
-  proud_photo_url: string | null;
-  proud_photo_caption: string | null;
-  favorite_cultural_work: CulturalWorkInfo | null;
-  external_contacts?: ExternalContactLinks | null;
-}
 
 export interface FormattedExternalContactChannel {
   key: 'instagram' | 'whatsapp' | 'telegram' | 'other';
@@ -204,56 +191,6 @@ export function formatExternalContactChannels(
   return channels;
 }
 
-export function readLocalProfileUnlockables(
-  userId: string
-): ProfileUnlockablesSnapshot | null {
-  try {
-    const raw = window.localStorage.getItem(
-      `${PROFILE_UNLOCKABLES_STORAGE_PREFIX}${userId}`
-    );
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<ProfileUnlockablesSnapshot>;
-    return {
-      favorite_photo_url:
-        typeof parsed.favorite_photo_url === 'string' &&
-        parsed.favorite_photo_url.trim()
-          ? parsed.favorite_photo_url.trim()
-          : null,
-      proud_photo_url:
-        typeof parsed.proud_photo_url === 'string' &&
-        parsed.proud_photo_url.trim()
-          ? parsed.proud_photo_url.trim()
-          : null,
-      proud_photo_caption:
-        typeof parsed.proud_photo_caption === 'string' &&
-        parsed.proud_photo_caption.trim()
-          ? parsed.proud_photo_caption.trim()
-          : null,
-      favorite_cultural_work: normalizeCulturalWork(
-        parsed.favorite_cultural_work
-      ),
-      external_contacts: normalizeExternalContacts(parsed.external_contacts),
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function writeLocalProfileUnlockables(
-  userId: string,
-  snapshot: ProfileUnlockablesSnapshot
-): void {
-  try {
-    if (typeof window === 'undefined') return;
-    window.localStorage.setItem(
-      `${PROFILE_UNLOCKABLES_STORAGE_PREFIX}${userId}`,
-      JSON.stringify(snapshot)
-    );
-  } catch {
-    // Ignorar límites de almacenamiento local
-  }
-}
-
 export function normalizeDisciplineSelection(
   raw: unknown,
   mode: CategorySelectorMode = 'profile'
@@ -335,59 +272,21 @@ export function normalizeDisciplineSelections(
   return normalized;
 }
 
-export function readLocalProfileDisciplines(
-  userId: string
-): ProfileDisciplineState | null {
-  try {
-    if (typeof window === 'undefined') return null;
-    const raw = window.localStorage.getItem(
-      `${PROFILE_DISCIPLINES_STORAGE_PREFIX}${userId}`
-    );
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<ProfileDisciplineState>;
-    return {
-      ownDisciplines: normalizeDisciplineSelections(
-        parsed.ownDisciplines,
-        'profile'
-      ),
-      seekingDisciplines: normalizeDisciplineSelections(
-        parsed.seekingDisciplines,
-        'seeking'
-      ),
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function writeLocalProfileDisciplines(
-  userId: string,
-  state: ProfileDisciplineState
-): void {
-  try {
-    if (typeof window === 'undefined') return;
-    const sanitized: ProfileDisciplineState = {
-      ownDisciplines: normalizeDisciplineSelections(
-        state.ownDisciplines,
-        'profile'
-      ),
-      seekingDisciplines: normalizeDisciplineSelections(
-        state.seekingDisciplines,
-        'seeking'
-      ),
-    };
-    window.localStorage.setItem(
-      `${PROFILE_DISCIPLINES_STORAGE_PREFIX}${userId}`,
-      JSON.stringify(sanitized)
-    );
-  } catch {
-    // Ignorar límites de almacenamiento local
-  }
+/**
+ * Indica si la lista de disciplinas incluye al menos una disciplina de la rama Música.
+ */
+export function hasSelectedMusicDiscipline(
+  ownDisciplines: readonly DisciplineSelection[]
+): boolean {
+  return ownDisciplines.some((selection) => {
+    const baseId = getBranchIdFromAnyId(selection.id) ?? selection.id;
+    return baseId === 'musica' || baseId.startsWith('musica-');
+  });
 }
 
 /**
- * Deriva instrumentos y nivel musicales heredados compatibles con las columnas legacy
- * a partir de las disciplinas propias seleccionadas.
+ * Deriva los campos compatibles de instrumentos musicales y el nivel general máximo
+ * directamente desde las disciplinas seleccionadas en `CategorySelector`.
  */
 export function deriveLegacyMusicFieldsFromDisciplines(
   ownDisciplines: readonly DisciplineSelection[]
@@ -403,11 +302,11 @@ export function deriveLegacyMusicFieldsFromDisciplines(
   };
 
   for (const selection of ownDisciplines) {
+    highestLevelRank = Math.max(highestLevelRank, rankOfLevel(selection.level));
+
     const baseId = getBranchIdFromAnyId(selection.id) ?? selection.id;
     const isMusic = baseId === 'musica' || baseId.startsWith('musica-');
     if (!isMusic) continue;
-
-    highestLevelRank = Math.max(highestLevelRank, rankOfLevel(selection.level));
 
     if (baseId === 'musica-guitarra' || baseId === 'musica-acustica-jam') {
       instruments.add('Guitarra');
@@ -507,7 +406,7 @@ export function buildLegacyDisciplinesFromInstruments(
  * ciudad configurada y al menos una disciplina (incluyendo "Solo quedar") o instrumento legacy.
  */
 export function isDiscoveryProfileReady(
-  profile: MusicianProfile | null | undefined
+  profile: UserProfile | null | undefined
 ): boolean {
   if (!profile || profile.city_id === null) return false;
   const hasDisciplines =
@@ -593,61 +492,12 @@ export function matchesDisciplineCriterion(
 }
 
 /**
- * Calcula cuántas preferencias de búsqueda ("Qué busco") coinciden con un candidato.
- */
-export function computeDisciplineAffinityScore(
-  candidate: Pick<
-    DiscoveryFeedItem,
-    'disciplines_profile' | 'instruments' | 'level'
-  >,
-  seekingCriteria: readonly DisciplineSelection[]
-): number {
-  if (!Array.isArray(seekingCriteria) || seekingCriteria.length === 0) {
-    return 0;
-  }
-  const effectiveDisciplines = getEffectiveCandidateDisciplines(candidate);
-  if (effectiveDisciplines.length === 0) return 0;
-
-  let matches = 0;
-  for (const criterion of seekingCriteria) {
-    if (
-      effectiveDisciplines.some((candDisc) =>
-        matchesDisciplineCriterion(candDisc, criterion)
-      )
-    ) {
-      matches += 1;
-    }
-  }
-  return matches;
-}
-
-/**
- * Prioriza candidatos según afinidad con `seekingCriteria` conservando el orden por cercanía.
- */
-export function sortCandidatesBySeekingAffinity(
-  items: DiscoveryFeedItem[],
-  seekingCriteria: readonly DisciplineSelection[]
-): DiscoveryFeedItem[] {
-  if (!Array.isArray(seekingCriteria) || seekingCriteria.length === 0) {
-    return items;
-  }
-
-  return [...items].sort((a, b) => {
-    const scoreA = computeDisciplineAffinityScore(a, seekingCriteria);
-    const scoreB = computeDisciplineAffinityScore(b, seekingCriteria);
-    if (scoreB !== scoreA) return scoreB - scoreA;
-    if (a.distance_km !== b.distance_km) return a.distance_km - b.distance_km;
-    return a.id.localeCompare(b.id);
-  });
-}
-
-/**
  * Formatea un resumen corto de las disciplinas de un perfil (o sus instrumentos heredados
  * si aún no usa la taxonomía ampliada) para cabeceras, listas de Straiks y celebraciones.
  */
 export function formatProfileDisciplinesSummary(
   source:
-    | Pick<MusicianProfile, 'disciplines_profile' | 'instruments' | 'level'>
+    | Pick<UserProfile, 'disciplines_profile' | 'instruments' | 'level'>
     | Pick<DiscoveryFeedItem, 'disciplines_profile' | 'instruments' | 'level'>
     | Pick<MatchPartner, 'disciplines_profile' | 'instruments' | 'level'>
     | null
@@ -694,7 +544,7 @@ export function formatProfileDisciplinesSummary(
 export function getSharedDisciplineHighlights(
   currentProfile:
     | Pick<
-        MusicianProfile,
+        UserProfile,
         'disciplines_profile' | 'seeking_disciplines' | 'instruments' | 'level'
       >
     | null
@@ -765,85 +615,35 @@ export function getErrorMessage(error: unknown): string {
  * Normaliza un registro de perfil garantizando arrays tipados para instrumentos, géneros, multimedia
  * y recompensas permanentes desbloqueables del Straik.
  */
-export function normalizeMusicianProfile(
-  raw: MusicianProfile
-): MusicianProfile {
-  const hasRemoteUnlockableColumns =
-    'favorite_photo_url' in raw ||
-    'proud_photo_url' in raw ||
-    'favorite_cultural_work' in raw;
-  const hasRemoteExternalContactsColumn = 'external_contacts' in raw;
-  const hasRemoteDisciplinesProfileColumn = 'disciplines_profile' in raw;
-  const hasRemoteSeekingDisciplinesColumn = 'seeking_disciplines' in raw;
-
-  const localFallback =
-    !hasRemoteUnlockableColumns || !hasRemoteExternalContactsColumn
-      ? readLocalProfileUnlockables(raw.id)
-      : null;
-
-  const localDisciplinesFallback =
-    !hasRemoteDisciplinesProfileColumn || !hasRemoteSeekingDisciplinesColumn
-      ? readLocalProfileDisciplines(raw.id)
-      : null;
-
-  const favoritePhotoUrl =
-    typeof raw.favorite_photo_url === 'string' && raw.favorite_photo_url.trim()
-      ? raw.favorite_photo_url.trim()
-      : !hasRemoteUnlockableColumns
-        ? localFallback?.favorite_photo_url ?? null
-        : null;
-
-  const proudPhotoUrl =
-    typeof raw.proud_photo_url === 'string' && raw.proud_photo_url.trim()
-      ? raw.proud_photo_url.trim()
-      : !hasRemoteUnlockableColumns
-        ? localFallback?.proud_photo_url ?? null
-        : null;
-
-  const proudPhotoCaption =
-    typeof raw.proud_photo_caption === 'string' &&
-    raw.proud_photo_caption.trim()
-      ? raw.proud_photo_caption.trim()
-      : !hasRemoteUnlockableColumns
-        ? localFallback?.proud_photo_caption ?? null
-        : null;
-
-  const favoriteCulturalWork =
-    normalizeCulturalWork(raw.favorite_cultural_work) ??
-    (!hasRemoteUnlockableColumns
-      ? localFallback?.favorite_cultural_work ?? null
-      : null);
-
-  const externalContacts = hasRemoteExternalContactsColumn
-    ? normalizeExternalContacts(raw.external_contacts)
-    : normalizeExternalContacts(localFallback?.external_contacts);
-
-  const disciplinesProfile = hasRemoteDisciplinesProfileColumn
-    ? normalizeDisciplineSelections(raw.disciplines_profile, 'profile')
-    : normalizeDisciplineSelections(
-        localDisciplinesFallback?.ownDisciplines,
-        'profile'
-      );
-
-  const seekingDisciplines = hasRemoteSeekingDisciplinesColumn
-    ? normalizeDisciplineSelections(raw.seeking_disciplines, 'seeking')
-    : normalizeDisciplineSelections(
-        localDisciplinesFallback?.seekingDisciplines,
-        'seeking'
-      );
-
+export function normalizeUserProfile(raw: UserProfile): UserProfile {
   return {
     ...raw,
     instruments: Array.isArray(raw.instruments) ? raw.instruments : [],
     genres: Array.isArray(raw.genres) ? raw.genres : [],
     media_urls: Array.isArray(raw.media_urls) ? raw.media_urls : [],
-    favorite_photo_url: favoritePhotoUrl,
-    proud_photo_url: proudPhotoUrl,
-    proud_photo_caption: proudPhotoCaption,
-    favorite_cultural_work: favoriteCulturalWork,
-    external_contacts: externalContacts,
-    disciplines_profile: disciplinesProfile,
-    seeking_disciplines: seekingDisciplines,
+    favorite_photo_url:
+      typeof raw.favorite_photo_url === 'string' && raw.favorite_photo_url.trim()
+        ? raw.favorite_photo_url.trim()
+        : null,
+    proud_photo_url:
+      typeof raw.proud_photo_url === 'string' && raw.proud_photo_url.trim()
+        ? raw.proud_photo_url.trim()
+        : null,
+    proud_photo_caption:
+      typeof raw.proud_photo_caption === 'string' &&
+      raw.proud_photo_caption.trim()
+        ? raw.proud_photo_caption.trim()
+        : null,
+    favorite_cultural_work: normalizeCulturalWork(raw.favorite_cultural_work),
+    external_contacts: normalizeExternalContacts(raw.external_contacts),
+    disciplines_profile: normalizeDisciplineSelections(
+      raw.disciplines_profile,
+      'profile'
+    ),
+    seeking_disciplines: normalizeDisciplineSelections(
+      raw.seeking_disciplines,
+      'seeking'
+    ),
   };
 }
 
@@ -877,10 +677,10 @@ export function normalizeDiscoveryFeedRow(
 }
 
 /**
- * Construye un objeto `MatchPartner` consistente a partir de un `MusicianProfile` o `DiscoveryFeedItem`.
+ * Construye un objeto `MatchPartner` consistente a partir de un `UserProfile` o `DiscoveryFeedItem`.
  */
 export function buildMatchPartner(
-  source: MusicianProfile | DiscoveryFeedItem
+  source: UserProfile | DiscoveryFeedItem
 ): MatchPartner {
   const cityName =
     'city_name' in source && source.city_name
@@ -943,7 +743,7 @@ export function buildMatchPartner(
  */
 export function buildMatchRecord(
   row: SupabaseMatchRow,
-  partnerSource: MusicianProfile | DiscoveryFeedItem
+  partnerSource: UserProfile | DiscoveryFeedItem
 ): MatchRecord {
   return {
     id: row.id,
@@ -1023,72 +823,3 @@ export function extractStorageRelativePath(
   );
   return relativePath.startsWith(`${userId}/`) ? relativePath : null;
 }
-
-/**
- * Filtra candidatos del discovery feed por intersección de disciplinas jerárquicas, nivel,
- * instrumentos y/o géneros seleccionados (respaldo compatible con RPC legacy y actualizado).
- */
-export function filterDiscoveryCandidates(
-  items: DiscoveryFeedItem[],
-  selectedInstruments: readonly InstrumentType[],
-  selectedGenres: readonly GenreType[],
-  selectedDisciplines: readonly DisciplineSelection[] = [],
-  selectedLevel: DisciplineLevelSearch | null = null
-): DiscoveryFeedItem[] {
-  const hasLevelFilter = Boolean(
-    selectedLevel && selectedLevel !== 'Cualquiera'
-  );
-
-  if (
-    selectedInstruments.length === 0 &&
-    selectedGenres.length === 0 &&
-    selectedDisciplines.length === 0 &&
-    !hasLevelFilter
-  ) {
-    return items;
-  }
-
-  const normalizedLevelFilter = normalizeComparableLevel(selectedLevel);
-
-  return items.filter((candidate) => {
-    const effectiveDisciplines = getEffectiveCandidateDisciplines(candidate);
-
-    const candidateInstruments =
-      candidate.instruments.length > 0
-        ? candidate.instruments
-        : deriveLegacyMusicFieldsFromDisciplines(effectiveDisciplines)
-            .instruments;
-
-    const matchesInstruments =
-      selectedInstruments.length === 0 ||
-      candidateInstruments.some((inst) => selectedInstruments.includes(inst));
-
-    const matchesGenres =
-      selectedGenres.length === 0 ||
-      candidate.genres.some((genre) => selectedGenres.includes(genre));
-
-    const matchesDisciplines =
-      selectedDisciplines.length === 0 ||
-      selectedDisciplines.some((criterion) =>
-        effectiveDisciplines.some((candDisc) =>
-          matchesDisciplineCriterion(candDisc, criterion)
-        )
-      );
-
-    const matchesLevel =
-      !hasLevelFilter ||
-      !normalizedLevelFilter ||
-      normalizeComparableLevel(candidate.level) === normalizedLevelFilter ||
-      effectiveDisciplines.some(
-        (disc) => normalizeComparableLevel(disc.level) === normalizedLevelFilter
-      );
-
-    return (
-      matchesInstruments &&
-      matchesGenres &&
-      matchesDisciplines &&
-      matchesLevel
-    );
-  });
-}
-

@@ -1,6 +1,6 @@
 {
-  "name": "StraikFailMusik — Emparejamiento de Músicos",
-  "description": "Para apasionados de la música. Encuentra colaboradores, conoce gente afín o queda para pasarlo bien y tocar con gente nueva.",
+  "name": "StraikFail — Conecta por música, deporte, arte y planes",
+  "description": "Conecta con personas afines cerca de tu municipio en música, deporte, arte, actividades o planes para quedar a través de una experiencia compartida de 5 etapas.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

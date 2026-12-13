@@ -5,7 +5,7 @@ import React, {
   useRef,
   useCallback,
 } from 'react';
-import { Session, RealtimeChannel } from '@supabase/supabase-js';
+import { Session } from '@supabase/supabase-js';
 import {
   Compass,
   Sliders,
@@ -31,35 +31,25 @@ import {
 import { supabase, isSupabaseConfigured } from './lib/supabase';
 import {
   getErrorMessage,
-  normalizeMusicianProfile,
+  normalizeUserProfile,
   normalizeDiscoveryFeedRow,
   normalizeExternalContacts,
   normalizeDisciplineSelections,
   buildLegacyDisciplinesFromInstruments,
   deriveLegacyMusicFieldsFromDisciplines,
+  hasSelectedMusicDiscipline,
   formatProfileDisciplinesSummary,
   isDiscoveryProfileReady,
-  sortCandidatesBySeekingAffinity,
   buildMatchRecord,
   calculateHaversineDistanceKm,
   getPrimaryImageUrl,
   resolveMediaTypeFromMime,
   formatCityLabel,
   extractStorageRelativePath,
-  filterDiscoveryCandidates,
-  writeLocalProfileUnlockables,
-  writeLocalProfileDisciplines,
 } from './lib/profileUtils';
 import {
-  clearLocalStraikExperience,
-  isMissingColumnError,
-} from './lib/straikExperienceUtils';
-import {
-  SKILL_LEVELS,
-  INSTRUMENT_TYPES,
   GENRE_TYPES,
   CULTURAL_WORK_CATEGORIES,
-  SkillLevel,
   DisciplineLevelSearch,
   DisciplineSelection,
   InstrumentType,
@@ -70,7 +60,7 @@ import {
   SwipeDirection,
   CitySpain,
   MediaItem,
-  MusicianProfile,
+  UserProfile,
   DiscoveryFeedRpcRow,
   DiscoveryFeedItem,
   SupabaseMatchRow,
@@ -78,7 +68,6 @@ import {
   ProfileUpsertPayload,
   SnackbarState,
   UserBlockRow,
-  BlockReportRow,
   PresencePayload,
 } from './types/models';
 import { SwipeCard } from './components/SwipeCard';
@@ -94,41 +83,11 @@ type MainSection = 'explore' | 'matches' | 'profile';
 type AuthTab = 'signin' | 'signup';
 type CookieDecision = 'accepted' | 'rejected';
 
-const COOKIE_CONSENT_STORAGE_KEY = 'straikfailmusik_cookie_consent';
-const ALL_SPAIN_RADIUS_KM = 5000;
+const COOKIE_CONSENT_STORAGE_KEY = 'straikfail_cookie_consent';
 const DEFAULT_RADIUS_KM = 200;
 const DISCOVERY_BATCH_LIMIT = 10;
 const MAX_MEDIA_FILE_BYTES = 15 * 1024 * 1024; // 15 MB
 const MEDIA_BUCKET_NAME = 'profile-media';
-
-interface PostgrestLikeError {
-  code?: string;
-  message?: string;
-}
-
-const isMissingRelationError = (error: PostgrestLikeError | null): boolean => {
-  if (!error) return false;
-  const msg = (error.message || '').toLowerCase();
-  return (
-    error.code === '42P01' ||
-    error.code === 'PGRST205' ||
-    msg.includes('could not find the table') ||
-    (msg.includes('relation') && msg.includes('does not exist'))
-  );
-};
-
-const isRpcSignatureMismatchError = (
-  error: PostgrestLikeError | null
-): boolean => {
-  if (!error) return false;
-  const msg = (error.message || '').toLowerCase();
-  return (
-    error.code === 'PGRST202' ||
-    error.code === '42883' ||
-    msg.includes('could not find the function') ||
-    (msg.includes('function') && msg.includes('does not exist'))
-  );
-};
 
 export default function App() {
   // Estado de Autenticación Real en Supabase (Auth Guard Estricto)
@@ -149,7 +108,7 @@ export default function App() {
   const [showCookieBanner, setShowCookieBanner] = useState<boolean>(false);
 
   // Datos reales desde Supabase
-  const [currentProfile, setCurrentProfile] = useState<MusicianProfile | null>(
+  const [currentProfile, setCurrentProfile] = useState<UserProfile | null>(
     null
   );
   const [loadingProfile, setLoadingProfile] = useState<boolean>(false);
@@ -187,7 +146,6 @@ export default function App() {
   // Estado del formulario /profile
   const [draftName, setDraftName] = useState<string>('');
   const [draftBio, setDraftBio] = useState<string>('');
-  const [draftLevel, setDraftLevel] = useState<SkillLevel | null>(null);
   const [draftCityId, setDraftCityId] = useState<number | null>(null);
   const [citySearchQuery, setCitySearchQuery] = useState<string>('');
   const [showCityDropdown, setShowCityDropdown] = useState<boolean>(false);
@@ -197,9 +155,6 @@ export default function App() {
   const [draftSeekingDisciplines, setDraftSeekingDisciplines] = useState<
     DisciplineSelection[]
   >([]);
-  const [draftInstruments, setDraftInstruments] = useState<InstrumentType[]>(
-    []
-  );
   const [draftGenres, setDraftGenres] = useState<GenreType[]>([]);
   const [draftMedia, setDraftMedia] = useState<MediaItem[]>([]);
   // Información permanente del perfil desbloqueable tras etapas 1, 2 y 3 de cada Straik
@@ -250,7 +205,6 @@ export default function App() {
   const preloadedImageUrlsRef = useRef<Set<string>>(new Set());
   const isProfileDirtyRef = useRef<boolean>(false);
   const syncedProfileIdRef = useRef<string | null>(null);
-  const experienceChannelRef = useRef<RealtimeChannel | null>(null);
   const snackbarTimerRef = useRef<number | null>(null);
 
   const currentUserId = session?.user?.id ?? null;
@@ -325,6 +279,30 @@ export default function App() {
     setShowCookieBanner(false);
   }, []);
 
+  const resetLocalSessionState = useCallback(() => {
+    celebratedMatchIdsRef.current.clear();
+    blockedUserIdsRef.current.clear();
+    preloadedImageUrlsRef.current.clear();
+    isProfileDirtyRef.current = false;
+    syncedProfileIdRef.current = null;
+    setCurrentProfile(null);
+    setDiscoveryFeed([]);
+    setMatches([]);
+    setOnlineUserIds(new Set());
+    setSelectedMatchId(null);
+    setMobileExperienceOpen(false);
+    setShowCityDropdown(false);
+    setIsPreviewModalOpen(false);
+    setMatchToBlock(null);
+    setCelebratedMatch(null);
+    setInspectedPartnerProfile(null);
+    setFilterDisciplines([]);
+    setFilterLevel(null);
+    setFilterInstruments([]);
+    setFilterGenres([]);
+    setActiveSection('explore');
+  }, []);
+
   // 2. Verificar sesión real en Supabase (getSession + onAuthStateChange)
   useEffect(() => {
     let isActive = true;
@@ -362,26 +340,7 @@ export default function App() {
       if (!isActive) return;
       setSession(newSession);
       if (!newSession) {
-        celebratedMatchIdsRef.current.clear();
-        blockedUserIdsRef.current.clear();
-        preloadedImageUrlsRef.current.clear();
-        isProfileDirtyRef.current = false;
-        syncedProfileIdRef.current = null;
-        setCurrentProfile(null);
-        setDiscoveryFeed([]);
-        setMatches([]);
-        setOnlineUserIds(new Set());
-        setSelectedMatchId(null);
-        setMobileExperienceOpen(false);
-        setShowCityDropdown(false);
-        setMatchToBlock(null);
-        setCelebratedMatch(null);
-        setInspectedPartnerProfile(null);
-        setFilterDisciplines([]);
-        setFilterLevel(null);
-        setFilterInstruments([]);
-        setFilterGenres([]);
-        setActiveSection('explore');
+        resetLocalSessionState();
       }
     });
 
@@ -389,7 +348,7 @@ export default function App() {
       isActive = false;
       subscription.unsubscribe();
     };
-  }, [showSnackbar]);
+  }, [showSnackbar, resetLocalSessionState]);
 
   // 3. Cargar catálogo `cities_spain` y perfil del usuario autenticado desde Supabase
   const fetchCitiesAndProfile = useCallback(
@@ -427,8 +386,8 @@ export default function App() {
         }
 
         if (profileRes.data) {
-          const normalizedProfile = normalizeMusicianProfile(
-            profileRes.data as MusicianProfile
+          const normalizedProfile = normalizeUserProfile(
+            profileRes.data as UserProfile
           );
           setCurrentProfile(normalizedProfile);
           return true;
@@ -461,11 +420,9 @@ export default function App() {
       isProfileDirtyRef.current = false;
       setDraftName('');
       setDraftBio('');
-      setDraftLevel(null);
       setDraftCityId(null);
       setDraftOwnDisciplines([]);
       setDraftSeekingDisciplines([]);
-      setDraftInstruments([]);
       setDraftGenres([]);
       setDraftMedia([]);
       setDraftFavoritePhotoUrl('');
@@ -498,7 +455,6 @@ export default function App() {
     isProfileDirtyRef.current = false;
     setDraftName(currentProfile.full_name || '');
     setDraftBio(currentProfile.bio || '');
-    setDraftLevel(currentProfile.level || null);
     setDraftCityId(currentProfile.city_id ?? null);
     const hydratedOwnDisciplines =
       currentProfile.disciplines_profile &&
@@ -510,8 +466,11 @@ export default function App() {
           );
     setDraftOwnDisciplines(hydratedOwnDisciplines);
     setDraftSeekingDisciplines(currentProfile.seeking_disciplines ?? []);
-    setDraftInstruments(currentProfile.instruments);
-    setDraftGenres(currentProfile.genres);
+    setDraftGenres(
+      hasSelectedMusicDiscipline(hydratedOwnDisciplines)
+        ? currentProfile.genres
+        : []
+    );
     setDraftMedia(currentProfile.media_urls);
     setDraftFavoritePhotoUrl(currentProfile.favorite_photo_url || '');
     setDraftProudPhotoUrl(currentProfile.proud_photo_url || '');
@@ -552,19 +511,27 @@ export default function App() {
   // Indicador booleano estable de perfil apto para descubrimiento (ciudad + disciplina ampliada/Solo quedar o instrumento)
   const hasValidDiscoveryProfile = isDiscoveryProfileReady(currentProfile);
 
-  // Sincronización coherente entre CategorySelector en perfil y los campos musicales legados
+  // Derivación unificada de instrumentos, nivel general y disponibilidad musical desde `draftOwnDisciplines`
+  const derivedDraftLegacyMusic = useMemo(
+    () => deriveLegacyMusicFieldsFromDisciplines(draftOwnDisciplines),
+    [draftOwnDisciplines]
+  );
+  const hasDraftMusicDiscipline = useMemo(
+    () => hasSelectedMusicDiscipline(draftOwnDisciplines),
+    [draftOwnDisciplines]
+  );
+  const effectiveDraftGenres = useMemo<GenreType[]>(
+    () => (hasDraftMusicDiscipline ? draftGenres : []),
+    [hasDraftMusicDiscipline, draftGenres]
+  );
+
+  // Edición unificada: `CategorySelector` es la única fuente de verdad para disciplinas, instrumentos y niveles
   const handleChangeDraftOwnDisciplines = useCallback(
     (nextOwn: DisciplineSelection[]) => {
       isProfileDirtyRef.current = true;
       setDraftOwnDisciplines(nextOwn);
-      const derivedMusic = deriveLegacyMusicFieldsFromDisciplines(nextOwn);
-      setDraftInstruments(derivedMusic.instruments);
-      if (derivedMusic.level) {
-        setDraftLevel((prev) =>
-          prev === 'Profesional' && derivedMusic.level === 'Avanzado'
-            ? prev
-            : derivedMusic.level
-        );
+      if (!hasSelectedMusicDiscipline(nextOwn)) {
+        setDraftGenres([]);
       }
     },
     []
@@ -634,86 +601,50 @@ export default function App() {
     filterInstruments.length +
     filterGenres.length;
 
-  // Consulta bidireccional de usuarios bloqueados (user_blocks principal + blocks_reports respaldo)
+  // Consulta bidireccional de usuarios bloqueados sobre la tabla unificada `public.user_blocks`
   const fetchBidirectionalBlockedIds = useCallback(
     async (uid: string): Promise<Set<string>> => {
-      const [userBlocksResult, legacyBlocksResult] = await Promise.allSettled([
-        supabase
+      try {
+        const { data, error } = await supabase
           .from('user_blocks')
           .select('blocker_id, blocked_id')
-          .or(`blocker_id.eq.${uid},blocked_id.eq.${uid}`),
-        supabase
-          .from('blocks_reports')
-          .select('reporter_id, reported_id')
-          .or(`reporter_id.eq.${uid},reported_id.eq.${uid}`),
-      ]);
+          .or(`blocker_id.eq.${uid},blocked_id.eq.${uid}`);
 
-      const freshBlockedSet = new Set<string>();
-      let primarySucceeded = false;
-      let legacySucceeded = false;
-      let unexpectedErrorMessage: string | null = null;
+        if (error) {
+          showSnackbar(
+            `Error al sincronizar lista de bloqueos: ${error.message}`,
+            'error'
+          );
+          return new Set<string>(blockedUserIdsRef.current);
+        }
 
-      if (userBlocksResult.status === 'fulfilled') {
-        const { data, error } = userBlocksResult.value;
-        if (!error && Array.isArray(data)) {
-          primarySucceeded = true;
+        const freshBlockedSet = new Set<string>();
+        if (Array.isArray(data)) {
           (data as UserBlockRow[]).forEach((row) => {
             const otherId =
               row.blocker_id === uid ? row.blocked_id : row.blocker_id;
             if (otherId) freshBlockedSet.add(otherId);
           });
-        } else if (error && !isMissingRelationError(error)) {
-          unexpectedErrorMessage = error.message;
         }
-      } else {
-        unexpectedErrorMessage = getErrorMessage(userBlocksResult.reason);
-      }
 
-      if (legacyBlocksResult.status === 'fulfilled') {
-        const { data, error } = legacyBlocksResult.value;
-        if (!error && Array.isArray(data)) {
-          legacySucceeded = true;
-          (data as BlockReportRow[]).forEach((row) => {
-            const otherId =
-              row.reporter_id === uid ? row.reported_id : row.reporter_id;
-            if (otherId) freshBlockedSet.add(otherId);
-          });
-        } else if (
-          error &&
-          !isMissingRelationError(error) &&
-          !unexpectedErrorMessage
-        ) {
-          unexpectedErrorMessage = error.message;
-        }
-      } else if (!unexpectedErrorMessage) {
-        unexpectedErrorMessage = getErrorMessage(legacyBlocksResult.reason);
-      }
-
-      if (unexpectedErrorMessage) {
-        showSnackbar(
-          `Error al sincronizar lista de bloqueos: ${unexpectedErrorMessage}`,
-          'error'
-        );
-      }
-
-      if (primarySucceeded || legacySucceeded) {
-        // Si falló una de las dos tablas por error inesperado, conservamos el caché local como salvaguarda
-        if (unexpectedErrorMessage) {
-          blockedUserIdsRef.current.forEach((id) => freshBlockedSet.add(id));
-        }
         blockedUserIdsRef.current = freshBlockedSet;
         return freshBlockedSet;
+      } catch (err: unknown) {
+        showSnackbar(
+          `Error de red al sincronizar bloqueos: ${getErrorMessage(err)}`,
+          'error'
+        );
+        return new Set<string>(blockedUserIdsRef.current);
       }
-
-      return new Set<string>(blockedUserIdsRef.current);
     },
     [showSnackbar]
   );
 
-  // 4. Llamada real al RPC `get_discovery_feed` en Supabase con respaldo progresivo (6 -> 4 -> 2 args)
+  // 4. Llamada real al RPC `get_discovery_feed` en Supabase con búsqueda nacional explícita (`p_all_spain`)
   const fetchDiscoveryFeed = useCallback(
     async (
       radius: number,
+      allSpain: boolean = isAllSpain,
       instrumentsFilter: readonly InstrumentType[] = filterInstruments,
       genresFilter: readonly GenreType[] = filterGenres,
       disciplinesFilter: readonly DisciplineSelection[] = filterDisciplines,
@@ -726,18 +657,13 @@ export default function App() {
 
       const cleanLevelFilter =
         levelFilter && levelFilter !== 'Cualquiera' ? levelFilter : null;
-      const hasExpandedClientFilters =
-        disciplinesFilter.length > 0 || cleanLevelFilter !== null;
-      const fallbackBatchLimit = hasExpandedClientFilters
-        ? Math.max(DISCOVERY_BATCH_LIMIT * 4, 40)
-        : DISCOVERY_BATCH_LIMIT;
 
       setLoadingFeed(true);
       try {
-        const [blockedIds, primaryRpcResponse] = await Promise.all([
+        const [blockedIds, rpcResponse] = await Promise.all([
           fetchBidirectionalBlockedIds(currentUserId),
           supabase.rpc('get_discovery_feed', {
-            p_radius_km: radius,
+            p_radius_km: allSpain ? null : radius,
             p_limit: DISCOVERY_BATCH_LIMIT,
             p_instruments:
               instrumentsFilter.length > 0 ? instrumentsFilter : null,
@@ -745,38 +671,15 @@ export default function App() {
             p_disciplines:
               disciplinesFilter.length > 0 ? disciplinesFilter : null,
             p_level: cleanLevelFilter,
+            p_all_spain: allSpain,
           }),
         ]);
 
-        let { data, error } = primaryRpcResponse;
-        let usedLegacyRpcFallback = false;
-
-        // Compatibilidad retroactiva: si la instancia de Supabase aún tiene la firma de 4 o 2 argumentos
-        if (error && isRpcSignatureMismatchError(error)) {
-          usedLegacyRpcFallback = true;
-          const fourArgResponse = await supabase.rpc('get_discovery_feed', {
-            p_radius_km: radius,
-            p_limit: fallbackBatchLimit,
-            p_instruments:
-              instrumentsFilter.length > 0 ? instrumentsFilter : null,
-            p_genres: genresFilter.length > 0 ? genresFilter : null,
-          });
-          data = fourArgResponse.data;
-          error = fourArgResponse.error;
-
-          if (error && isRpcSignatureMismatchError(error)) {
-            const twoArgResponse = await supabase.rpc('get_discovery_feed', {
-              p_radius_km: radius,
-              p_limit: fallbackBatchLimit,
-            });
-            data = twoArgResponse.data;
-            error = twoArgResponse.error;
-          }
-        }
+        const { data, error } = rpcResponse;
 
         if (error) {
           showSnackbar(
-            `Error al obtener discovery feed: ${error.message}`,
+            `Error al cargar perfiles cercanos: ${error.message}`,
             'error'
           );
           return;
@@ -787,25 +690,10 @@ export default function App() {
           .map(normalizeDiscoveryFeedRow)
           .filter((candidate) => !blockedIds.has(candidate.id));
 
-        if (usedLegacyRpcFallback) {
-          const filtered = filterDiscoveryCandidates(
-            normalizedItems,
-            instrumentsFilter,
-            genresFilter,
-            disciplinesFilter,
-            cleanLevelFilter
-          );
-          const prioritized = sortCandidatesBySeekingAffinity(
-            filtered,
-            currentProfile?.seeking_disciplines ?? []
-          );
-          setDiscoveryFeed(prioritized.slice(0, DISCOVERY_BATCH_LIMIT));
-        } else {
-          setDiscoveryFeed(normalizedItems);
-        }
+        setDiscoveryFeed(normalizedItems);
       } catch (err: unknown) {
         showSnackbar(
-          `Error de red al consultar get_discovery_feed: ${getErrorMessage(err)}`,
+          `Error de red al cargar perfiles cercanos: ${getErrorMessage(err)}`,
           'error'
         );
       } finally {
@@ -815,7 +703,7 @@ export default function App() {
     [
       currentUserId,
       hasValidDiscoveryProfile,
-      currentProfile?.seeking_disciplines,
+      isAllSpain,
       filterInstruments,
       filterGenres,
       filterDisciplines,
@@ -825,14 +713,11 @@ export default function App() {
     ]
   );
 
-  const effectiveRadiusKm = isAllSpain
-    ? ALL_SPAIN_RADIUS_KM
-    : committedRadiusKm;
-
   useEffect(() => {
     if (currentUserId && hasValidDiscoveryProfile) {
       fetchDiscoveryFeed(
-        effectiveRadiusKm,
+        committedRadiusKm,
+        isAllSpain,
         filterInstruments,
         filterGenres,
         filterDisciplines,
@@ -846,7 +731,8 @@ export default function App() {
     currentProfile?.instruments.length,
     currentProfile?.disciplines_profile?.length,
     currentProfile?.seeking_disciplines?.length,
-    effectiveRadiusKm,
+    committedRadiusKm,
+    isAllSpain,
     filterInstruments,
     filterGenres,
     filterDisciplines,
@@ -893,7 +779,7 @@ export default function App() {
       const { data: matchRows, error } = matchesResponse;
 
       if (error) {
-        showSnackbar(`Error al cargar straiks: ${error.message}`, 'error');
+        showSnackbar(`Error al cargar Straiks: ${error.message}`, 'error');
         return;
       }
 
@@ -922,16 +808,16 @@ export default function App() {
 
       if (profilesError) {
         showSnackbar(
-          `Error al cargar perfiles de straiks: ${profilesError.message}`,
+          `Error al cargar perfiles de Straiks: ${profilesError.message}`,
           'error'
         );
         return;
       }
 
-      const profileById = new Map<string, MusicianProfile>();
-      ((profilesData as MusicianProfile[] | null) ?? []).forEach((p) => {
+      const profileById = new Map<string, UserProfile>();
+      ((profilesData as UserProfile[] | null) ?? []).forEach((p) => {
         if (!blockedIds.has(p.id)) {
-          profileById.set(p.id, normalizeMusicianProfile(p));
+          profileById.set(p.id, normalizeUserProfile(p));
         }
       });
 
@@ -960,7 +846,7 @@ export default function App() {
       );
     } catch (err: unknown) {
       showSnackbar(
-        `Error de red al obtener straiks: ${getErrorMessage(err)}`,
+        `Error de red al obtener Straiks: ${getErrorMessage(err)}`,
         'error'
       );
     } finally {
@@ -1095,8 +981,8 @@ export default function App() {
             if (!isActive) return;
 
             if (partnerProfile) {
-              const normalizedPartner = normalizeMusicianProfile(
-                partnerProfile as MusicianProfile
+              const normalizedPartner = normalizeUserProfile(
+                partnerProfile as UserProfile
               );
               const matchObj = buildMatchRecord(newRow, normalizedPartner);
               setMatches((prev) =>
@@ -1319,7 +1205,8 @@ export default function App() {
 
         if (remainingCount <= 1) {
           fetchDiscoveryFeed(
-            effectiveRadiusKm,
+            committedRadiusKm,
+            isAllSpain,
             filterInstruments,
             filterGenres,
             filterDisciplines,
@@ -1340,7 +1227,8 @@ export default function App() {
     },
     [
       currentUserId,
-      effectiveRadiusKm,
+      committedRadiusKm,
+      isAllSpain,
       filterInstruments,
       filterGenres,
       filterDisciplines,
@@ -1358,19 +1246,10 @@ export default function App() {
         .eq('id', matchId);
 
       if (error) {
-        showSnackbar(`Error al deshacer straik: ${error.message}`, 'error');
+        showSnackbar(`Error al deshacer Straik: ${error.message}`, 'error');
         return;
       }
 
-      // Cerrar limpiamente el canal Realtime activo de la experiencia del Straik eliminado
-      if (experienceChannelRef.current) {
-        const activeChannel = experienceChannelRef.current;
-        experienceChannelRef.current = null;
-        await activeChannel.untrack().catch(() => undefined);
-        await supabase.removeChannel(activeChannel);
-      }
-
-      clearLocalStraikExperience(matchId, currentUserId);
       const nextSelectedMatchId =
         matches.find((m) => m.id !== matchId)?.id ?? null;
 
@@ -1385,7 +1264,7 @@ export default function App() {
       showSnackbar('Straik eliminado correctamente.');
     } catch (err: unknown) {
       showSnackbar(
-        `Error de red al deshacer straik: ${getErrorMessage(err)}`,
+        `Error de red al deshacer Straik: ${getErrorMessage(err)}`,
         'error'
       );
     }
@@ -1403,7 +1282,7 @@ export default function App() {
     setBlockingUser(true);
 
     try {
-      // 1. Registrar el bloqueo en la tabla principal `user_blocks` (respaldo `blocks_reports` solo si falta la tabla principal)
+      // 1. Registrar el bloqueo en la tabla unificada `public.user_blocks`
       const { error: userBlockError } = await supabase
         .from('user_blocks')
         .upsert(
@@ -1415,32 +1294,11 @@ export default function App() {
         );
 
       if (userBlockError) {
-        if (isMissingRelationError(userBlockError)) {
-          const { error: legacyBlockError } = await supabase
-            .from('blocks_reports')
-            .upsert(
-              {
-                reporter_id: currentUserId,
-                reported_id: blockedId,
-                reason: 'Bloqueado desde el Straik',
-              },
-              { onConflict: 'reporter_id,reported_id', ignoreDuplicates: true }
-            );
-
-          if (legacyBlockError) {
-            showSnackbar(
-              `Error al bloquear usuario: ${legacyBlockError.message}`,
-              'error'
-            );
-            return;
-          }
-        } else {
-          showSnackbar(
-            `Error al bloquear usuario: ${userBlockError.message}`,
-            'error'
-          );
-          return;
-        }
+        showSnackbar(
+          `Error al bloquear usuario: ${userBlockError.message}`,
+          'error'
+        );
+        return;
       }
 
       // 2. Eliminar explícitamente el straik si aún existe (idempotente junto al trigger SQL `on_user_block_created`)
@@ -1449,17 +1307,8 @@ export default function App() {
         .delete()
         .eq('id', targetMatch.id);
 
-      // 3. Cerrar e interrumpir el canal Realtime activo de la experiencia una vez confirmado el bloqueo
-      if (experienceChannelRef.current) {
-        const activeChannel = experienceChannelRef.current;
-        experienceChannelRef.current = null;
-        await activeChannel.untrack().catch(() => undefined);
-        await supabase.removeChannel(activeChannel);
-      }
-
-      // 4. Excluir bidireccionalmente del estado local y limpiar respaldo local
+      // 3. Excluir bidireccionalmente del estado local (el canal Realtime se limpia al desmontar la experiencia)
       blockedUserIdsRef.current.add(blockedId);
-      clearLocalStraikExperience(targetMatch.id, currentUserId);
 
       const nextSelectedMatchId =
         matches.find(
@@ -1559,7 +1408,7 @@ export default function App() {
       if (newlyUploaded.length > 0) {
         isProfileDirtyRef.current = true;
         setDraftMedia((prev) => [...prev, ...newlyUploaded]);
-        showSnackbar('Archivo(s) subido(s) a Supabase Storage correctamente.');
+        showSnackbar('Archivo(s) subido(s) correctamente.');
       }
     } catch (err: unknown) {
       showSnackbar(
@@ -1700,12 +1549,11 @@ export default function App() {
       const derivedLegacyMusic = deriveLegacyMusicFieldsFromDisciplines(
         normalizedOwnDisciplines
       );
-      const coherentInstruments: InstrumentType[] =
-        draftInstruments.length > 0
-          ? draftInstruments
-          : derivedLegacyMusic.instruments;
-      const coherentLevel: SkillLevel | null =
-        draftLevel ?? derivedLegacyMusic.level;
+      const coherentGenres: GenreType[] = hasSelectedMusicDiscipline(
+        normalizedOwnDisciplines
+      )
+        ? draftGenres
+        : [];
 
       const normalizedFavoritePhoto = draftFavoritePhotoUrl.trim() || null;
       const normalizedProudPhoto = draftProudPhotoUrl.trim() || null;
@@ -1729,74 +1577,26 @@ export default function App() {
           other_value: draftContactOtherValue,
         });
 
-      writeLocalProfileDisciplines(currentUserId, {
-        ownDisciplines: normalizedOwnDisciplines,
-        seekingDisciplines: normalizedSeekingDisciplines,
-      });
-
-      writeLocalProfileUnlockables(currentUserId, {
-        favorite_photo_url: normalizedFavoritePhoto,
-        proud_photo_url: normalizedProudPhoto,
-        proud_photo_caption: normalizedProudCaption,
-        favorite_cultural_work: normalizedCulturalWork,
-        external_contacts: normalizedExternalContacts,
-      });
-
-      const basePayload: ProfileUpsertPayload = {
+      const fullPayload: ProfileUpsertPayload = {
         id: currentUserId,
         full_name: draftName.trim(),
         bio: draftBio.trim(),
-        level: coherentLevel,
+        level: derivedLegacyMusic.level,
         city_id: draftCityId,
-        instruments: coherentInstruments,
-        genres: draftGenres,
+        instruments: derivedLegacyMusic.instruments,
+        genres: coherentGenres,
         media_urls: draftMedia,
-        updated_at: new Date().toISOString(),
-      };
-
-      const unlockablesWithoutContactsPayload: ProfileUpsertPayload = {
-        ...basePayload,
         favorite_photo_url: normalizedFavoritePhoto,
         proud_photo_url: normalizedProudPhoto,
         proud_photo_caption: normalizedProudCaption,
         favorite_cultural_work: normalizedCulturalWork,
-      };
-
-      const payloadWithoutDisciplines: ProfileUpsertPayload = {
-        ...unlockablesWithoutContactsPayload,
         external_contacts: normalizedExternalContacts,
-      };
-
-      const fullPayload: ProfileUpsertPayload = {
-        ...payloadWithoutDisciplines,
         disciplines_profile: normalizedOwnDisciplines,
         seeking_disciplines: normalizedSeekingDisciplines,
+        updated_at: new Date().toISOString(),
       };
 
-      let usedLegacyProfileFallback = false;
-      let { error } = await supabase.from('profiles').upsert(fullPayload);
-
-      if (error && isMissingColumnError(error)) {
-        usedLegacyProfileFallback = true;
-        const retryWithoutDisciplines = await supabase
-          .from('profiles')
-          .upsert(payloadWithoutDisciplines);
-        error = retryWithoutDisciplines.error;
-
-        if (error && isMissingColumnError(error)) {
-          const retryWithoutContacts = await supabase
-            .from('profiles')
-            .upsert(unlockablesWithoutContactsPayload);
-          error = retryWithoutContacts.error;
-
-          if (error && isMissingColumnError(error)) {
-            const retryBase = await supabase
-              .from('profiles')
-              .upsert(basePayload);
-            error = retryBase.error;
-          }
-        }
-      }
+      const { error } = await supabase.from('profiles').upsert(fullPayload);
 
       if (error) {
         showSnackbar(`Error al guardar el perfil: ${error.message}`, 'error');
@@ -1807,11 +1607,7 @@ export default function App() {
       if (refreshed) {
         isProfileDirtyRef.current = false;
       }
-      showSnackbar(
-        usedLegacyProfileFallback
-          ? 'Perfil guardado con respaldo local. Ejecuta el SQL actualizado en Supabase para sincronizar todas las columnas en la nube.'
-          : 'Perfil, disciplinas y recompensas guardados en Supabase correctamente.'
-      );
+      showSnackbar('Perfil, disciplinas y recompensas guardados correctamente.');
     } catch (err: unknown) {
       showSnackbar(
         `Error de red al guardar el perfil: ${getErrorMessage(err)}`,
@@ -1831,8 +1627,17 @@ export default function App() {
         return;
       }
 
-      await supabase.auth.signOut();
+      resetLocalSessionState();
       setIsDeleteAccountModalOpen(false);
+      setSession(null);
+
+      // Tolerar errores si la sesión ya quedó invalidada tras borrar el usuario en auth.users
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // Sesión ya cerrada o token revocado al eliminar la cuenta
+      }
+
       showSnackbar('Tu cuenta ha sido eliminada definitivamente.');
     } catch (err: unknown) {
       showSnackbar(
@@ -1863,12 +1668,12 @@ export default function App() {
       id: currentUserId || 'preview',
       full_name: draftName.trim() || 'Sin nombre',
       bio: draftBio.trim(),
-      level: draftLevel,
+      level: derivedDraftLegacyMusic.level,
       city_id: draftCityId,
       city_name: cityObj ? cityObj.name : 'Sin ciudad',
       province: cityObj ? cityObj.province : null,
-      instruments: draftInstruments,
-      genres: draftGenres,
+      instruments: derivedDraftLegacyMusic.instruments,
+      genres: effectiveDraftGenres,
       media_urls: draftMedia,
       disciplines_profile: draftOwnDisciplines,
       seeking_disciplines: draftSeekingDisciplines,
@@ -1878,11 +1683,10 @@ export default function App() {
     currentUserId,
     draftName,
     draftBio,
-    draftLevel,
+    derivedDraftLegacyMusic,
     draftCityId,
     citiesCatalog,
-    draftInstruments,
-    draftGenres,
+    effectiveDraftGenres,
     draftMedia,
     draftOwnDisciplines,
     draftSeekingDisciplines,
@@ -2311,7 +2115,7 @@ export default function App() {
                             setIsAllSpain(false);
                             setCommittedRadiusKm(radiusKm);
                           }}
-                          className="studio-slider w-full"
+                          className="straik-slider w-full"
                           aria-label="Radio máximo en kilómetros"
                         />
                         <span className="font-mono text-[11px] text-[#8B8B99]">
@@ -2342,7 +2146,7 @@ export default function App() {
                               ? 'bg-[#00E5FF]/15 text-[#00E5FF] border-[#00E5FF] shadow-[0_0_14px_rgba(0,229,255,0.28)]'
                               : 'bg-[#0F0F13] text-white border-[#2A2A35] hover:border-[#00E5FF]'
                           }`}
-                          aria-label="Abrir filtros de disciplinas, nivel y música"
+                          aria-label="Abrir filtros de disciplinas y nivel"
                         >
                           <SlidersHorizontal className="w-3.5 h-3.5 text-[#00E5FF]" />
                           <span>Filtros</span>
@@ -2400,7 +2204,8 @@ export default function App() {
                             type="button"
                             onClick={() =>
                               fetchDiscoveryFeed(
-                                effectiveRadiusKm,
+                                committedRadiusKm,
+                                isAllSpain,
                                 filterInstruments,
                                 filterGenres,
                                 filterDisciplines,
@@ -2491,7 +2296,7 @@ export default function App() {
                   type="button"
                   onClick={fetchMatches}
                   className="min-w-[36px] min-h-[36px] rounded-full bg-[#1A1A24] border border-[#2A2A35] text-[#8B8B99] hover:text-white flex items-center justify-center cursor-pointer"
-                  aria-label="Refrescar straiks"
+                  aria-label="Refrescar Straiks"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                 </button>
@@ -2504,7 +2309,7 @@ export default function App() {
               ) : matches.length === 0 ? (
                 <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
                   <p className="text-sm text-[#8B8B99] mb-4">
-                    Todavía no tienes straiks activos.
+                    Todavía no tienes Straiks activos.
                   </p>
                   <button
                     type="button"
@@ -2587,7 +2392,7 @@ export default function App() {
             >
               {!activeMatch || !currentUserId ? (
                 <div className="flex-1 flex items-center justify-center text-sm text-[#8B8B99] p-6 text-center">
-                  Selecciona un straik para iniciar o continuar la experiencia de 5 etapas.
+                  Selecciona un Straik para iniciar o continuar la experiencia de 5 etapas.
                 </div>
               ) : (
                 <StraikExperienceContainer
@@ -2602,7 +2407,6 @@ export default function App() {
                   onUnmatch={handleUnmatch}
                   onRequestBlockUser={handleRequestBlockUser}
                   onShowSnackbar={showSnackbar}
-                  channelRef={experienceChannelRef}
                 />
               )}
             </div>
@@ -2642,7 +2446,7 @@ export default function App() {
                       Archivos Multimedia (Fotos, Vídeos y Audios)
                     </h2>
                     <p className="text-xs text-[#8B8B99]">
-                      Máximo 15 MB por archivo · Almacenados en Supabase Storage (profile-media)
+                      Máximo 15 MB por archivo · Imágenes, vídeos o audios
                     </p>
                   </div>
 
@@ -2736,35 +2540,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Nivel general de experiencia (opcional / compatibilidad clásica) */}
-              <div className="space-y-2.5">
-                <label className="block text-xs font-medium text-[#8B8B99]">
-                  Nivel general de experiencia (opcional)
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {SKILL_LEVELS.map((lvl) => {
-                    const active = draftLevel === lvl;
-                    return (
-                      <button
-                        key={lvl}
-                        type="button"
-                        onClick={() => {
-                          isProfileDirtyRef.current = true;
-                          setDraftLevel((prev) => (prev === lvl ? null : lvl));
-                        }}
-                        className={`min-h-[40px] px-4 py-2 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#00E5FF] text-[#0F0F13] border-[#00E5FF]'
-                            : 'bg-[#1A1A24] text-white border-[#2A2A35] hover:border-[#00E5FF]'
-                        }`}
-                      >
-                        {lvl}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               {/* Buscador predictivo manual de Ciudad (Autocomplete sobre cities_spain sin GPS) */}
               <div ref={cityDropdownContainerRef} className="space-y-2 relative">
                 <label className="block text-xs font-medium text-[#8B8B99]">
@@ -2820,87 +2595,57 @@ export default function App() {
                 )}
               </div>
 
-              {/* Selector jerárquico ampliado de disciplinas ("Mi perfil" y "Qué busco") */}
-              <div className="space-y-2.5">
+              {/* Edición unificada de disciplinas ("Mi perfil" y "Qué busco"), niveles e instrumentos derivados */}
+              <div className="space-y-4">
                 <CategorySelector
                   ownDisciplines={draftOwnDisciplines}
                   seekingDisciplines={draftSeekingDisciplines}
                   onChangeOwnDisciplines={handleChangeDraftOwnDisciplines}
                   onChangeSeekingDisciplines={handleChangeDraftSeekingDisciplines}
-                  heading="Disciplinas y qué buscas"
-                  description='Elige las disciplinas que practicas en "Mi perfil" (música, deporte, arte, juegos, aire libre, técnica o "Solo quedar") y define tus preferencias en "Qué busco".'
+                  heading="Disciplinas, nivel y qué buscas"
+                  description='Elige las disciplinas y el nivel de cada una en "Mi perfil" (incluidos instrumentos musicales, deporte, arte, juegos, aire libre, técnica o "Solo quedar") y define tus preferencias en "Qué busco".'
                 />
-              </div>
 
-              {/* Selector múltiple de Instrumentos (sincronizado automáticamente con la rama Música) */}
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="block text-xs font-medium text-[#8B8B99]">
-                    Instrumentos musicales (compatibilidad clásica)
-                  </label>
-                  <span className="font-mono text-[11px] text-[#00E5FF]">
-                    Sincronizado con Música
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {INSTRUMENT_TYPES.map((inst) => {
-                    const selected = draftInstruments.includes(inst);
-                    return (
-                      <button
-                        key={inst}
-                        type="button"
-                        onClick={() => {
-                          isProfileDirtyRef.current = true;
-                          setDraftInstruments((prev) =>
-                            prev.includes(inst)
-                              ? prev.filter((i) => i !== inst)
-                              : [...prev, inst]
-                          );
-                        }}
-                        className={`min-h-[40px] px-4 py-2 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
-                          selected
-                            ? 'bg-[#00E5FF] text-[#0F0F13] border-[#00E5FF]'
-                            : 'bg-[#1A1A24] text-white border-[#2A2A35] hover:border-[#00E5FF]'
-                        }`}
-                      >
-                        {inst}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Selector múltiple de Géneros musicales */}
-              <div className="space-y-2.5">
-                <label className="block text-xs font-medium text-[#8B8B99]">
-                  Géneros musicales
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {GENRE_TYPES.map((genre) => {
-                    const selected = draftGenres.includes(genre);
-                    return (
-                      <button
-                        key={genre}
-                        type="button"
-                        onClick={() => {
-                          isProfileDirtyRef.current = true;
-                          setDraftGenres((prev) =>
-                            prev.includes(genre)
-                              ? prev.filter((g) => g !== genre)
-                              : [...prev, genre]
-                          );
-                        }}
-                        className={`min-h-[40px] px-4 py-2 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
-                          selected
-                            ? 'bg-[#00E5FF] text-[#0F0F13] border-[#00E5FF]'
-                            : 'bg-[#1A1A24] text-white border-[#2A2A35] hover:border-[#00E5FF]'
-                        }`}
-                      >
-                        {genre}
-                      </button>
-                    );
-                  })}
-                </div>
+                {hasDraftMusicDiscipline && (
+                  <div className="rounded-2xl bg-[#0F0F13] border border-[#2A2A35] p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="block text-xs font-medium text-[#8B8B99]">
+                        Géneros musicales (vinculados a tu selección de Música)
+                      </label>
+                      {derivedDraftLegacyMusic.instruments.length > 0 && (
+                        <span className="font-mono text-[11px] text-[#00E5FF]">
+                          {derivedDraftLegacyMusic.instruments.join(' · ')}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {GENRE_TYPES.map((genre) => {
+                        const selected = effectiveDraftGenres.includes(genre);
+                        return (
+                          <button
+                            key={genre}
+                            type="button"
+                            onClick={() => {
+                              isProfileDirtyRef.current = true;
+                              setDraftGenres((prev) =>
+                                prev.includes(genre)
+                                  ? prev.filter((g) => g !== genre)
+                                  : [...prev, genre]
+                              );
+                            }}
+                            className={`min-h-[40px] px-4 py-2 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                              selected
+                                ? 'bg-[#00E5FF] text-[#0F0F13] border-[#00E5FF]'
+                                : 'bg-[#1A1A24] text-white border-[#2A2A35] hover:border-[#00E5FF]'
+                            }`}
+                          >
+                            {genre}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Sección permanente: Recompensas desbloqueables en tus Straiks (Etapas 1, 2 y 3) */}
@@ -3495,7 +3240,7 @@ export default function App() {
               </h3>
             </div>
             <p className="text-xs text-[#8B8B99] leading-relaxed">
-              Esta acción eliminará permanentemente tu cuenta, perfil, archivos multimedia, swipes, straiks y experiencias compartidas. No se puede deshacer.
+              Esta acción eliminará permanentemente tu cuenta, perfil, archivos multimedia, swipes, Straiks y experiencias compartidas. No se puede deshacer.
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button

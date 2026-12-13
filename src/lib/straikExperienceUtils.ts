@@ -107,45 +107,6 @@ export const STRAIK_PLAN_SUGGESTIONS: readonly string[] = [
   'Visitar una exposición, taller creativo o tarde de juegos de mesa',
 ];
 
-const SHARED_STORAGE_PREFIX = 'straik_exp_shared_v1:';
-const PRIVATE_STORAGE_PREFIX = 'straik_exp_private_v1:';
-const PLAN_STORAGE_PREFIX = 'straik_plan_v1:';
-
-interface SupabaseLikeError {
-  code?: string;
-  message?: string;
-}
-
-export function isExperienceSchemaMissingError(
-  error: SupabaseLikeError | null | undefined
-): boolean {
-  if (!error) return false;
-  const msg = (error.message || '').toLowerCase();
-  return (
-    error.code === '42P01' ||
-    error.code === 'PGRST205' ||
-    error.code === 'PGRST202' ||
-    error.code === '42883' ||
-    msg.includes('could not find the table') ||
-    msg.includes('could not find the function') ||
-    (msg.includes('relation') && msg.includes('does not exist')) ||
-    (msg.includes('function') && msg.includes('does not exist'))
-  );
-}
-
-export function isMissingColumnError(
-  error: SupabaseLikeError | null | undefined
-): boolean {
-  if (!error) return false;
-  const msg = (error.message || '').toLowerCase();
-  return (
-    error.code === '42703' ||
-    error.code === 'PGRST204' ||
-    (msg.includes('column') && msg.includes('does not exist')) ||
-    msg.includes('could not find the')
-  );
-}
-
 /**
  * Hash FNV-1a 32-bit determinista para derivar semillas reproducibles desde `match_id`.
  */
@@ -182,82 +143,82 @@ function deterministicShuffle<T>(items: readonly T[], rng: () => number): T[] {
 
 const TETRIS_PIECE_POOL: readonly Omit<TetrisPieceTemplate, 'targetColumn'>[] = [
   {
-    id: 'piece-synth',
+    id: 'piece-pulse',
     shape: 'I',
     colorHex: '#00E5FF',
-    promptHint: 'Una palabra que defina tu sonido base',
+    promptHint: 'Una palabra que defina tu energía',
   },
   {
-    id: 'piece-pulse',
+    id: 'piece-ritual',
     shape: 'T',
     colorHex: '#FF007F',
-    promptHint: 'Una sensación que buscas en un ensayo',
+    promptHint: 'Una sensación que buscas en un plan compartido',
   },
   {
-    id: 'piece-groove',
+    id: 'piece-flow',
     shape: 'L',
     colorHex: '#38BDF8',
-    promptHint: 'Un instrumento o textura que te hipnotiza',
+    promptHint: 'Un detalle o actividad que te engancha',
   },
   {
-    id: 'piece-hook',
+    id: 'piece-spark',
     shape: 'O',
     colorHex: '#F472B6',
-    promptHint: 'Una palabra secreta para el estribillo',
+    promptHint: 'Una palabra secreta para romper el hielo',
   },
   {
-    id: 'piece-drop',
+    id: 'piece-twist',
     shape: 'Z',
     colorHex: '#22D3EE',
-    promptHint: 'Un giro inesperado en directo',
+    promptHint: 'Un giro inesperado que te haría reír',
   },
 ];
 
 const ASSOCIATION_CARD_POOL: readonly AssociationCardTemplate[] = [
   {
-    id: 'card-neon-studio',
-    title: 'Cabina Neón 02:00 AM',
-    visualTag: 'Sinte analógico · luz fría · silencio previo al REC',
+    id: 'card-neon-night',
+    title: 'Luces de madrugada 02:00 AM',
+    visualTag: 'Neón frío · ciudad en calma · instante previo a empezar',
     palette: ['#00E5FF', '#1E1B4B'],
     wordOptions: ['Hipnótico', 'Crudo', 'Nocturno', 'Eléctrico'],
   },
   {
-    id: 'card-garage-amp',
-    title: 'Amplificador al 11',
-    visualTag: 'Válvulas calientes · cables trenzados · energía pura',
+    id: 'card-full-energy',
+    title: 'Adrenalina al máximo',
+    visualTag: 'Pulso acelerado · movimiento constante · energía pura',
     palette: ['#FF007F', '#3B0764'],
-    wordOptions: ['Distorsión', 'Pulso', 'Catarsis', 'Sudor'],
+    wordOptions: ['Impulso', 'Pulso', 'Catarsis', 'Intensidad'],
   },
   {
-    id: 'card-rain-acoustic',
-    title: 'Acústica tras la lluvia',
-    visualTag: 'Cuerdas limpias · madera húmeda · voz cercana',
+    id: 'card-after-rain',
+    title: 'Calma tras la lluvia',
+    visualTag: 'Aire limpio · tierra húmeda · conversación cercana',
     palette: ['#06B6D4', '#0F172A'],
-    wordOptions: ['Íntimo', 'Melancolía', 'Brisa', 'Raíz'],
+    wordOptions: ['Íntimo', 'Sereno', 'Brisa', 'Raíz'],
   },
   {
-    id: 'card-rooftop-jam',
+    id: 'card-rooftop-sunset',
     title: 'Azotea al atardecer',
-    visualTag: 'Horizonte urbano · percusión viva · improvisación',
+    visualTag: 'Horizonte urbano · cielo abierto · improvisación',
     palette: ['#EC4899', '#1E293B'],
-    wordOptions: ['Libertad', 'Groove', 'Horizonte', 'Chispa'],
+    wordOptions: ['Libertad', 'Ritmo', 'Horizonte', 'Chispa'],
   },
   {
-    id: 'card-vinyl-loop',
-    title: 'Vinilo en bucle',
-    visualTag: 'Aguja girando · crujido cálido · sample en loop',
+    id: 'card-vintage-loop',
+    title: 'Recuerdo en bucle',
+    visualTag: 'Luz cálida · detalle analógico · instante repetido',
     palette: ['#38BDF8', '#311042'],
-    wordOptions: ['Nostalgia', 'Ritual', 'Loop', 'Terciopelo'],
+    wordOptions: ['Nostalgia', 'Ritual', 'Bucle', 'Cercanía'],
   },
 ];
 
 const IMPOSTOR_ROUND_POOL: readonly ImpostorRoundTemplate[] = [
   {
-    topic: 'Escena de festival en directo',
-    innocentRole: 'Prueba de sonido en escenario principal',
-    impostorRole: 'Improvisación callejera en el metro',
+    topic: 'Primer encuentro improvisado',
+    innocentRole: 'Quedada espontánea en una plaza al atardecer',
+    impostorRole: 'Escapada secreta sin avisar a nadie',
     cluePrompts: [
-      'Describe en una frase corta cómo suena el primer minuto.',
+      'Describe en una frase corta cómo empieza el primer minuto.',
       'Menciona qué nunca puede faltar en ese momento.',
     ],
     suspectOptions: [
@@ -267,12 +228,12 @@ const IMPOSTOR_ROUND_POOL: readonly ImpostorRoundTemplate[] = [
     ],
   },
   {
-    topic: 'Grabación de un primer single',
-    innocentRole: 'Toma única en directo con toda la banda',
-    impostorRole: 'Producción electrónica nocturna con auriculares',
+    topic: 'Reto creativo o deportivo en pareja',
+    innocentRole: 'Sesión compartida con reglas claras desde el inicio',
+    impostorRole: 'Improvisación total cambiando las normas sobre la marcha',
     cluePrompts: [
-      'Escribe una pista breve sobre la energía de la sala.',
-      '¿Qué detalle delataría tu método de trabajo?',
+      'Escribe una pista breve sobre la energía del momento.',
+      '¿Qué detalle delataría tu forma de participar?',
     ],
     suspectOptions: [
       'Creo que mi Straik es el impostor',
@@ -281,9 +242,9 @@ const IMPOSTOR_ROUND_POOL: readonly ImpostorRoundTemplate[] = [
     ],
   },
   {
-    topic: 'Ritual antes de tocar',
-    innocentRole: 'Afinar en círculo y marcar el tempo',
-    impostorRole: 'Cambiar el setlist cinco minutos antes',
+    topic: 'Ritual antes de empezar',
+    innocentRole: 'Preparar todo con calma y marcar el ritmo',
+    impostorRole: 'Cambiar el plan cinco minutos antes de salir',
     cluePrompts: [
       'Da una pista sobre el ambiente antes de empezar.',
       'Di una palabra clave que resuma ese ritual.',
@@ -298,55 +259,55 @@ const IMPOSTOR_ROUND_POOL: readonly ImpostorRoundTemplate[] = [
 
 const STAGE4_OPTIONS: readonly SharedChoiceOption[] = [
   {
-    id: 'jam-improvisada',
-    title: 'Jam improvisada de 60 min',
-    description: 'Enchufar instrumentos, marcar un pulso y dejar que salgan riffs sin guion.',
+    id: 'sesion-improvisada',
+    title: 'Sesión improvisada de 60 min',
+    description: 'Quedar sin guion rígido y probar vuestra disciplina en común desde el minuto uno.',
     vibeTag: 'Espontáneo',
   },
   {
-    id: 'intercambio-maquetas',
-    title: 'Intercambio de maquetas y stems',
-    description: 'Compartir una idea cruda de 30 segundos y remezclarla antes de verse.',
+    id: 'intercambio-ideas',
+    title: 'Intercambio de ideas y retos',
+    description: 'Compartir una propuesta breve y darle una vuelta creativa antes de quedar.',
     vibeTag: 'Laboratorio',
   },
   {
-    id: 'version-reimaginada',
-    title: 'Reinterpretar un clásico',
-    description: 'Tomar un tema conocido y llevarlo al terreno sonoro de ambos.',
+    id: 'reto-compartido',
+    title: 'Reto compartido por equipos',
+    description: 'Elegir una actividad clásica y llevarla a vuestro propio terreno.',
     vibeTag: 'Complicidad',
   },
   {
-    id: 'sesion-acustica',
-    title: 'Sesión acústica minimalista',
-    description: 'Voz, armonía limpia y cero artificios para probar química real.',
+    id: 'plan-tranquilo',
+    title: 'Plan tranquilo sin artificios',
+    description: 'Conversación real, ritmo pausado y cero presiones para comprobar afinidad.',
     vibeTag: 'Orgánico',
   },
 ];
 
 const STAGE5_OPTIONS: readonly SharedChoiceOption[] = [
   {
-    id: 'reservar-local',
-    title: 'Reservar local de ensayo esta semana',
-    description: 'Poner fecha real y probar tres ideas en sala.',
+    id: 'quedar-esta-semana',
+    title: 'Poner fecha real esta semana',
+    description: 'Elegir día, hora y lugar para llevar vuestra afinidad fuera de la pantalla.',
     vibeTag: 'Acción directa',
   },
   {
-    id: 'grabar-demo',
-    title: 'Grabar una demo corta de 1 minuto',
-    description: 'Cerrar un loop o estribillo conjunto para escuchar cómo empastáis.',
-    vibeTag: 'Estudio',
+    id: 'proyecto-breve',
+    title: 'Lanzar un mini reto de 1 día',
+    description: 'Cerrar una primera actividad concreta para descubrir cómo encajáis.',
+    vibeTag: 'En marcha',
   },
   {
-    id: 'cafe-referencias',
-    title: 'Quedada con playlist de referencias',
-    description: 'Compartir influencias, equipo y objetivos antes de enchufar amplis.',
+    id: 'cafe-y-planes',
+    title: 'Café y lluvia de planes',
+    description: 'Compartir intereses, horarios y objetivos antes de organizar la primera sesión.',
     vibeTag: 'Estrategia',
   },
   {
-    id: 'open-mic',
-    title: 'Preparar un tema para micro abierto',
-    description: 'Un objetivo concreto con público para estrenar la conexión.',
-    vibeTag: 'Escenario',
+    id: 'evento-abierto',
+    title: 'Apuntarse a una actividad abierta',
+    description: 'Un plan con ambiente compartido para estrenar vuestra conexión.',
+    vibeTag: 'En directo',
   },
 ];
 
@@ -354,10 +315,10 @@ const STAGE5_OPTIONS: readonly SharedChoiceOption[] = [
  * Genera una semilla determinista compartida a partir del `match_id`.
  */
 export function deriveStraikSeed(matchId: string): string {
-  const hashHex = hashStringToUint32(`straikfailmusik:${matchId}`)
+  const hashHex = hashStringToUint32(`straikfail:${matchId}`)
     .toString(16)
     .padStart(8, '0');
-  return `SFM-${hashHex.toUpperCase()}`;
+  return `SF-${hashHex.toUpperCase()}`;
 }
 
 /**
@@ -663,7 +624,7 @@ export function evaluateRevealedStage(
         outcome: won ? 'won' : 'lost',
         score: matchesCount * 150,
         summary: won
-          ? `¡Sinestesia confirmada! Coincidisteis en ${matchesCount} de ${config.stage2.cards.length} escenas sonoras.`
+          ? `¡Conexión confirmada! Coincidisteis en ${matchesCount} de ${config.stage2.cards.length} escenas.`
           : `Coincidisteis en ${matchesCount} de ${config.stage2.cards.length} escenas. Diferentes miradas, pero la etapa avanza sin bloqueo.`,
       };
     }
@@ -756,257 +717,108 @@ export function evaluateRevealedStage(
 }
 
 // ============================================================================
-// RESPALDO LOCAL SINCRONIZADO POR match_id Y user_id (SIN MEZCLAR SECRETOS)
-// ============================================================================
-
-export function readLocalSharedExperience(
-  matchId: string
-): StraikExperienceRow | null {
-  try {
-    const raw = window.localStorage.getItem(
-      `${SHARED_STORAGE_PREFIX}${matchId}`
-    );
-    if (!raw) return null;
-    return normalizeStraikExperience(JSON.parse(raw), matchId);
-  } catch {
-    return null;
-  }
-}
-
-export function writeLocalSharedExperience(exp: StraikExperienceRow): void {
-  try {
-    window.localStorage.setItem(
-      `${SHARED_STORAGE_PREFIX}${exp.match_id}`,
-      JSON.stringify(exp)
-    );
-  } catch {
-    // Ignorar límites de almacenamiento local
-  }
-}
-
-export function readLocalPrivateSecrets(
-  matchId: string,
-  userId: string
-): Partial<Record<StraikStageNumber, StraikPrivateSecretRecord>> {
-  try {
-    const raw = window.localStorage.getItem(
-      `${PRIVATE_STORAGE_PREFIX}${matchId}:${userId}`
-    );
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Partial<
-      Record<StraikStageNumber, StraikPrivateSecretRecord>
-    >;
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-export function writeLocalPrivateSecret(
-  record: StraikPrivateSecretRecord
-): void {
-  try {
-    const current = readLocalPrivateSecrets(record.match_id, record.user_id);
-    current[record.stage_number] = record;
-    window.localStorage.setItem(
-      `${PRIVATE_STORAGE_PREFIX}${record.match_id}:${record.user_id}`,
-      JSON.stringify(current)
-    );
-  } catch {
-    // Ignorar límites de almacenamiento local
-  }
-}
-
-export function readLocalStraikPlan(
-  matchId: string,
-  authorUserId: string
-): StraikPlanProposal | null {
-  try {
-    const raw = window.localStorage.getItem(
-      `${PLAN_STORAGE_PREFIX}${matchId}:${authorUserId}`
-    );
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<StraikPlanProposal>;
-    if (
-      typeof parsed.plan_text !== 'string' ||
-      !parsed.plan_text.trim()
-    ) {
-      return null;
-    }
-    return {
-      match_id: matchId,
-      author_user_id: authorUserId,
-      plan_text: parsed.plan_text.trim(),
-      is_revealed: Boolean(parsed.is_revealed),
-      updated_at:
-        typeof parsed.updated_at === 'string'
-          ? parsed.updated_at
-          : new Date().toISOString(),
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function writeLocalStraikPlan(proposal: StraikPlanProposal): void {
-  try {
-    window.localStorage.setItem(
-      `${PLAN_STORAGE_PREFIX}${proposal.match_id}:${proposal.author_user_id}`,
-      JSON.stringify(proposal)
-    );
-  } catch {
-    // Ignorar límites de almacenamiento local
-  }
-}
-
-export function clearLocalStraikExperience(
-  matchId: string,
-  userId?: string | null
-): void {
-  try {
-    window.localStorage.removeItem(`${SHARED_STORAGE_PREFIX}${matchId}`);
-    if (userId) {
-      window.localStorage.removeItem(
-        `${PRIVATE_STORAGE_PREFIX}${matchId}:${userId}`
-      );
-      window.localStorage.removeItem(
-        `${PLAN_STORAGE_PREFIX}${matchId}:${userId}`
-      );
-    }
-  } catch {
-    // Ignorar errores de storage
-  }
-}
-
-// ============================================================================
-// PERSISTENCIA REMOTA EN SUPABASE (CON RESPALDO LOCAL Y PRIVACIDAD ESTRICTA)
+// PERSISTENCIA REMOTA EN SUPABASE (FUENTE ÚNICA DE VERDAD CON RLS ESTRICTA)
 // ============================================================================
 
 export interface LoadExperienceResult {
   experience: StraikExperienceRow;
   ownSecrets: Partial<Record<StraikStageNumber, StraikPrivateSecretRecord>>;
-  usingLocalFallback: boolean;
 }
 
 export async function loadOrCreateStraikExperience(
   matchId: string,
   userId: string
 ): Promise<LoadExperienceResult> {
-  const localShared = readLocalSharedExperience(matchId);
-  const localSecrets = readLocalPrivateSecrets(matchId, userId);
+  const [expRes, secretsRes] = await Promise.all([
+    supabase
+      .from('straik_experiences')
+      .select('*')
+      .eq('match_id', matchId)
+      .maybeSingle(),
+    supabase
+      .from('straik_stage_secrets')
+      .select('*')
+      .eq('match_id', matchId)
+      .eq('user_id', userId),
+  ]);
 
-  try {
-    const [expRes, secretsRes] = await Promise.all([
-      supabase
-        .from('straik_experiences')
-        .select('*')
-        .eq('match_id', matchId)
-        .maybeSingle(),
-      supabase
-        .from('straik_stage_secrets')
-        .select('*')
-        .eq('match_id', matchId)
-        .eq('user_id', userId),
-    ]);
+  if (expRes.error) {
+    throw expRes.error;
+  }
+  if (secretsRes.error) {
+    throw secretsRes.error;
+  }
 
-    if (
-      isExperienceSchemaMissingError(expRes.error) ||
-      isExperienceSchemaMissingError(secretsRes.error)
-    ) {
-      const fallback = localShared || createInitialStraikExperience(matchId);
-      writeLocalSharedExperience(fallback);
-      return {
-        experience: fallback,
-        ownSecrets: localSecrets,
-        usingLocalFallback: true,
-      };
+  let experience: StraikExperienceRow;
+  if (expRes.data) {
+    experience = normalizeStraikExperience(
+      expRes.data as Partial<StraikExperienceRow>,
+      matchId
+    );
+  } else {
+    const initial = createInitialStraikExperience(matchId);
+    const { data: inserted, error: insertError } = await supabase
+      .from('straik_experiences')
+      .upsert(
+        {
+          match_id: initial.match_id,
+          seed: initial.seed,
+          config: initial.config,
+          current_stage: initial.current_stage,
+          status: initial.status,
+          stage_results: initial.stage_results,
+          unlocked_rewards: initial.unlocked_rewards,
+          plan_ready_by: initial.plan_ready_by || {},
+        },
+        { onConflict: 'match_id', ignoreDuplicates: true }
+      )
+      .select('*')
+      .maybeSingle();
+
+    if (insertError) {
+      throw insertError;
     }
 
-    if (expRes.error) {
-      throw expRes.error;
-    }
-
-    let experience: StraikExperienceRow;
-    if (expRes.data) {
+    if (inserted) {
       experience = normalizeStraikExperience(
-        expRes.data as Partial<StraikExperienceRow>,
+        inserted as Partial<StraikExperienceRow>,
         matchId
       );
     } else {
-      const initial = localShared || createInitialStraikExperience(matchId);
-      const { data: inserted, error: insertError } = await supabase
+      // Si el otro jugador insertó en paralelo, leemos la fila canónica recién creada
+      const { data: refetched, error: refetchError } = await supabase
         .from('straik_experiences')
-        .upsert(
-          {
-            match_id: initial.match_id,
-            seed: initial.seed,
-            config: initial.config,
-            current_stage: initial.current_stage,
-            status: initial.status,
-            stage_results: initial.stage_results,
-            unlocked_rewards: initial.unlocked_rewards,
-          },
-          { onConflict: 'match_id', ignoreDuplicates: true }
-        )
         .select('*')
+        .eq('match_id', matchId)
         .maybeSingle();
 
-      if (insertError && isExperienceSchemaMissingError(insertError)) {
-        writeLocalSharedExperience(initial);
-        return {
-          experience: initial,
-          ownSecrets: localSecrets,
-          usingLocalFallback: true,
-        };
+      if (refetchError) {
+        throw refetchError;
       }
 
-      if (inserted) {
-        experience = normalizeStraikExperience(
-          inserted as Partial<StraikExperienceRow>,
-          matchId
-        );
-      } else {
-        // Si el otro jugador insertó en paralelo, leemos la fila canónica recién creada
-        const { data: refetched } = await supabase
-          .from('straik_experiences')
-          .select('*')
-          .eq('match_id', matchId)
-          .maybeSingle();
-        experience = normalizeStraikExperience(
-          (refetched as Partial<StraikExperienceRow> | null) ?? initial,
-          matchId
-        );
-      }
+      experience = normalizeStraikExperience(
+        (refetched as Partial<StraikExperienceRow> | null) ?? initial,
+        matchId
+      );
     }
-
-    const ownSecrets: Partial<
-      Record<StraikStageNumber, StraikPrivateSecretRecord>
-    > = { ...localSecrets };
-
-    if (!secretsRes.error && Array.isArray(secretsRes.data)) {
-      (secretsRes.data as StraikPrivateSecretRecord[]).forEach((row) => {
-        if (row.stage_number >= 1 && row.stage_number <= 5) {
-          ownSecrets[row.stage_number] = row;
-          writeLocalPrivateSecret(row);
-        }
-      });
-    }
-
-    writeLocalSharedExperience(experience);
-    return {
-      experience,
-      ownSecrets,
-      usingLocalFallback: false,
-    };
-  } catch {
-    const fallback = localShared || createInitialStraikExperience(matchId);
-    writeLocalSharedExperience(fallback);
-    return {
-      experience: fallback,
-      ownSecrets: localSecrets,
-      usingLocalFallback: true,
-    };
   }
+
+  const ownSecrets: Partial<
+    Record<StraikStageNumber, StraikPrivateSecretRecord>
+  > = {};
+
+  if (Array.isArray(secretsRes.data)) {
+    (secretsRes.data as StraikPrivateSecretRecord[]).forEach((row) => {
+      if (row.stage_number >= 1 && row.stage_number <= 5) {
+        ownSecrets[row.stage_number] = row;
+      }
+    });
+  }
+
+  return {
+    experience,
+    ownSecrets,
+  };
 }
 
 export async function savePrivateStageSecret(
@@ -1015,117 +827,77 @@ export async function savePrivateStageSecret(
   userId: string,
   payload: StraikPrivateSecretPayload,
   isLocked: boolean
-): Promise<{ record: StraikPrivateSecretRecord; syncedRemotely: boolean }> {
+): Promise<StraikPrivateSecretRecord> {
   const now = new Date().toISOString();
-  const record: StraikPrivateSecretRecord = {
-    match_id: matchId,
-    stage_number: stageNumber,
-    user_id: userId,
-    secret_payload: payload,
-    is_locked: isLocked,
-    is_revealed: false,
-    updated_at: now,
-  };
+  const { data, error } = await supabase
+    .from('straik_stage_secrets')
+    .upsert(
+      {
+        match_id: matchId,
+        stage_number: stageNumber,
+        user_id: userId,
+        secret_payload: payload,
+        is_locked: isLocked,
+        is_revealed: false,
+        updated_at: now,
+      },
+      { onConflict: 'match_id,stage_number,user_id' }
+    )
+    .select('*')
+    .maybeSingle();
 
-  writeLocalPrivateSecret(record);
-
-  try {
-    const { data, error } = await supabase
-      .from('straik_stage_secrets')
-      .upsert(
-        {
-          match_id: matchId,
-          stage_number: stageNumber,
-          user_id: userId,
-          secret_payload: payload,
-          is_locked: isLocked,
-          is_revealed: false,
-          updated_at: now,
-        },
-        { onConflict: 'match_id,stage_number,user_id' }
-      )
-      .select('*')
-      .maybeSingle();
-
-    if (error) {
-      if (isExperienceSchemaMissingError(error)) {
-        return { record, syncedRemotely: false };
-      }
-      throw error;
-    }
-
-    const persisted = (data as StraikPrivateSecretRecord | null) ?? record;
-    writeLocalPrivateSecret(persisted);
-    return { record: persisted, syncedRemotely: true };
-  } catch {
-    return { record, syncedRemotely: false };
+  if (error) {
+    throw error;
   }
+
+  return (
+    (data as StraikPrivateSecretRecord | null) ?? {
+      match_id: matchId,
+      stage_number: stageNumber,
+      user_id: userId,
+      secret_payload: payload,
+      is_locked: isLocked,
+      is_revealed: false,
+      updated_at: now,
+    }
+  );
 }
 
 export async function persistSharedStraikExperience(
   experience: StraikExperienceRow
-): Promise<{ experience: StraikExperienceRow; syncedRemotely: boolean }> {
+): Promise<StraikExperienceRow> {
   const updated: StraikExperienceRow = {
     ...experience,
     updated_at: new Date().toISOString(),
   };
 
-  writeLocalSharedExperience(updated);
-
-  try {
-    const upsertRow: Record<string, unknown> = {
-      match_id: updated.match_id,
-      seed: updated.seed,
-      config: updated.config,
-      current_stage: updated.current_stage,
-      status: updated.status,
-      stage_results: updated.stage_results,
-      unlocked_rewards: updated.unlocked_rewards,
-      plan_ready_by: updated.plan_ready_by || {},
-      updated_at: updated.updated_at,
-    };
-
-    let { data, error } = await supabase
-      .from('straik_experiences')
-      .upsert(upsertRow, { onConflict: 'match_id' })
-      .select('*')
-      .maybeSingle();
-
-    if (error && isMissingColumnError(error)) {
-      const legacyRow = { ...upsertRow };
-      delete legacyRow.plan_ready_by;
-      const retry = await supabase
-        .from('straik_experiences')
-        .upsert(legacyRow, { onConflict: 'match_id' })
-        .select('*')
-        .maybeSingle();
-      data = retry.data;
-      error = retry.error;
-    }
-
-    if (error) {
-      if (isExperienceSchemaMissingError(error)) {
-        return { experience: updated, syncedRemotely: false };
-      }
-      throw error;
-    }
-
-    const normalized = normalizeStraikExperience(
-      (data as Partial<StraikExperienceRow> | null) ?? updated,
-      updated.match_id
-    );
-    const merged: StraikExperienceRow = {
-      ...normalized,
-      plan_ready_by: {
-        ...(updated.plan_ready_by || {}),
-        ...(normalized.plan_ready_by || {}),
+  const { data, error } = await supabase
+    .from('straik_experiences')
+    .upsert(
+      {
+        match_id: updated.match_id,
+        seed: updated.seed,
+        config: updated.config,
+        current_stage: updated.current_stage,
+        status: updated.status,
+        stage_results: updated.stage_results,
+        unlocked_rewards: updated.unlocked_rewards,
+        plan_ready_by: updated.plan_ready_by || {},
+        updated_at: updated.updated_at,
       },
-    };
-    writeLocalSharedExperience(merged);
-    return { experience: merged, syncedRemotely: true };
-  } catch {
-    return { experience: updated, syncedRemotely: false };
+      { onConflict: 'match_id' }
+    )
+    .select('*')
+    .maybeSingle();
+
+  if (error) {
+    throw error;
   }
+
+  return normalizeStraikExperience(
+    (data as Partial<StraikExperienceRow> | null) ?? updated,
+    updated.match_id
+  );
 }
 
 /**
@@ -1136,24 +908,24 @@ export async function fetchRevealedSecretsForStage(
   matchId: string,
   stageNumber: StraikStageNumber,
   allowPartial: boolean,
-  ownLocalSecret?: StraikPrivateSecretRecord | null
+  ownSecret?: StraikPrivateSecretRecord | null
 ): Promise<Record<string, StraikPrivateSecretPayload>> {
   const result: Record<string, StraikPrivateSecretPayload> = {};
-  if (ownLocalSecret?.secret_payload) {
-    result[ownLocalSecret.user_id] = ownLocalSecret.secret_payload;
+  if (ownSecret?.secret_payload) {
+    result[ownSecret.user_id] = ownSecret.secret_payload;
   }
 
-  try {
-    const { data, error } = await supabase.rpc('reveal_straik_stage', {
-      p_match_id: matchId,
-      p_stage_number: stageNumber,
-      p_allow_partial: allowPartial,
-    });
+  const { data, error } = await supabase.rpc('reveal_straik_stage', {
+    p_match_id: matchId,
+    p_stage_number: stageNumber,
+    p_allow_partial: allowPartial,
+  });
 
-    if (error || !Array.isArray(data)) {
-      return result;
-    }
+  if (error) {
+    throw error;
+  }
 
+  if (Array.isArray(data)) {
     (
       data as Array<{
         user_id: string;
@@ -1165,11 +937,9 @@ export async function fetchRevealedSecretsForStage(
         result[row.user_id] = row.secret_payload;
       }
     });
-
-    return result;
-  } catch {
-    return result;
   }
+
+  return result;
 }
 
 // ============================================================================
@@ -1179,97 +949,73 @@ export async function fetchRevealedSecretsForStage(
 export async function loadOwnStraikPlanProposal(
   matchId: string,
   authorUserId: string
-): Promise<{ proposal: StraikPlanProposal | null; usingLocalFallback: boolean }> {
-  const localPlan = readLocalStraikPlan(matchId, authorUserId);
+): Promise<StraikPlanProposal | null> {
+  const { data, error } = await supabase
+    .from('straik_plan_proposals')
+    .select('match_id, author_user_id, plan_text, is_revealed, updated_at')
+    .eq('match_id', matchId)
+    .eq('author_user_id', authorUserId)
+    .maybeSingle();
 
-  try {
-    const { data, error } = await supabase
-      .from('straik_plan_proposals')
-      .select('match_id, author_user_id, plan_text, is_revealed, updated_at')
-      .eq('match_id', matchId)
-      .eq('author_user_id', authorUserId)
-      .maybeSingle();
-
-    if (error) {
-      if (isExperienceSchemaMissingError(error)) {
-        return { proposal: localPlan, usingLocalFallback: true };
-      }
-      throw error;
-    }
-
-    if (data) {
-      const normalized: StraikPlanProposal = {
-        match_id: String(data.match_id),
-        author_user_id: String(data.author_user_id),
-        plan_text: String(data.plan_text || '').trim(),
-        is_revealed: Boolean(data.is_revealed),
-        updated_at: String(data.updated_at || new Date().toISOString()),
-      };
-      writeLocalStraikPlan(normalized);
-      return { proposal: normalized, usingLocalFallback: false };
-    }
-
-    return { proposal: localPlan, usingLocalFallback: false };
-  } catch {
-    return { proposal: localPlan, usingLocalFallback: true };
+  if (error) {
+    throw error;
   }
+
+  if (!data) {
+    return null;
+  }
+
+  return {
+    match_id: String(data.match_id),
+    author_user_id: String(data.author_user_id),
+    plan_text: String(data.plan_text || '').trim(),
+    is_revealed: Boolean(data.is_revealed),
+    updated_at: String(data.updated_at || new Date().toISOString()),
+  };
 }
 
 export async function saveStraikPlanProposal(
   matchId: string,
   authorUserId: string,
   planText: string
-): Promise<{ proposal: StraikPlanProposal; syncedRemotely: boolean }> {
+): Promise<StraikPlanProposal> {
   const trimmed = planText.trim().slice(0, 240);
   const now = new Date().toISOString();
-  const localRecord: StraikPlanProposal = {
-    match_id: matchId,
-    author_user_id: authorUserId,
-    plan_text: trimmed,
-    is_revealed: false,
-    updated_at: now,
-  };
 
-  // Siempre guardar estrictamente bajo (match_id, author_user_id) sin afectar a otros Straiks
-  writeLocalStraikPlan(localRecord);
+  const { data, error } = await supabase
+    .from('straik_plan_proposals')
+    .upsert(
+      {
+        match_id: matchId,
+        author_user_id: authorUserId,
+        plan_text: trimmed,
+        is_revealed: false,
+        updated_at: now,
+      },
+      { onConflict: 'match_id,author_user_id' }
+    )
+    .select('match_id, author_user_id, plan_text, is_revealed, updated_at')
+    .maybeSingle();
 
-  try {
-    const { data, error } = await supabase
-      .from('straik_plan_proposals')
-      .upsert(
-        {
-          match_id: matchId,
-          author_user_id: authorUserId,
-          plan_text: trimmed,
-          updated_at: now,
-        },
-        { onConflict: 'match_id,author_user_id' }
-      )
-      .select('match_id, author_user_id, plan_text, is_revealed, updated_at')
-      .maybeSingle();
-
-    if (error) {
-      if (isExperienceSchemaMissingError(error)) {
-        return { proposal: localRecord, syncedRemotely: false };
-      }
-      throw error;
-    }
-
-    const persisted: StraikPlanProposal = data
-      ? {
-          match_id: String(data.match_id),
-          author_user_id: String(data.author_user_id),
-          plan_text: String(data.plan_text || trimmed).trim(),
-          is_revealed: Boolean(data.is_revealed),
-          updated_at: String(data.updated_at || now),
-        }
-      : localRecord;
-
-    writeLocalStraikPlan(persisted);
-    return { proposal: persisted, syncedRemotely: true };
-  } catch {
-    return { proposal: localRecord, syncedRemotely: false };
+  if (error) {
+    throw error;
   }
+
+  return data
+    ? {
+        match_id: String(data.match_id),
+        author_user_id: String(data.author_user_id),
+        plan_text: String(data.plan_text || trimmed).trim(),
+        is_revealed: Boolean(data.is_revealed),
+        updated_at: String(data.updated_at || now),
+      }
+    : {
+        match_id: matchId,
+        author_user_id: authorUserId,
+        plan_text: trimmed,
+        is_revealed: false,
+        updated_at: now,
+      };
 }
 
 /**
@@ -1278,61 +1024,37 @@ export async function saveStraikPlanProposal(
  */
 export async function fetchRevealedStraikPlans(
   matchId: string,
-  ownLocalPlan?: StraikPlanProposal | null
+  ownPlan?: StraikPlanProposal | null
 ): Promise<Record<string, StraikPlanProposal>> {
   const map: Record<string, StraikPlanProposal> = {};
-  if (ownLocalPlan?.plan_text) {
-    map[ownLocalPlan.author_user_id] = {
-      ...ownLocalPlan,
+  if (ownPlan?.plan_text) {
+    map[ownPlan.author_user_id] = {
+      ...ownPlan,
       is_revealed: true,
     };
   }
 
-  try {
-    const { data, error } = await supabase.rpc(
-      'reveal_straik_plan_proposals',
-      {
-        p_match_id: matchId,
-      }
-    );
+  const { data, error } = await supabase.rpc('reveal_straik_plan_proposals', {
+    p_match_id: matchId,
+  });
 
-    if (!error && Array.isArray(data)) {
-      (data as StraikPlanProposal[]).forEach((row) => {
-        if (row.author_user_id && row.plan_text) {
-          map[row.author_user_id] = {
-            match_id: String(row.match_id || matchId),
-            author_user_id: String(row.author_user_id),
-            plan_text: String(row.plan_text).trim(),
-            is_revealed: Boolean(row.is_revealed),
-            updated_at: String(row.updated_at || new Date().toISOString()),
-          };
-        }
-      });
-      return map;
-    }
-
-    // Respaldo de lectura directa si ya fueron reveladas y la RPC no existe todavía
-    const { data: selectData } = await supabase
-      .from('straik_plan_proposals')
-      .select('match_id, author_user_id, plan_text, is_revealed, updated_at')
-      .eq('match_id', matchId);
-
-    if (Array.isArray(selectData)) {
-      (selectData as StraikPlanProposal[]).forEach((row) => {
-        if (row.author_user_id && row.plan_text && row.is_revealed) {
-          map[row.author_user_id] = {
-            match_id: String(row.match_id || matchId),
-            author_user_id: String(row.author_user_id),
-            plan_text: String(row.plan_text).trim(),
-            is_revealed: true,
-            updated_at: String(row.updated_at || new Date().toISOString()),
-          };
-        }
-      });
-    }
-
-    return map;
-  } catch {
-    return map;
+  if (error) {
+    throw error;
   }
+
+  if (Array.isArray(data)) {
+    (data as StraikPlanProposal[]).forEach((row) => {
+      if (row.author_user_id && row.plan_text) {
+        map[row.author_user_id] = {
+          match_id: String(row.match_id || matchId),
+          author_user_id: String(row.author_user_id),
+          plan_text: String(row.plan_text).trim(),
+          is_revealed: Boolean(row.is_revealed),
+          updated_at: String(row.updated_at || new Date().toISOString()),
+        };
+      }
+    });
+  }
+
+  return map;
 }

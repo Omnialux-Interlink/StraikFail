@@ -1,6 +1,6 @@
 /**
  * Motor determinista para las Etapas 4 ("Primera elección compartida") y
- * 5 ("Segunda elección compartida") de StraikFailMusik.
+ * 5 ("Segunda elección compartida") de StraikFail.
  *
  * Dinámica idéntica en ambas etapas sobre los 3 minijuegos:
  * 1. Cada participante elige en secreto 2 de los 3 juegos (siempre existe >= 1 coincidencia).
@@ -224,7 +224,7 @@ export function resolvePhase2Tiebreak(
     };
   }
 
-  const hashInput = `straikfailmusik:shared-choice-tiebreak:v1:${seed}:stage-${stageNumber}:${canonicalPair[0]}:${canonicalPair[1]}`;
+  const hashInput = `straikfail:shared-choice-tiebreak:v1:${seed}:stage-${stageNumber}:${canonicalPair[0]}:${canonicalPair[1]}`;
   const roll = mulberry32Next(hashFnv1a32(hashInput));
   const winningIndex = roll < 0.5 ? 0 : 1;
 
@@ -243,7 +243,7 @@ export function resolveSinglePlayerPairFallback(
   pair: readonly [SharedChoiceGameId, SharedChoiceGameId]
 ): SharedChoiceGameId {
   const canonicalPair = canonicalizeGamePair(pair[0], pair[1]);
-  const hashInput = `straikfailmusik:shared-choice-solo:v1:${seed}:stage-${stageNumber}:${canonicalPair[0]}:${canonicalPair[1]}`;
+  const hashInput = `straikfail:shared-choice-solo:v1:${seed}:stage-${stageNumber}:${canonicalPair[0]}:${canonicalPair[1]}`;
   const roll = mulberry32Next(hashFnv1a32(hashInput));
   return canonicalPair[roll < 0.5 ? 0 : 1];
 }

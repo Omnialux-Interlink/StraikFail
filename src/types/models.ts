@@ -93,7 +93,7 @@ export interface ExternalContactLinks {
   other_value?: string;
 }
 
-export interface MusicianProfile {
+export interface UserProfile {
   id: string;
   full_name: string | null;
   bio: string | null;
@@ -115,6 +115,7 @@ export interface MusicianProfile {
     province: string;
   } | null;
 }
+
 
 export interface DiscoveryFeedRpcRow {
   id: string;
@@ -210,13 +211,6 @@ export interface UserBlockRow {
   created_at?: string;
 }
 
-export interface BlockReportRow {
-  id?: string;
-  reporter_id: string;
-  reported_id: string;
-  reason?: string;
-  created_at?: string;
-}
 
 export interface PresencePayload {
   user_id?: string;

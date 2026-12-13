@@ -462,25 +462,34 @@ export function selectDeterministicPieces(
   ];
 }
 
+function buildTargetCellSet(
+  board: Pick<WordTetrisBoard, 'targetCells'>
+): Set<string> {
+  const set = new Set<string>();
+  for (const [r, c] of board.targetCells) {
+    set.add(coordKey(r, c));
+  }
+  return set;
+}
+
 /**
- * Comprueba si una pieza con una rotación dada cabe en el tablero a partir de (anchorRow, anchorCol).
+ * Auxiliar interno: valida una orientación relativa contra los límites del tablero,
+ * las celdas objetivo (`targetSet`) y las celdas ya ocupadas (`occupiedKeys`).
  */
-export function getPlacedCellsIfValid(
-  board: WordTetrisBoard,
+function validateOrientationPlacement(
+  rows: number,
+  cols: number,
+  targetSet: ReadonlySet<string>,
   occupiedKeys: ReadonlySet<string>,
-  piece: PolyominoDefinition,
-  rotation: 0 | 90 | 180 | 270,
+  relativeCells: readonly GridCoord[],
   anchorRow: number,
   anchorCol: number
 ): GridCoord[] | null {
-  const targetSet = new Set(board.targetCells.map(([r, c]) => coordKey(r, c)));
-  const rotated = rotateCells(piece.cells, rotation);
   const placed: GridCoord[] = [];
-
-  for (const [dr, dc] of rotated) {
+  for (const [dr, dc] of relativeCells) {
     const r = anchorRow + dr;
     const c = anchorCol + dc;
-    if (r < 0 || r >= board.rows || c < 0 || c >= board.cols) {
+    if (r < 0 || r >= rows || c < 0 || c >= cols) {
       return null;
     }
     const key = coordKey(r, c);
@@ -493,19 +502,45 @@ export function getPlacedCellsIfValid(
 }
 
 /**
+ * Comprueba si una pieza con una rotación dada cabe en el tablero a partir de (anchorRow, anchorCol).
+ */
+export function getPlacedCellsIfValid(
+  board: WordTetrisBoard,
+  occupiedKeys: ReadonlySet<string>,
+  piece: PolyominoDefinition,
+  rotation: 0 | 90 | 180 | 270,
+  anchorRow: number,
+  anchorCol: number,
+  targetCellSet?: ReadonlySet<string>
+): GridCoord[] | null {
+  const targetSet = targetCellSet ?? buildTargetCellSet(board);
+  const rotated = rotateCells(piece.cells, rotation);
+  return validateOrientationPlacement(
+    board.rows,
+    board.cols,
+    targetSet,
+    occupiedKeys,
+    rotated,
+    anchorRow,
+    anchorCol
+  );
+}
+
+/**
  * Lista todas las colocaciones legales posibles de una pieza concreta en el estado actual del tablero.
  */
 export function getLegalPlacementsForPiece(
   board: WordTetrisBoard,
   occupiedKeys: ReadonlySet<string>,
-  piece: PolyominoDefinition
+  piece: PolyominoDefinition,
+  targetCellSet?: ReadonlySet<string>
 ): Array<{
   rotation: 0 | 90 | 180 | 270;
   anchorRow: number;
   anchorCol: number;
   cells: GridCoord[];
 }> {
-  const targetSet = new Set(board.targetCells.map(([r, c]) => coordKey(r, c)));
+  const targetSet = targetCellSet ?? buildTargetCellSet(board);
   const orientations = getUniquePieceOrientations(piece.cells);
   const placements: Array<{
     rotation: 0 | 90 | 180 | 270;
@@ -517,26 +552,16 @@ export function getLegalPlacementsForPiece(
   for (const orient of orientations) {
     for (let r = 0; r < board.rows; r++) {
       for (let c = 0; c < board.cols; c++) {
-        let valid = true;
-        const cells: GridCoord[] = [];
-        for (const [dr, dc] of orient.cells) {
-          const nr = r + dr;
-          const nc = c + dc;
-          const key = coordKey(nr, nc);
-          if (
-            nr < 0 ||
-            nr >= board.rows ||
-            nc < 0 ||
-            nc >= board.cols ||
-            !targetSet.has(key) ||
-            occupiedKeys.has(key)
-          ) {
-            valid = false;
-            break;
-          }
-          cells.push([nr, nc]);
-        }
-        if (valid) {
+        const cells = validateOrientationPlacement(
+          board.rows,
+          board.cols,
+          targetSet,
+          occupiedKeys,
+          orient.cells,
+          r,
+          c
+        );
+        if (cells) {
           placements.push({
             rotation: orient.rotation,
             anchorRow: r,
@@ -561,14 +586,19 @@ export function resolveSmartAnchorPlacement(
   piece: PolyominoDefinition,
   rotation: 0 | 90 | 180 | 270,
   tappedRow: number,
-  tappedCol: number
+  tappedCol: number,
+  targetCellSet?: ReadonlySet<string>
 ): { anchorRow: number; anchorCol: number; cells: GridCoord[] } | null {
+  const targetSet = targetCellSet ?? buildTargetCellSet(board);
+  const rotated = rotateCells(piece.cells, rotation);
+
   // 1) Intento directo usando la celda tocada como ancla (0,0) de la pieza
-  const direct = getPlacedCellsIfValid(
-    board,
+  const direct = validateOrientationPlacement(
+    board.rows,
+    board.cols,
+    targetSet,
     occupiedKeys,
-    piece,
-    rotation,
+    rotated,
     tappedRow,
     tappedCol
   );
@@ -577,15 +607,15 @@ export function resolveSmartAnchorPlacement(
   }
 
   // 2) Intento por cualquier celda de la pieza que cubra exactamente (tappedRow, tappedCol)
-  const rotated = rotateCells(piece.cells, rotation);
   for (const [dr, dc] of rotated) {
     const anchorRow = tappedRow - dr;
     const anchorCol = tappedCol - dc;
-    const candidate = getPlacedCellsIfValid(
-      board,
+    const candidate = validateOrientationPlacement(
+      board.rows,
+      board.cols,
+      targetSet,
       occupiedKeys,
-      piece,
-      rotation,
+      rotated,
       anchorRow,
       anchorCol
     );

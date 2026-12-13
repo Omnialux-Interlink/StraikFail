@@ -1,6 +1,6 @@
 /**
  * Catálogo común de 100 fotografías históricas reales y ampliamente reconocibles
- * para la Etapa 2 ("Asociación de imágenes y palabras") de StraikFailMusik.
+ * para la Etapa 2 ("Asociación de imágenes y palabras") de StraikFail.
  *
  * Todas las entradas apuntan a archivos verificados en Wikimedia Commons bajo
  * Dominio Público, CC0, CC BY o CC BY-SA, sirviendo miniaturas ligeras (640 px)

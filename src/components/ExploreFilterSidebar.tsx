@@ -237,12 +237,12 @@ export const ExploreFilterSidebar: React.FC<ExploreFilterSidebarProps> = ({
               </div>
             </div>
 
-            {/* Filtro rápido por Instrumentos clásicos */}
+            {/* Filtro rápido por instrumentos */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#8B8B99]">
                   <Music className="w-3.5 h-3.5 text-[#00E5FF]" />
-                  <span>Instrumentos clásicos</span>
+                  <span>Instrumentos</span>
                 </div>
                 {selectedInstruments.length > 0 && (
                   <span className="font-mono text-[11px] text-[#00E5FF]">
