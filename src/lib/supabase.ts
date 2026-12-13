@@ -1,24 +1,12 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
-interface SupabaseImportMetaEnv {
-  VITE_SUPABASE_URL?: string;
-  VITE_SUPABASE_ANON_KEY?: string;
-}
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
+const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
 
-const env = import.meta.env as ImportMetaEnv & SupabaseImportMetaEnv;
-
-const rawUrl = (env.VITE_SUPABASE_URL || '').trim();
-const rawAnonKey = (env.VITE_SUPABASE_ANON_KEY || '').trim();
-
-export const isSupabaseConfigured =
-  Boolean(rawUrl && rawAnonKey) &&
-  !rawUrl.includes('tu-proyecto.supabase.co') &&
-  rawUrl.startsWith('http');
-
-// Inicializa el cliente oficial @supabase/supabase-js
+// Inicializa el cliente oficial @supabase/supabase-js usando directamente VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY
 export const supabase: SupabaseClient = createClient(
-  isSupabaseConfigured ? rawUrl : 'https://placeholder-project.supabase.co',
-  isSupabaseConfigured ? rawAnonKey : 'placeholder-anon-key',
+  supabaseUrl || 'https://placeholder-project.supabase.co',
+  supabaseAnonKey || 'placeholder-anon-key',
   {
     auth: {
       persistSession: true,

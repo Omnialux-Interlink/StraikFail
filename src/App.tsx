@@ -28,7 +28,7 @@ import {
   Film,
   Link2,
 } from 'lucide-react';
-import { supabase, isSupabaseConfigured } from './lib/supabase';
+import { supabase } from './lib/supabase';
 import {
   getErrorMessage,
   normalizeUserProfile,
@@ -1016,13 +1016,6 @@ export default function App() {
   // ============================================================================
   const handleEmailSignIn = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!isSupabaseConfigured) {
-      showSnackbar(
-        'Configura VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en las variables de entorno.',
-        'error'
-      );
-      return;
-    }
     if (!loginEmail.trim() || !loginPassword) {
       showSnackbar('Introduce tu correo electrónico y contraseña.', 'error');
       return;
@@ -1049,13 +1042,6 @@ export default function App() {
 
   const handleEmailSignUp = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!isSupabaseConfigured) {
-      showSnackbar(
-        'Configura VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en las variables de entorno.',
-        'error'
-      );
-      return;
-    }
     const name = signupName.trim();
     const email = signupEmail.trim();
     if (!name || !email || signupPassword.length < 6) {
@@ -1095,13 +1081,6 @@ export default function App() {
   };
 
   const handleOAuthLogin = async (provider: 'google') => {
-    if (!isSupabaseConfigured) {
-      showSnackbar(
-        'Configura VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en las variables de entorno.',
-        'error'
-      );
-      return;
-    }
     setAuthSubmitting(true);
     try {
       const { error } = await supabase.auth.signInWithOAuth({
