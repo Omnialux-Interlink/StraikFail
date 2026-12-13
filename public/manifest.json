@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "StraikFail — Conecta por música, deporte, arte y planes",
+  "short_name": "StraikFail",
+  "description": "Conecta con personas afines cerca de tu municipio en música, deporte, arte, actividades o planes para quedar a través de una experiencia compartida de 5 etapas.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0F0F13",
+  "theme_color": "#0F0F13",
+  "categories": ["social", "music", "lifestyle"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

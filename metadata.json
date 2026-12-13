@@ -1,0 +1,6 @@
+{
+  "name": "StraikFailMusik — Emparejamiento de Músicos",
+  "description": "Para apasionados de la música. Encuentra colaboradores, conoce gente afín o queda para pasarlo bien y tocar con gente nueva.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
