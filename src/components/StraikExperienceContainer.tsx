@@ -98,6 +98,7 @@ export const StraikExperienceContainer: React.FC<
     editingPlanInline,
     setEditingPlanInline,
     revealedPlans,
+    unlockedPartnerContacts,
     loading,
     submitting,
     viewedStage,
@@ -456,6 +457,7 @@ export const StraikExperienceContainer: React.FC<
             currentUserId={currentUserId}
             currentProfile={currentProfile}
             partner={match.partner}
+            partnerExternalContacts={unlockedPartnerContacts}
             ownPlanProposal={ownPlanProposal}
             revealedPlans={revealedPlans}
             onlyStage={viewedStage}
@@ -968,6 +970,7 @@ export const StraikExperienceContainer: React.FC<
               currentUserId={currentUserId}
               currentProfile={currentProfile}
               partner={match.partner}
+              partnerExternalContacts={unlockedPartnerContacts}
               ownPlanProposal={ownPlanProposal}
               revealedPlans={revealedPlans}
               onOpenProfileEditor={onOpenProfileEditor}

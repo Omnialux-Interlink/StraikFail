@@ -863,40 +863,78 @@ export async function savePrivateStageSecret(
   );
 }
 
-export async function persistSharedStraikExperience(
-  experience: StraikExperienceRow
+/**
+ * Marca de forma atómica `plan_ready_by[auth.uid()] = true` en `public.straik_experiences`
+ * sin sobrescribir cambios concurrentes del otro jugador ni de las etapas.
+ */
+export async function markStraikPlanReady(
+  matchId: string
 ): Promise<StraikExperienceRow> {
-  const updated: StraikExperienceRow = {
-    ...experience,
-    updated_at: new Date().toISOString(),
-  };
-
-  const { data, error } = await supabase
-    .from('straik_experiences')
-    .upsert(
-      {
-        match_id: updated.match_id,
-        seed: updated.seed,
-        config: updated.config,
-        current_stage: updated.current_stage,
-        status: updated.status,
-        stage_results: updated.stage_results,
-        unlocked_rewards: updated.unlocked_rewards,
-        plan_ready_by: updated.plan_ready_by || {},
-        updated_at: updated.updated_at,
-      },
-      { onConflict: 'match_id' }
-    )
-    .select('*')
-    .maybeSingle();
+  const { data, error } = await supabase.rpc('mark_straik_plan_ready', {
+    p_match_id: matchId,
+  });
 
   if (error) {
     throw error;
   }
 
   return normalizeStraikExperience(
-    (data as Partial<StraikExperienceRow> | null) ?? updated,
-    updated.match_id
+    data as Partial<StraikExperienceRow> | null,
+    matchId
+  );
+}
+
+/**
+ * Fusiona de forma atómica (con bloqueo FOR UPDATE en PostgreSQL) únicamente el resultado
+ * de una etapa concreta, su recompensa opcional y el cierre al completar la Etapa 5,
+ * preservando `plan_ready_by`, otras etapas y envíos simultáneos del otro jugador.
+ */
+export async function patchStraikStageResult(
+  matchId: string,
+  stageNumber: StraikStageNumber,
+  stageResult: StraikStageResult,
+  options?: {
+    reward?: StraikReward | null;
+    markCompleted?: boolean;
+  }
+): Promise<StraikExperienceRow> {
+  const { data, error } = await supabase.rpc('patch_straik_stage_result', {
+    p_match_id: matchId,
+    p_stage_number: stageNumber,
+    p_stage_result: stageResult,
+    p_reward: options?.reward ?? null,
+    p_mark_completed: Boolean(options?.markCompleted),
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  return normalizeStraikExperience(
+    data as Partial<StraikExperienceRow> | null,
+    matchId
+  );
+}
+
+/**
+ * Avanza `current_stage` (o cierra `status = 'completed'` en Etapa 5) de forma atómica y monótona.
+ */
+export async function advanceStraikStage(
+  matchId: string,
+  fromStage: StraikStageNumber
+): Promise<StraikExperienceRow> {
+  const { data, error } = await supabase.rpc('advance_straik_stage', {
+    p_match_id: matchId,
+    p_from_stage: fromStage,
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  return normalizeStraikExperience(
+    data as Partial<StraikExperienceRow> | null,
+    matchId
   );
 }
 

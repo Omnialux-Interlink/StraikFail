@@ -665,12 +665,64 @@ CREATE POLICY "Cities readable by everyone"
     TO anon, authenticated
     USING (true);
 
--- Políticas profiles (visibles para autenticados; editables solo por su dueño)
+-- Políticas profiles (visibles para autenticados sin bloqueo bidireccional; editables solo por su dueño)
 DROP POLICY IF EXISTS "Profiles viewable by authenticated users" ON public.profiles;
 CREATE POLICY "Profiles viewable by authenticated users"
     ON public.profiles FOR SELECT
     TO authenticated
-    USING (true);
+    USING (
+        auth.uid() = id
+        OR NOT EXISTS (
+            SELECT 1 FROM public.user_blocks ub
+            WHERE (ub.blocker_id = auth.uid() AND ub.blocked_id = profiles.id)
+               OR (ub.blocker_id = profiles.id AND ub.blocked_id = auth.uid())
+        )
+    );
+
+-- Protección a nivel de columna: `external_contacts` NO es legible vía SELECT directo sobre public.profiles
+REVOKE SELECT ON public.profiles FROM anon, authenticated;
+GRANT SELECT (
+    id,
+    full_name,
+    bio,
+    level,
+    city_id,
+    instruments,
+    genres,
+    media_urls,
+    favorite_photo_url,
+    proud_photo_url,
+    proud_photo_caption,
+    favorite_cultural_work,
+    disciplines_profile,
+    seeking_disciplines,
+    updated_at
+) ON public.profiles TO authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.profiles TO authenticated;
+
+-- RPC segura para que el usuario autenticado lea únicamente sus propios contactos externos en el editor de perfil
+CREATE OR REPLACE FUNCTION public.get_own_external_contacts()
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_contacts JSONB;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'No autenticado';
+    END IF;
+
+    SELECT p.external_contacts
+    INTO v_contacts
+    FROM public.profiles p
+    WHERE p.id = v_uid;
+
+    RETURN v_contacts;
+END;
+$$;
 
 DROP POLICY IF EXISTS "Users can insert own profile" ON public.profiles;
 CREATE POLICY "Users can insert own profile"
@@ -1001,7 +1053,351 @@ BEGIN
 END;
 $$;
 
--- 6.6. RLS estricta para straik_experiences, straik_stage_secrets y straik_plan_proposals
+-- 6.5b. RPC segura para leer contactos externos del Straik SOLO tras completar/revelar la Etapa 5
+CREATE OR REPLACE FUNCTION public.get_straik_unlocked_contacts(
+    p_match_id UUID
+)
+RETURNS TABLE (
+    user_id UUID,
+    external_contacts JSONB
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_user1 UUID;
+    v_user2 UUID;
+    v_stage5_unlocked BOOLEAN;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'No autenticado';
+    END IF;
+
+    SELECT m.user1_id, m.user2_id
+    INTO v_user1, v_user2
+    FROM public.matches m
+    WHERE m.id = p_match_id
+      AND (m.user1_id = v_uid OR m.user2_id = v_uid)
+      AND NOT EXISTS (
+          SELECT 1 FROM public.user_blocks ub
+          WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
+             OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
+      );
+
+    IF v_user1 IS NULL THEN
+        RAISE EXCEPTION 'No autorizado para este Straik';
+    END IF;
+
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.straik_experiences e
+        WHERE e.match_id = p_match_id
+          AND (
+              e.status = 'completed'
+              OR COALESCE((e.stage_results -> '5' ->> 'revealed')::boolean, FALSE) = TRUE
+          )
+    ) INTO v_stage5_unlocked;
+
+    IF NOT v_stage5_unlocked THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT p.id AS user_id, p.external_contacts
+    FROM public.profiles p
+    WHERE p.id IN (v_user1, v_user2)
+      AND p.external_contacts IS NOT NULL;
+END;
+$$;
+
+-- 6.5c. RPC atómica para marcar `plan_ready_by[auth.uid()] = true` sin sobrescribir cambios concurrentes
+CREATE OR REPLACE FUNCTION public.mark_straik_plan_ready(
+    p_match_id UUID
+)
+RETURNS public.straik_experiences
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_is_participant BOOLEAN;
+    v_row public.straik_experiences;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'No autenticado';
+    END IF;
+
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.matches m
+        WHERE m.id = p_match_id
+          AND (m.user1_id = v_uid OR m.user2_id = v_uid)
+          AND NOT EXISTS (
+              SELECT 1 FROM public.user_blocks ub
+              WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
+                 OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
+          )
+    ) INTO v_is_participant;
+
+    IF NOT v_is_participant THEN
+        RAISE EXCEPTION 'No autorizado para este Straik';
+    END IF;
+
+    UPDATE public.straik_experiences e
+    SET plan_ready_by = COALESCE(e.plan_ready_by, '{}'::jsonb) || jsonb_build_object(v_uid::text, TRUE),
+        updated_at = NOW()
+    WHERE e.match_id = p_match_id
+    RETURNING * INTO v_row;
+
+    IF v_row.match_id IS NULL THEN
+        RAISE EXCEPTION 'Experiencia del Straik no encontrada';
+    END IF;
+
+    RETURN v_row;
+END;
+$$;
+
+-- 6.5d. RPC atómica con bloqueo de fila (FOR UPDATE) para fusionar cambios de una etapa sin pisar `plan_ready_by` ni jugadas concurrentes
+CREATE OR REPLACE FUNCTION public.patch_straik_stage_result(
+    p_match_id UUID,
+    p_stage_number SMALLINT,
+    p_stage_result JSONB,
+    p_reward JSONB DEFAULT NULL,
+    p_mark_completed BOOLEAN DEFAULT FALSE
+)
+RETURNS public.straik_experiences
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_user1 UUID;
+    v_user2 UUID;
+    v_row public.straik_experiences;
+    v_stage_key TEXT := p_stage_number::text;
+    v_existing_stage JSONB;
+    v_merged_stage JSONB;
+    v_existing_game JSONB;
+    v_incoming_game JSONB;
+    v_merged_named_by JSONB;
+    v_existing_choice JSONB;
+    v_incoming_choice JSONB;
+    v_merged_p1 JSONB;
+    v_merged_p2 JSONB;
+    v_existing_phase_rank INT;
+    v_incoming_phase_rank INT;
+    v_next_rewards JSONB;
+    v_next_status TEXT;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'No autenticado';
+    END IF;
+
+    IF p_stage_number < 1 OR p_stage_number > 5 THEN
+        RAISE EXCEPTION 'Etapa inválida';
+    END IF;
+
+    IF p_stage_result IS NULL OR jsonb_typeof(p_stage_result) <> 'object' THEN
+        RAISE EXCEPTION 'Payload de etapa inválido';
+    END IF;
+
+    SELECT m.user1_id, m.user2_id
+    INTO v_user1, v_user2
+    FROM public.matches m
+    WHERE m.id = p_match_id
+      AND (m.user1_id = v_uid OR m.user2_id = v_uid)
+      AND NOT EXISTS (
+          SELECT 1 FROM public.user_blocks ub
+          WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
+             OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
+      );
+
+    IF v_user1 IS NULL THEN
+        RAISE EXCEPTION 'No autorizado para este Straik';
+    END IF;
+
+    SELECT *
+    INTO v_row
+    FROM public.straik_experiences e
+    WHERE e.match_id = p_match_id
+    FOR UPDATE;
+
+    IF v_row.match_id IS NULL THEN
+        RAISE EXCEPTION 'Experiencia del Straik no encontrada';
+    END IF;
+
+    v_existing_stage := COALESCE(v_row.stage_results -> v_stage_key, '{}'::jsonb);
+
+    -- Si la etapa ya estaba revelada en base de datos, evitar que una escritura concurrente rezagada la deshaga
+    IF COALESCE((v_existing_stage ->> 'revealed')::boolean, FALSE) = TRUE THEN
+        v_merged_stage := v_existing_stage;
+    ELSE
+        v_merged_stage := v_existing_stage || p_stage_result;
+
+        -- Fusionar submitted_by de ambos participantes sin perder envíos simultáneos
+        v_merged_stage := jsonb_set(
+            v_merged_stage,
+            '{submitted_by}',
+            COALESCE(v_existing_stage -> 'submitted_by', '{}'::jsonb)
+                || COALESCE(p_stage_result -> 'submitted_by', '{}'::jsonb),
+            TRUE
+        );
+
+        -- Fusión concurrente segura para Etapa 1 (namedBy y arranque a 'playing' cuando ambos han nombrado)
+        IF p_stage_number = 1
+           AND jsonb_typeof(v_existing_stage -> 'game_state') = 'object'
+           AND jsonb_typeof(p_stage_result -> 'game_state') = 'object' THEN
+            v_existing_game := v_existing_stage -> 'game_state';
+            v_incoming_game := p_stage_result -> 'game_state';
+            v_merged_named_by :=
+                COALESCE(v_existing_game -> 'namedBy', '{}'::jsonb)
+                || COALESCE(v_incoming_game -> 'namedBy', '{}'::jsonb);
+            v_incoming_game := jsonb_set(v_incoming_game, '{namedBy}', v_merged_named_by, TRUE);
+
+            IF COALESCE(v_incoming_game ->> 'phase', '') = 'naming'
+               AND COALESCE((v_merged_named_by ->> v_user1::text)::boolean, FALSE) = TRUE
+               AND COALESCE((v_merged_named_by ->> v_user2::text)::boolean, FALSE) = TRUE THEN
+                v_incoming_game := jsonb_set(v_incoming_game, '{phase}', '"playing"'::jsonb, TRUE);
+            ELSIF COALESCE(v_existing_game ->> 'phase', '') IN ('playing', 'finished')
+                  AND COALESCE(v_incoming_game ->> 'phase', '') = 'naming' THEN
+                v_incoming_game := v_existing_game || jsonb_build_object('namedBy', v_merged_named_by);
+            END IF;
+
+            v_merged_stage := jsonb_set(v_merged_stage, '{game_state}', v_incoming_game, TRUE);
+        END IF;
+
+        -- Fusión concurrente segura para Etapas 4 y 5 (phase1SubmittedBy, phase2SubmittedBy y avance monótono de fase)
+        IF p_stage_number IN (4, 5)
+           AND jsonb_typeof(v_existing_stage -> 'shared_choice_state') = 'object'
+           AND jsonb_typeof(p_stage_result -> 'shared_choice_state') = 'object' THEN
+            v_existing_choice := v_existing_stage -> 'shared_choice_state';
+            v_incoming_choice := p_stage_result -> 'shared_choice_state';
+
+            v_existing_phase_rank := CASE COALESCE(v_existing_choice ->> 'phase', 'pick_two')
+                WHEN 'resolved' THEN 3
+                WHEN 'tiebreak_one' THEN 2
+                ELSE 1
+            END;
+            v_incoming_phase_rank := CASE COALESCE(v_incoming_choice ->> 'phase', 'pick_two')
+                WHEN 'resolved' THEN 3
+                WHEN 'tiebreak_one' THEN 2
+                ELSE 1
+            END;
+
+            v_merged_p1 :=
+                COALESCE(v_existing_choice -> 'phase1SubmittedBy', '{}'::jsonb)
+                || COALESCE(v_incoming_choice -> 'phase1SubmittedBy', '{}'::jsonb);
+            v_merged_p2 :=
+                COALESCE(v_existing_choice -> 'phase2SubmittedBy', '{}'::jsonb)
+                || COALESCE(v_incoming_choice -> 'phase2SubmittedBy', '{}'::jsonb);
+
+            IF v_existing_phase_rank > v_incoming_phase_rank THEN
+                v_incoming_choice := v_existing_choice;
+            END IF;
+
+            v_incoming_choice := jsonb_set(v_incoming_choice, '{phase1SubmittedBy}', v_merged_p1, TRUE);
+            v_incoming_choice := jsonb_set(v_incoming_choice, '{phase2SubmittedBy}', v_merged_p2, TRUE);
+
+            v_merged_stage := jsonb_set(v_merged_stage, '{shared_choice_state}', v_incoming_choice, TRUE);
+        END IF;
+    END IF;
+
+    -- Fusionar recompensa de la etapa sin sobrescribir recompensas de otras etapas
+    v_next_rewards := COALESCE(v_row.unlocked_rewards, '[]'::jsonb);
+    IF p_reward IS NOT NULL AND jsonb_typeof(p_reward) = 'object' THEN
+        SELECT COALESCE(jsonb_agg(elem ORDER BY COALESCE((elem ->> 'stage')::int, 0)), '[]'::jsonb)
+        INTO v_next_rewards
+        FROM (
+            SELECT elem
+            FROM jsonb_array_elements(v_next_rewards) AS elem
+            WHERE COALESCE((elem ->> 'stage')::int, -1) <> p_stage_number
+            UNION ALL
+            SELECT p_reward
+        ) AS combined;
+    END IF;
+
+    v_next_status := CASE
+        WHEN v_row.status = 'completed' OR p_mark_completed THEN 'completed'
+        ELSE v_row.status
+    END;
+
+    UPDATE public.straik_experiences e
+    SET stage_results = jsonb_set(COALESCE(e.stage_results, '{}'::jsonb), ARRAY[v_stage_key], v_merged_stage, TRUE),
+        unlocked_rewards = v_next_rewards,
+        status = v_next_status,
+        updated_at = NOW()
+    WHERE e.match_id = p_match_id
+    RETURNING * INTO v_row;
+
+    RETURN v_row;
+END;
+$$;
+
+-- 6.5e. RPC atómica para avanzar `current_stage` de forma monótona sin sobrescribir otros campos
+CREATE OR REPLACE FUNCTION public.advance_straik_stage(
+    p_match_id UUID,
+    p_from_stage SMALLINT
+)
+RETURNS public.straik_experiences
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_is_participant BOOLEAN;
+    v_row public.straik_experiences;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'No autenticado';
+    END IF;
+
+    IF p_from_stage < 1 OR p_from_stage > 5 THEN
+        RAISE EXCEPTION 'Etapa inválida';
+    END IF;
+
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.matches m
+        WHERE m.id = p_match_id
+          AND (m.user1_id = v_uid OR m.user2_id = v_uid)
+          AND NOT EXISTS (
+              SELECT 1 FROM public.user_blocks ub
+              WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
+                 OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
+          )
+    ) INTO v_is_participant;
+
+    IF NOT v_is_participant THEN
+        RAISE EXCEPTION 'No autorizado para este Straik';
+    END IF;
+
+    UPDATE public.straik_experiences e
+    SET current_stage = CASE
+            WHEN p_from_stage >= 5 THEN 5
+            ELSE GREATEST(e.current_stage, LEAST(5, p_from_stage + 1))::smallint
+        END,
+        status = CASE
+            WHEN p_from_stage >= 5 OR e.status = 'completed' THEN 'completed'
+            ELSE 'active'
+        END,
+        updated_at = NOW()
+    WHERE e.match_id = p_match_id
+    RETURNING * INTO v_row;
+
+    IF v_row.match_id IS NULL THEN
+        RAISE EXCEPTION 'Experiencia del Straik no encontrada';
+    END IF;
+
+    RETURN v_row;
+END;
+$$;
+
+-- 6.6. RLS estricta para straik_experiences, straik_stage_secrets y straik_plan_proposals (con validación de bloqueos en todas las políticas)
 ALTER TABLE public.straik_experiences ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.straik_stage_secrets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.straik_plan_proposals ENABLE ROW LEVEL SECURITY;
@@ -1032,6 +1428,11 @@ CREATE POLICY "Match participants can insert straik experiences"
             SELECT 1 FROM public.matches m
             WHERE m.id = straik_experiences.match_id
               AND (m.user1_id = auth.uid() OR m.user2_id = auth.uid())
+              AND NOT EXISTS (
+                  SELECT 1 FROM public.user_blocks ub
+                  WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
+                     OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
+              )
         )
     );
 
@@ -1044,6 +1445,11 @@ CREATE POLICY "Match participants can update straik experiences"
             SELECT 1 FROM public.matches m
             WHERE m.id = straik_experiences.match_id
               AND (m.user1_id = auth.uid() OR m.user2_id = auth.uid())
+              AND NOT EXISTS (
+                  SELECT 1 FROM public.user_blocks ub
+                  WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
+                     OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
+              )
         )
     )
     WITH CHECK (
@@ -1051,10 +1457,15 @@ CREATE POLICY "Match participants can update straik experiences"
             SELECT 1 FROM public.matches m
             WHERE m.id = straik_experiences.match_id
               AND (m.user1_id = auth.uid() OR m.user2_id = auth.uid())
+              AND NOT EXISTS (
+                  SELECT 1 FROM public.user_blocks ub
+                  WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
+                     OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
+              )
         )
     );
 
--- Secretos privados: cada jugador solo lee los suyos mientras is_revealed = FALSE
+-- Secretos privados: cada jugador solo lee los suyos mientras is_revealed = FALSE, siempre sin bloqueo bidireccional
 DROP POLICY IF EXISTS "Users read own secrets or revealed partner secrets" ON public.straik_stage_secrets;
 CREATE POLICY "Users read own secrets or revealed partner secrets"
     ON public.straik_stage_secrets FOR SELECT
@@ -1064,6 +1475,11 @@ CREATE POLICY "Users read own secrets or revealed partner secrets"
             SELECT 1 FROM public.matches m
             WHERE m.id = straik_stage_secrets.match_id
               AND (m.user1_id = auth.uid() OR m.user2_id = auth.uid())
+              AND NOT EXISTS (
+                  SELECT 1 FROM public.user_blocks ub
+                  WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
+                     OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
+              )
         )
         AND (
             auth.uid() = user_id
@@ -1082,6 +1498,11 @@ CREATE POLICY "Users insert own straik secrets"
             SELECT 1 FROM public.matches m
             WHERE m.id = straik_stage_secrets.match_id
               AND (m.user1_id = auth.uid() OR m.user2_id = auth.uid())
+              AND NOT EXISTS (
+                  SELECT 1 FROM public.user_blocks ub
+                  WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
+                     OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
+              )
         )
     );
 
@@ -1095,6 +1516,11 @@ CREATE POLICY "Users update own straik secrets"
             SELECT 1 FROM public.matches m
             WHERE m.id = straik_stage_secrets.match_id
               AND (m.user1_id = auth.uid() OR m.user2_id = auth.uid())
+              AND NOT EXISTS (
+                  SELECT 1 FROM public.user_blocks ub
+                  WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
+                     OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
+              )
         )
     )
     WITH CHECK (
@@ -1104,6 +1530,11 @@ CREATE POLICY "Users update own straik secrets"
             SELECT 1 FROM public.matches m
             WHERE m.id = straik_stage_secrets.match_id
               AND (m.user1_id = auth.uid() OR m.user2_id = auth.uid())
+              AND NOT EXISTS (
+                  SELECT 1 FROM public.user_blocks ub
+                  WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
+                     OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
+              )
         )
     );
 
@@ -1113,7 +1544,7 @@ CREATE POLICY "Users delete own straik secrets"
     TO authenticated
     USING (auth.uid() = user_id);
 
--- Propuestas personalizadas de plan por Straik: privadas hasta is_revealed = TRUE (tras la Etapa 4)
+-- Propuestas personalizadas de plan por Straik: privadas hasta is_revealed = TRUE (tras la Etapa 4) y sin bloqueo bidireccional
 DROP POLICY IF EXISTS "Users read own plan or revealed partner plan" ON public.straik_plan_proposals;
 CREATE POLICY "Users read own plan or revealed partner plan"
     ON public.straik_plan_proposals FOR SELECT
@@ -1146,6 +1577,11 @@ CREATE POLICY "Users insert own straik plan proposal"
             SELECT 1 FROM public.matches m
             WHERE m.id = straik_plan_proposals.match_id
               AND (m.user1_id = auth.uid() OR m.user2_id = auth.uid())
+              AND NOT EXISTS (
+                  SELECT 1 FROM public.user_blocks ub
+                  WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
+                     OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
+              )
         )
     );
 
@@ -1159,6 +1595,11 @@ CREATE POLICY "Users update own straik plan proposal"
             SELECT 1 FROM public.matches m
             WHERE m.id = straik_plan_proposals.match_id
               AND (m.user1_id = auth.uid() OR m.user2_id = auth.uid())
+              AND NOT EXISTS (
+                  SELECT 1 FROM public.user_blocks ub
+                  WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
+                     OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
+              )
         )
     )
     WITH CHECK (
@@ -1168,6 +1609,11 @@ CREATE POLICY "Users update own straik plan proposal"
             SELECT 1 FROM public.matches m
             WHERE m.id = straik_plan_proposals.match_id
               AND (m.user1_id = auth.uid() OR m.user2_id = auth.uid())
+              AND NOT EXISTS (
+                  SELECT 1 FROM public.user_blocks ub
+                  WHERE (ub.blocker_id = m.user1_id AND ub.blocked_id = m.user2_id)
+                     OR (ub.blocker_id = m.user2_id AND ub.blocked_id = m.user1_id)
+              )
         )
     );
 
@@ -1181,6 +1627,21 @@ CREATE POLICY "Users delete own straik plan proposal"
 -- 7. PERMISOS RPC Y PUBLICACIÓN REALTIME
 -- ============================================================================
 
+REVOKE ALL ON FUNCTION public.get_own_external_contacts() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_own_external_contacts() TO authenticated;
+
+REVOKE ALL ON FUNCTION public.get_straik_unlocked_contacts(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_straik_unlocked_contacts(UUID) TO authenticated;
+
+REVOKE ALL ON FUNCTION public.mark_straik_plan_ready(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mark_straik_plan_ready(UUID) TO authenticated;
+
+REVOKE ALL ON FUNCTION public.patch_straik_stage_result(UUID, SMALLINT, JSONB, JSONB, BOOLEAN) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.patch_straik_stage_result(UUID, SMALLINT, JSONB, JSONB, BOOLEAN) TO authenticated;
+
+REVOKE ALL ON FUNCTION public.advance_straik_stage(UUID, SMALLINT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.advance_straik_stage(UUID, SMALLINT) TO authenticated;
+
 GRANT EXECUTE ON FUNCTION public.profile_matches_discipline_criterion(
     JSONB,
     public.instrument_type[],
@@ -1188,6 +1649,15 @@ GRANT EXECUTE ON FUNCTION public.profile_matches_discipline_criterion(
     JSONB
 ) TO authenticated;
 
+REVOKE ALL ON FUNCTION public.get_discovery_feed(
+    DOUBLE PRECISION,
+    INT,
+    public.instrument_type[],
+    public.genre_type[],
+    JSONB,
+    TEXT,
+    BOOLEAN
+) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_discovery_feed(
     DOUBLE PRECISION,
     INT,
@@ -1198,14 +1668,17 @@ GRANT EXECUTE ON FUNCTION public.get_discovery_feed(
     BOOLEAN
 ) TO authenticated;
 
+REVOKE ALL ON FUNCTION public.delete_own_account() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.delete_own_account() TO authenticated;
 
+REVOKE ALL ON FUNCTION public.reveal_straik_stage(UUID, SMALLINT, BOOLEAN) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.reveal_straik_stage(
     UUID,
     SMALLINT,
     BOOLEAN
 ) TO authenticated;
 
+REVOKE ALL ON FUNCTION public.reveal_straik_plan_proposals(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.reveal_straik_plan_proposals(
     UUID
 ) TO authenticated;

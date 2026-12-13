@@ -24,8 +24,42 @@ import {
   getBranchIdFromAnyId,
   resolveDisciplineDisplay,
 } from '../data/categoriesCatalog';
+import { supabase } from './supabase';
 
 const EARTH_RADIUS_KM = 6371.0;
+
+/**
+ * Columnas públicas legibles de `public.profiles` para cualquier usuario autenticado.
+ * Excluye explícitamente `external_contacts`, que queda protegido por permisos de columna
+ * y solo se expone mediante RPCs `SECURITY DEFINER` tras desbloquear la Etapa 5 o para el propio perfil.
+ */
+export const PROFILE_PUBLIC_SELECT =
+  'id, full_name, bio, level, city_id, instruments, genres, media_urls, favorite_photo_url, proud_photo_url, proud_photo_caption, favorite_cultural_work, disciplines_profile, seeking_disciplines, updated_at, cities_spain(name, province)';
+
+export async function fetchOwnExternalContacts(): Promise<ExternalContactLinks | null> {
+  const { data, error } = await supabase.rpc('get_own_external_contacts');
+  if (error) {
+    throw error;
+  }
+  return normalizeExternalContacts(data);
+}
+
+export async function fetchUnlockedPartnerExternalContacts(
+  matchId: string,
+  partnerId: string
+): Promise<ExternalContactLinks | null> {
+  const { data, error } = await supabase.rpc('get_straik_unlocked_contacts', {
+    p_match_id: matchId,
+  });
+  if (error) {
+    throw error;
+  }
+  const rows = Array.isArray(data)
+    ? (data as Array<{ user_id?: string; external_contacts?: unknown }>)
+    : [];
+  const partnerRow = rows.find((row) => row?.user_id === partnerId);
+  return normalizeExternalContacts(partnerRow?.external_contacts ?? null);
+}
 
 export interface FormattedExternalContactChannel {
   key: 'instagram' | 'whatsapp' | 'telegram' | 'other';
@@ -818,8 +852,11 @@ export function extractStorageRelativePath(
   const markerIndex = publicUrl.indexOf(marker);
   if (markerIndex === -1) return null;
 
-  const relativePath = decodeURIComponent(
-    publicUrl.substring(markerIndex + marker.length)
-  );
+  const rawSuffix = publicUrl
+    .substring(markerIndex + marker.length)
+    .split(/[?#]/)[0];
+  if (!rawSuffix) return null;
+
+  const relativePath = decodeURIComponent(rawSuffix);
   return relativePath.startsWith(`${userId}/`) ? relativePath : null;
 }

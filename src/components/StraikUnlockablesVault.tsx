@@ -16,7 +16,11 @@ import {
   formatExternalContactChannels,
   formatProfileDisciplinesSummary,
 } from '../lib/profileUtils';
-import { MatchPartner, UserProfile } from '../types/models';
+import {
+  ExternalContactLinks,
+  MatchPartner,
+  UserProfile,
+} from '../types/models';
 import {
   StraikExperienceRow,
   StraikPlanProposal,
@@ -89,6 +93,8 @@ interface StraikUnlockablesVaultProps {
   partner: MatchPartner;
   ownPlanProposal: StraikPlanProposal | null;
   revealedPlans: Record<string, StraikPlanProposal>;
+  /** Contactos externos del compañero obtenidos vía RPC segura solo tras completar la Etapa 5. */
+  partnerExternalContacts?: ExternalContactLinks | null;
   /** Si se indica `onlyStage`, muestra solo la tarjeta de esa etapa (únicamente si ya está desbloqueada). */
   onlyStage?: StraikStageNumber;
   onOpenProfileEditor: () => void;
@@ -102,6 +108,7 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
   partner,
   ownPlanProposal,
   revealedPlans,
+  partnerExternalContacts,
   onlyStage,
   onOpenProfileEditor,
   onShowSnackbar,
@@ -447,7 +454,7 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
 
     // Etapa 5: Contacto externo para cerrar el recorrido y continuar fuera de la app
     const partnerChannels = formatExternalContactChannels(
-      partner.external_contacts
+      partnerExternalContacts ?? partner.external_contacts
     );
     const ownChannels = formatExternalContactChannels(
       currentProfile?.external_contacts

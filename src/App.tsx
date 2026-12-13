@@ -30,6 +30,8 @@ import {
 } from 'lucide-react';
 import { supabase } from './lib/supabase';
 import {
+  PROFILE_PUBLIC_SELECT,
+  fetchOwnExternalContacts,
   getErrorMessage,
   normalizeUserProfile,
   normalizeDiscoveryFeedRow,
@@ -355,16 +357,17 @@ export default function App() {
     async (userId: string): Promise<boolean> => {
       setLoadingProfile(true);
       try {
-        const [citiesRes, profileRes] = await Promise.all([
+        const [citiesRes, profileRes, ownContacts] = await Promise.all([
           supabase
             .from('cities_spain')
             .select('id, name, province, latitude, longitude')
             .order('name', { ascending: true }),
           supabase
             .from('profiles')
-            .select('*, cities_spain(name, province)')
+            .select(PROFILE_PUBLIC_SELECT)
             .eq('id', userId)
             .maybeSingle(),
+          fetchOwnExternalContacts().catch(() => null),
         ]);
 
         const loadedCities = (citiesRes.data as CitySpain[] | null) ?? [];
@@ -386,9 +389,10 @@ export default function App() {
         }
 
         if (profileRes.data) {
-          const normalizedProfile = normalizeUserProfile(
-            profileRes.data as UserProfile
-          );
+          const normalizedProfile = normalizeUserProfile({
+            ...(profileRes.data as unknown as UserProfile),
+            external_contacts: ownContacts,
+          });
           setCurrentProfile(normalizedProfile);
           return true;
         }
@@ -803,7 +807,7 @@ export default function App() {
 
       const { data: profilesData, error: profilesError } = await supabase
         .from('profiles')
-        .select('*, cities_spain(name, province)')
+        .select(PROFILE_PUBLIC_SELECT)
         .in('id', partnerIds);
 
       if (profilesError) {
@@ -815,7 +819,7 @@ export default function App() {
       }
 
       const profileById = new Map<string, UserProfile>();
-      ((profilesData as UserProfile[] | null) ?? []).forEach((p) => {
+      ((profilesData as unknown as UserProfile[] | null) ?? []).forEach((p) => {
         if (!blockedIds.has(p.id)) {
           profileById.set(p.id, normalizeUserProfile(p));
         }
@@ -974,7 +978,7 @@ export default function App() {
           try {
             const { data: partnerProfile } = await supabase
               .from('profiles')
-              .select('*, cities_spain(name, province)')
+              .select(PROFILE_PUBLIC_SELECT)
               .eq('id', partnerId)
               .maybeSingle();
 
@@ -982,7 +986,7 @@ export default function App() {
 
             if (partnerProfile) {
               const normalizedPartner = normalizeUserProfile(
-                partnerProfile as UserProfile
+                partnerProfile as unknown as UserProfile
               );
               const matchObj = buildMatchRecord(newRow, normalizedPartner);
               setMatches((prev) =>
@@ -1459,6 +1463,15 @@ export default function App() {
       return;
     }
 
+    const previousUrl =
+      slot === 'favorite'
+        ? draftFavoritePhotoUrl.trim()
+        : draftProudPhotoUrl.trim();
+    const otherSlotUrl =
+      slot === 'favorite'
+        ? draftProudPhotoUrl.trim()
+        : draftFavoritePhotoUrl.trim();
+
     setUploadingUnlockableSlot(slot);
     try {
       const sanitizedName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -1482,6 +1495,30 @@ export default function App() {
       const {
         data: { publicUrl },
       } = supabase.storage.from(MEDIA_BUCKET_NAME).getPublicUrl(storagePath);
+
+      if (
+        previousUrl &&
+        previousUrl !== publicUrl &&
+        previousUrl !== otherSlotUrl &&
+        !draftMedia.some((item) => item.url === previousUrl)
+      ) {
+        const previousRelativePath = extractStorageRelativePath(
+          previousUrl,
+          currentUserId,
+          MEDIA_BUCKET_NAME
+        );
+        if (previousRelativePath && previousRelativePath !== storagePath) {
+          const { error: removeError } = await supabase.storage
+            .from(MEDIA_BUCKET_NAME)
+            .remove([previousRelativePath]);
+          if (removeError) {
+            console.warn(
+              'No se pudo eliminar la fotografía desbloqueable previa en Storage:',
+              removeError.message
+            );
+          }
+        }
+      }
 
       isProfileDirtyRef.current = true;
       if (slot === 'favorite') {
