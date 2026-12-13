@@ -27,9 +27,16 @@ CREATE TABLE IF NOT EXISTS private_security.encryption_keys (
 
 REVOKE ALL ON TABLE private_security.encryption_keys FROM PUBLIC, anon, authenticated;
 
-INSERT INTO private_security.encryption_keys (key_id, secret_key)
-VALUES (1, encode(gen_random_bytes(32), 'hex'))
-ON CONFLICT (key_id) DO NOTHING;
+DO $$
+DECLARE
+    v_prev_search_path TEXT := current_setting('search_path');
+BEGIN
+    PERFORM set_config('search_path', 'private_security, public, extensions, pg_catalog', true);
+    INSERT INTO private_security.encryption_keys (key_id, secret_key)
+    VALUES (1, encode(gen_random_bytes(32), 'hex'))
+    ON CONFLICT (key_id) DO NOTHING;
+    PERFORM set_config('search_path', v_prev_search_path, true);
+END $$;
 
 -- 1. Lectura prioritaria desde Supabase Vault con fallback seguro
 CREATE OR REPLACE FUNCTION private_security.get_straik_secrets_key()
@@ -98,7 +105,7 @@ CREATE OR REPLACE FUNCTION private_security.rotate_straik_secrets_key(
 RETURNS INTEGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = private_security, public, pg_catalog
+SET search_path = private_security, public, extensions, pg_catalog
 AS $$
 DECLARE
     v_new_key TEXT;
@@ -119,8 +126,8 @@ BEGIN
     v_old_key := private_security.get_straik_secrets_key();
 
     UPDATE public.straik_stage_secrets s
-    SET encrypted_payload = public.pgp_sym_encrypt(
-            public.pgp_sym_decrypt(s.encrypted_payload, v_old_key),
+    SET encrypted_payload = pgp_sym_encrypt(
+            pgp_sym_decrypt(s.encrypted_payload, v_old_key),
             v_new_key,
             'cipher-algo=aes256, compress-algo=1'
         ),
@@ -140,3 +147,54 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION private_security.rotate_straik_secrets_key(TEXT) FROM PUBLIC, anon, authenticated;
+
+-- 3. Asegurar compatibilidad de pgcrypto en esquema extensions para encrypt/decrypt
+CREATE OR REPLACE FUNCTION private_security.encrypt_stage_secret(
+    p_payload JSONB
+)
+RETURNS BYTEA
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = private_security, public, extensions, pg_catalog
+AS $$
+DECLARE
+    v_key TEXT;
+BEGIN
+    IF p_payload IS NULL THEN
+        RAISE EXCEPTION 'Payload secreto vacío';
+    END IF;
+    v_key := private_security.get_straik_secrets_key();
+    RETURN pgp_sym_encrypt(
+        p_payload::text,
+        v_key,
+        'cipher-algo=aes256, compress-algo=1'
+    );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private_security.encrypt_stage_secret(JSONB) FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION private_security.decrypt_stage_secret(
+    p_encrypted BYTEA,
+    p_legacy_plain JSONB DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = private_security, public, extensions, pg_catalog
+AS $$
+DECLARE
+    v_key TEXT;
+    v_decrypted TEXT;
+BEGIN
+    IF p_encrypted IS NOT NULL THEN
+        v_key := private_security.get_straik_secrets_key();
+        v_decrypted := pgp_sym_decrypt(p_encrypted, v_key);
+        RETURN v_decrypted::jsonb;
+    END IF;
+
+    RETURN p_legacy_plain;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private_security.decrypt_stage_secret(BYTEA, JSONB) FROM PUBLIC, anon, authenticated;

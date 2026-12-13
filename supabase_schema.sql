@@ -29,9 +29,16 @@ REVOKE ALL ON TABLE private_security.encryption_keys FROM PUBLIC, anon, authenti
 --   1. Supabase Vault: secreto 'straik_secrets_encryption_key' en vault.decrypted_secrets
 --   2. Parámetro de sesión/BD: ALTER DATABASE postgres SET app.settings.straik_secrets_key = '<clave-32+-chars>';
 --   3. Fallback interno: private_security.encryption_keys (key_id = 1)
-INSERT INTO private_security.encryption_keys (key_id, secret_key)
-VALUES (1, encode(gen_random_bytes(32), 'hex'))
-ON CONFLICT (key_id) DO NOTHING;
+DO $$
+DECLARE
+    v_prev_search_path TEXT := current_setting('search_path');
+BEGIN
+    PERFORM set_config('search_path', 'private_security, public, extensions, pg_catalog', true);
+    INSERT INTO private_security.encryption_keys (key_id, secret_key)
+    VALUES (1, encode(gen_random_bytes(32), 'hex'))
+    ON CONFLICT (key_id) DO NOTHING;
+    PERFORM set_config('search_path', v_prev_search_path, true);
+END $$;
 
 CREATE OR REPLACE FUNCTION private_security.get_straik_secrets_key()
 RETURNS TEXT
@@ -100,7 +107,7 @@ CREATE OR REPLACE FUNCTION private_security.rotate_straik_secrets_key(
 RETURNS INTEGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = private_security, public, pg_catalog
+SET search_path = private_security, public, extensions, pg_catalog
 AS $$
 DECLARE
     v_new_key TEXT;
@@ -121,8 +128,8 @@ BEGIN
     v_old_key := private_security.get_straik_secrets_key();
 
     UPDATE public.straik_stage_secrets s
-    SET encrypted_payload = public.pgp_sym_encrypt(
-            public.pgp_sym_decrypt(s.encrypted_payload, v_old_key),
+    SET encrypted_payload = pgp_sym_encrypt(
+            pgp_sym_decrypt(s.encrypted_payload, v_old_key),
             v_new_key,
             'cipher-algo=aes256, compress-algo=1'
         ),
@@ -149,7 +156,7 @@ CREATE OR REPLACE FUNCTION private_security.encrypt_stage_secret(
 RETURNS BYTEA
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = private_security, public, pg_catalog
+SET search_path = private_security, public, extensions, pg_catalog
 AS $$
 DECLARE
     v_key TEXT;
@@ -158,7 +165,7 @@ BEGIN
         RAISE EXCEPTION 'Payload secreto vacío';
     END IF;
     v_key := private_security.get_straik_secrets_key();
-    RETURN public.pgp_sym_encrypt(
+    RETURN pgp_sym_encrypt(
         p_payload::text,
         v_key,
         'cipher-algo=aes256, compress-algo=1'
@@ -175,7 +182,7 @@ CREATE OR REPLACE FUNCTION private_security.decrypt_stage_secret(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = private_security, public, pg_catalog
+SET search_path = private_security, public, extensions, pg_catalog
 AS $$
 DECLARE
     v_key TEXT;
@@ -183,7 +190,7 @@ DECLARE
 BEGIN
     IF p_encrypted IS NOT NULL THEN
         v_key := private_security.get_straik_secrets_key();
-        v_decrypted := public.pgp_sym_decrypt(p_encrypted, v_key);
+        v_decrypted := pgp_sym_decrypt(p_encrypted, v_key);
         RETURN v_decrypted::jsonb;
     END IF;
 
@@ -546,7 +553,7 @@ RETURNS TABLE (
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
     v_clean_query TEXT := btrim(COALESCE(p_query, ''));
@@ -564,13 +571,13 @@ BEGIN
     RETURN QUERY
     SELECT c.id, c.name, c.province, c.latitude, c.longitude
     FROM public.cities_spain c
-    WHERE public.unaccent(lower(c.name)) LIKE ('%' || public.unaccent(lower(v_clean_query)) || '%')
-       OR public.unaccent(lower(c.province)) LIKE ('%' || public.unaccent(lower(v_clean_query)) || '%')
-       OR public.unaccent(lower(c.name || ' (' || c.province || ')')) LIKE ('%' || public.unaccent(lower(v_clean_query)) || '%')
+    WHERE unaccent(lower(c.name)) LIKE ('%' || unaccent(lower(v_clean_query)) || '%')
+       OR unaccent(lower(c.province)) LIKE ('%' || unaccent(lower(v_clean_query)) || '%')
+       OR unaccent(lower(c.name || ' (' || c.province || ')')) LIKE ('%' || unaccent(lower(v_clean_query)) || '%')
     ORDER BY
         CASE
-            WHEN public.unaccent(lower(c.name)) = public.unaccent(lower(v_clean_query)) THEN 0
-            WHEN public.unaccent(lower(c.name)) LIKE (public.unaccent(lower(v_clean_query)) || '%') THEN 1
+            WHEN unaccent(lower(c.name)) = unaccent(lower(v_clean_query)) THEN 0
+            WHEN unaccent(lower(c.name)) LIKE (unaccent(lower(v_clean_query)) || '%') THEN 1
             ELSE 2
         END ASC,
         c.is_custom ASC,
@@ -589,7 +596,7 @@ CREATE OR REPLACE FUNCTION public.upsert_spain_municipality(
 RETURNS public.cities_spain
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
     v_uid UUID := auth.uid();
@@ -630,8 +637,8 @@ BEGIN
     SELECT *
     INTO v_row
     FROM public.cities_spain c
-    WHERE public.unaccent(lower(c.name)) = public.unaccent(lower(v_name))
-      AND public.unaccent(lower(c.province)) = public.unaccent(lower(v_province))
+    WHERE unaccent(lower(c.name)) = unaccent(lower(v_name))
+      AND unaccent(lower(c.province)) = unaccent(lower(v_province))
     LIMIT 1;
 
     IF v_row.id IS NOT NULL THEN
@@ -1733,7 +1740,7 @@ BEGIN
         FALSE,
         NOW()
     )
-    ON CONFLICT (match_id, stage_number, user_id) DO UPDATE SET
+    ON CONFLICT ON CONSTRAINT uq_straik_stage_secrets_pair DO UPDATE SET
         secret_payload = NULL,
         encrypted_payload = EXCLUDED.encrypted_payload,
         encryption_version = 1,
