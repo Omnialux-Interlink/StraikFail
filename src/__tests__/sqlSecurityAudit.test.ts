@@ -248,6 +248,51 @@ describe('Soporte de Supabase Vault, rotación de claves y verificación de segu
       /INSERT INTO public\.matches \(user1_id, user2_id\)/i
     );
   });
+
+  it('implementa y usa public.upsert_own_profile para guardar perfiles sin debilitar los permisos de columna en public.profiles', () => {
+    const UPSERT_MIGRATION_PATH = path.join(
+      ROOT_DIR,
+      'supabase/migrations/20260504_upsert_own_profile_rpc.sql'
+    );
+    const PROFILE_EDITOR_HOOK_PATH = path.join(
+      ROOT_DIR,
+      'src/hooks/useProfileEditor.ts'
+    );
+    expect(fs.existsSync(UPSERT_MIGRATION_PATH)).toBe(true);
+    const UPSERT_MIGRATION_SQL = fs.readFileSync(UPSERT_MIGRATION_PATH, 'utf8');
+    const PROFILE_EDITOR_HOOK_TS = fs.readFileSync(
+      PROFILE_EDITOR_HOOK_PATH,
+      'utf8'
+    );
+
+    for (const content of [SCHEMA_SQL, UPSERT_MIGRATION_SQL]) {
+      expect(content).toMatch(
+        /CREATE OR REPLACE FUNCTION public\.upsert_own_profile\s*\(/i
+      );
+      expect(content).toMatch(/SECURITY DEFINER/i);
+      expect(content).toMatch(/v_uid UUID := auth\.uid\(\);/i);
+      expect(content).toMatch(/ON CONFLICT \(id\) DO UPDATE SET/i);
+      expect(content).toMatch(
+        /REVOKE ALL ON FUNCTION public\.upsert_own_profile\([\s\S]*?\) FROM PUBLIC, anon/i
+      );
+      expect(content).toMatch(
+        /GRANT EXECUTE ON FUNCTION public\.upsert_own_profile\([\s\S]*?\) TO authenticated/i
+      );
+      expect(content).toMatch(
+        /REVOKE SELECT ON TABLE public\.profiles FROM anon, authenticated/i
+      );
+    }
+
+    expect(UPSERT_MIGRATION_SQL).toMatch(/NOTIFY pgrst, 'reload schema'/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/PERFORM public\.upsert_own_profile\(/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/EXCLUDED\.external_contacts/i);
+
+    expect(PROFILE_EDITOR_HOOK_TS).toContain("supabase.rpc('upsert_own_profile'");
+    expect(PROFILE_EDITOR_HOOK_TS).not.toMatch(
+      /supabase\.from\(['"]profiles['"]\)\.upsert\(/
+    );
+  });
 });
+
 
 

@@ -24,6 +24,8 @@ DECLARE
     v_secret_enc BYTEA;
     v_secret_found BOOLEAN;
     v_leaked_count INTEGER;
+    v_updated_rows INTEGER;
+    v_saved_contacts JSONB;
 BEGIN
     -- Ordenar UUIDs para respetar chk_ordered_match_users (user1_id < user2_id)
     IF v_raw_u1 < v_raw_u2 THEN
@@ -121,7 +123,63 @@ BEGIN
     SET bio = 'Verificacion RLS'
     WHERE id = v_user_a;
 
-    -- Verificar que authenticated NO puede insertar matches ni ciudades directamente
+    -- Verificar aislamiento RLS: Usuario A NO puede modificar el perfil de Usuario B
+    UPDATE public.profiles
+    SET bio = 'Intento no autorizado'
+    WHERE id = v_user_b;
+    GET DIAGNOSTICS v_updated_rows = ROW_COUNT;
+    IF v_updated_rows <> 0 THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO DE SEGURIDAD [0]: authenticated pudo actualizar el perfil de otro usuario.';
+    END IF;
+
+    -- Verificar guardado completo del perfil propio mediante RPC upsert_own_profile
+    -- (incluyendo las 6 columnas privadas protegidas contra SELECT directo)
+    PERFORM public.upsert_own_profile(
+        'Usuario Verificacion A Actualizado',
+        'Bio actualizada mediante RPC',
+        'Intermedio'::public.skill_level,
+        NULL,
+        ARRAY['Guitarra']::public.instrument_type[],
+        ARRAY['Rock']::public.genre_type[],
+        '[]'::jsonb,
+        'https://cdn.straikfail.invalid/fav.jpg',
+        'https://cdn.straikfail.invalid/proud.jpg',
+        'Mi concierto favorito',
+        '{"category":"Música","title":"Kind of Blue"}'::jsonb,
+        '{"instagram":"@verificado_rpc"}'::jsonb,
+        '[]'::jsonb,
+        '[]'::jsonb
+    );
+
+    SELECT p.external_contacts
+    INTO v_saved_contacts
+    FROM public.get_own_private_profile_data() p;
+
+    IF COALESCE(v_saved_contacts ->> 'instagram', '') <> '@verificado_rpc' THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [0]: upsert_own_profile no persistió external_contacts correctamente.';
+    END IF;
+
+    -- Verificar que el UPSERT directo sobre columnas privadas sigue bloqueado por permisos de columna
+    v_blocked := FALSE;
+    BEGIN
+        EXECUTE $q$
+            INSERT INTO public.profiles (id, full_name, external_contacts)
+            VALUES ($1, 'Directo', '{"instagram":"@directo"}'::jsonb)
+            ON CONFLICT (id) DO UPDATE SET external_contacts = EXCLUDED.external_contacts
+        $q$
+        USING v_user_a;
+    EXCEPTION
+        WHEN insufficient_privilege THEN
+            v_blocked := TRUE;
+    END;
+    IF NOT v_blocked THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO DE SEGURIDAD [0]: authenticated pudo ejecutar UPSERT directo leyendo EXCLUDED.external_contacts.';
+    END IF;
+
+    -- Verificar que authenticated NO puede insertar matches directamente
     v_blocked := FALSE;
     BEGIN
         EXECUTE 'INSERT INTO public.matches (user1_id, user2_id) VALUES ($1, $2)'

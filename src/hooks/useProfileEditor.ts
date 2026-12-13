@@ -786,7 +786,22 @@ export function useProfileEditor({
           updated_at: new Date().toISOString(),
         };
 
-        const { error } = await supabase.from('profiles').upsert(fullPayload);
+        const { error } = await supabase.rpc('upsert_own_profile', {
+          p_full_name: fullPayload.full_name,
+          p_bio: fullPayload.bio,
+          p_level: fullPayload.level,
+          p_city_id: fullPayload.city_id,
+          p_instruments: fullPayload.instruments,
+          p_genres: fullPayload.genres,
+          p_media_urls: fullPayload.media_urls,
+          p_favorite_photo_url: fullPayload.favorite_photo_url,
+          p_proud_photo_url: fullPayload.proud_photo_url,
+          p_proud_photo_caption: fullPayload.proud_photo_caption,
+          p_favorite_cultural_work: fullPayload.favorite_cultural_work,
+          p_external_contacts: fullPayload.external_contacts,
+          p_disciplines_profile: fullPayload.disciplines_profile,
+          p_seeking_disciplines: fullPayload.seeking_disciplines,
+        });
 
         if (error) {
           onShowSnackbar(
