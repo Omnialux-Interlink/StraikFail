@@ -132,3 +132,72 @@ describe('Invariantes de seguridad y catálogo en SQL de Supabase', () => {
     });
   }
 });
+
+describe('Soporte de Supabase Vault, rotación de claves y verificación de seguridad SQL', () => {
+  const VAULT_MIGRATION_PATH = path.join(
+    ROOT_DIR,
+    'supabase/migrations/20260502_vault_and_key_rotation.sql'
+  );
+  const VERIFY_SECURITY_PATH = path.join(ROOT_DIR, 'supabase/verify_security.sql');
+  const README_PATH = path.join(ROOT_DIR, 'README.md');
+
+  const VAULT_MIGRATION_SQL = fs.readFileSync(VAULT_MIGRATION_PATH, 'utf8');
+  const VERIFY_SECURITY_SQL = fs.readFileSync(VERIFY_SECURITY_PATH, 'utf8');
+  const README_MD = fs.readFileSync(README_PATH, 'utf8');
+
+  const VAULT_ARTIFACTS = [
+    { name: 'supabase_schema.sql', content: SCHEMA_SQL },
+    {
+      name: 'supabase/migrations/20260502_vault_and_key_rotation.sql',
+      content: VAULT_MIGRATION_SQL,
+    },
+  ];
+
+  for (const artifact of VAULT_ARTIFACTS) {
+    describe(artifact.name, () => {
+      it('consulta de forma segura vault.decrypted_secrets con prioridad para straik_secrets_encryption_key', () => {
+        expect(artifact.content).toMatch(
+          /to_regclass\(\s*'vault\.decrypted_secrets'\s*\)\s*IS NOT NULL/i
+        );
+        expect(artifact.content).toMatch(/FROM\s+vault\.decrypted_secrets/i);
+        expect(artifact.content).toMatch(/straik_secrets_encryption_key/);
+        expect(artifact.content).toMatch(/EXECUTE\s+\$vault\$[\s\S]*?vault\.decrypted_secrets[\s\S]*?\$vault\$/i);
+      });
+
+      it('define private_security.rotate_straik_secrets_key revocada a PUBLIC, anon y authenticated', () => {
+        expect(artifact.content).toMatch(
+          /CREATE OR REPLACE FUNCTION private_security\.rotate_straik_secrets_key\s*\(\s*p_new_key TEXT\s*\)/i
+        );
+        expect(artifact.content).toMatch(/char_length\([^)]+\)\s*<\s*32/i);
+        expect(artifact.content).toMatch(/pgp_sym_decrypt/i);
+        expect(artifact.content).toMatch(/pgp_sym_encrypt/i);
+        expect(artifact.content).toMatch(/encryption_version/i);
+        expect(artifact.content).toMatch(
+          /REVOKE ALL ON FUNCTION private_security\.rotate_straik_secrets_key\(TEXT\) FROM PUBLIC, anon, authenticated/i
+        );
+      });
+    });
+  }
+
+  it('incluye supabase/verify_security.sql envuelto en BEGIN/ROLLBACK con pruebas RLS, cifrado y RPC', () => {
+    expect(fs.existsSync(VERIFY_SECURITY_PATH)).toBe(true);
+    expect(VERIFY_SECURITY_SQL).toMatch(/^\s*(?:--.*\n|\s)*BEGIN;/m);
+    expect(VERIFY_SECURITY_SQL).toMatch(/ROLLBACK;\s*$/m);
+    expect(VERIFY_SECURITY_SQL).toMatch(/SET LOCAL ROLE authenticated/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/request\.jwt\.claim\.sub/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/insufficient_privilege/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/save_straik_stage_secret/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/reveal_straik_stage/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/advance_straik_stage/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(
+      /OK: Todas las comprobaciones de seguridad RLS, cifrado y RPC pasaron correctamente\./
+    );
+  });
+
+  it('documenta en README.md cómo ejecutar supabase/verify_security.sql y configurar straik_secrets_encryption_key en Vault', () => {
+    expect(README_MD).toContain('supabase/verify_security.sql');
+    expect(README_MD).toContain('straik_secrets_encryption_key');
+    expect(README_MD).toMatch(/Supabase Vault/i);
+  });
+});
+

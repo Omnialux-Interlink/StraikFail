@@ -1,0 +1,714 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { renderHook, act, waitFor, cleanup } from '@testing-library/react';
+import { MatchRecord } from '../types/models';
+import {
+  StraikExperienceRow,
+  StraikPlanProposal,
+} from '../types/straikExperience';
+import { createInitialStraikExperience } from '../lib/straikExperienceUtils';
+import { createInitialWordTetrisGameState } from '../lib/wordTetrisEngine';
+import { createInitialSharedChoiceState } from '../lib/sharedChoiceEngine';
+
+const {
+  mockRpc,
+  mockFrom,
+  mockChannel,
+  mockRemoveChannel,
+  mockChannelInstance,
+  mockPlanMaybeSingle,
+  mockPlanUpsert,
+  mockPlanUpsertMaybeSingle,
+} = vi.hoisted(() => {
+  const mockRpc = vi.fn();
+  const mockRemoveChannel = vi.fn();
+  const mockPlanMaybeSingle = vi.fn();
+  const mockPlanUpsertMaybeSingle = vi.fn();
+  const mockPlanUpsert = vi.fn();
+
+  const mockChannelInstance = {
+    on: vi.fn(),
+    subscribe: vi.fn(),
+    track: vi.fn(),
+    untrack: vi.fn(),
+    presenceState: vi.fn(),
+  };
+
+  const mockChannel = vi.fn(() => mockChannelInstance);
+
+  const mockFrom = vi.fn((table: string) => {
+    if (table === 'straik_plan_proposals') {
+      return {
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: mockPlanMaybeSingle,
+            })),
+          })),
+        })),
+        upsert: mockPlanUpsert,
+      };
+    }
+    throw new Error(`Tabla no mockeada en test: ${table}`);
+  });
+
+  return {
+    mockRpc,
+    mockFrom,
+    mockChannel,
+    mockRemoveChannel,
+    mockChannelInstance,
+    mockPlanMaybeSingle,
+    mockPlanUpsert,
+    mockPlanUpsertMaybeSingle,
+  };
+});
+
+vi.mock('../lib/supabase', () => ({
+  supabase: {
+    rpc: mockRpc,
+    from: mockFrom,
+    channel: mockChannel,
+    removeChannel: mockRemoveChannel,
+  },
+}));
+
+import { useStraikExperience } from '../hooks/useStraikExperience';
+
+const MATCH_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const USER_ID = '11111111-1111-4111-8111-111111111111';
+const PARTNER_ID = '22222222-2222-4222-8222-222222222222';
+
+const baseMatch: MatchRecord = {
+  id: MATCH_ID,
+  user1_id: USER_ID,
+  user2_id: PARTNER_ID,
+  created_at: '2026-05-01T10:00:00.000Z',
+  partner: {
+    id: PARTNER_ID,
+    full_name: 'Elena',
+    bio: 'Bajista y fotógrafa analógica',
+    level: 'Avanzado',
+    city_id: 1,
+    city_name: 'Madrid',
+    instruments: ['Bajo'],
+    genres: ['Indie'],
+    media_urls: [],
+    disciplines_profile: [],
+  },
+};
+
+function makeFakeFormEvent(): React.FormEvent<HTMLFormElement> {
+  return {
+    preventDefault: vi.fn(),
+  } as unknown as React.FormEvent<HTMLFormElement>;
+}
+
+describe('useStraikExperience integración con mocks de Supabase', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    mockChannelInstance.on.mockReturnValue(mockChannelInstance);
+    mockChannelInstance.track.mockResolvedValue('ok');
+    mockChannelInstance.untrack.mockResolvedValue('ok');
+    mockChannelInstance.presenceState.mockReturnValue({});
+    mockChannelInstance.subscribe.mockImplementation(
+      (callback?: (status: string) => void) => {
+        if (callback) {
+          void Promise.resolve().then(() => callback('SUBSCRIBED'));
+        }
+        return mockChannelInstance;
+      }
+    );
+
+    mockPlanMaybeSingle.mockResolvedValue({ data: null, error: null });
+    mockPlanUpsertMaybeSingle.mockResolvedValue({ data: null, error: null });
+    mockPlanUpsert.mockImplementation(() => ({
+      select: vi.fn(() => ({
+        maybeSingle: mockPlanUpsertMaybeSingle,
+      })),
+    }));
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('1. carga inicial (bootstrap) invoca init_straik_experience y get_own_straik_stage_secrets sin consultar recompensas ni planes revelados', async () => {
+    const initialExp = createInitialStraikExperience(MATCH_ID);
+    const onShowSnackbar = vi.fn();
+
+    mockRpc.mockImplementation(async (fnName: string) => {
+      if (fnName === 'init_straik_experience') {
+        return { data: initialExp, error: null };
+      }
+      if (fnName === 'get_own_straik_stage_secrets') {
+        return { data: [], error: null };
+      }
+      throw new Error(`RPC inesperada en bootstrap: ${fnName}`);
+    });
+
+    const { result, unmount } = renderHook(() =>
+      useStraikExperience({
+        match: baseMatch,
+        currentUserId: USER_ID,
+        onShowSnackbar,
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    expect(mockRpc).toHaveBeenCalledWith(
+      'init_straik_experience',
+      expect.objectContaining({
+        p_match_id: MATCH_ID,
+      })
+    );
+    expect(mockRpc).toHaveBeenCalledWith('get_own_straik_stage_secrets', {
+      p_match_id: MATCH_ID,
+    });
+
+    expect(result.current.viewedStage).toBe(1);
+    expect(result.current.needsPreGamePlanSetup).toBe(true);
+    expect(result.current.unlockedPartnerRewards).toBeNull();
+    expect(result.current.revealedPlans).toEqual({});
+
+    const rpcNames = mockRpc.mock.calls.map(([name]) => name);
+    expect(rpcNames).not.toContain('get_straik_unlocked_profile_rewards');
+    expect(rpcNames).not.toContain('reveal_straik_plan_proposals');
+    expect(mockChannel).toHaveBeenCalledWith(
+      `straik-experience-${MATCH_ID}`,
+      expect.any(Object)
+    );
+
+    unmount();
+    expect(mockChannelInstance.untrack).toHaveBeenCalled();
+    expect(mockRemoveChannel).toHaveBeenCalledWith(mockChannelInstance);
+  });
+
+  it('2. handleSaveStraikPlan valida longitud mínima (<4) sin llamar a Supabase y persiste + marca listo cuando es válido', async () => {
+    const initialExp = createInitialStraikExperience(MATCH_ID);
+    const updatedExp: StraikExperienceRow = {
+      ...initialExp,
+      plan_ready_by: { [USER_ID]: true },
+    };
+    const savedProposal: StraikPlanProposal = {
+      match_id: MATCH_ID,
+      author_user_id: USER_ID,
+      plan_text: 'Tomar un café y ensayar esta semana',
+      is_revealed: false,
+      updated_at: '2026-05-02T12:00:00.000Z',
+    };
+    const onShowSnackbar = vi.fn();
+
+    mockRpc.mockImplementation(async (fnName: string) => {
+      if (fnName === 'init_straik_experience') {
+        return { data: initialExp, error: null };
+      }
+      if (fnName === 'get_own_straik_stage_secrets') {
+        return { data: [], error: null };
+      }
+      if (fnName === 'mark_straik_plan_ready') {
+        return { data: updatedExp, error: null };
+      }
+      throw new Error(`RPC inesperada: ${fnName}`);
+    });
+
+    mockPlanUpsertMaybeSingle.mockResolvedValue({
+      data: savedProposal,
+      error: null,
+    });
+
+    const { result } = renderHook(() =>
+      useStraikExperience({
+        match: baseMatch,
+        currentUserId: USER_ID,
+        onShowSnackbar,
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    // Intento con menos de 4 caracteres
+    act(() => {
+      result.current.setPlanDraftText('abc');
+    });
+
+    await act(async () => {
+      await result.current.handleSaveStraikPlan(makeFakeFormEvent());
+    });
+
+    expect(onShowSnackbar).toHaveBeenCalledWith(
+      expect.stringMatching(/al menos 4 caracteres/i),
+      'error'
+    );
+    expect(mockPlanUpsert).not.toHaveBeenCalled();
+    expect(mockRpc).not.toHaveBeenCalledWith(
+      'mark_straik_plan_ready',
+      expect.anything()
+    );
+
+    // Intento con propuesta válida
+    act(() => {
+      result.current.setPlanDraftText('  Tomar un café y ensayar esta semana  ');
+    });
+
+    await act(async () => {
+      await result.current.handleSaveStraikPlan(makeFakeFormEvent());
+    });
+
+    expect(mockPlanUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        match_id: MATCH_ID,
+        author_user_id: USER_ID,
+        plan_text: 'Tomar un café y ensayar esta semana',
+        is_revealed: false,
+      }),
+      { onConflict: 'match_id,author_user_id' }
+    );
+    expect(mockRpc).toHaveBeenCalledWith('mark_straik_plan_ready', {
+      p_match_id: MATCH_ID,
+    });
+    expect(result.current.ownPlanProposal).toEqual(savedProposal);
+    expect(result.current.needsPreGamePlanSetup).toBe(false);
+    expect(result.current.savingPlan).toBe(false);
+  });
+
+  it('3. handleStage1FinishGame llama a complete_straik_stage, desbloquea la foto favorita del compañero y libera submitting', async () => {
+    const initialExp = createInitialStraikExperience(MATCH_ID);
+    const finalStage1State = createInitialWordTetrisGameState(
+      initialExp.seed,
+      USER_ID,
+      PARTNER_ID
+    );
+    const completedStage1Exp: StraikExperienceRow = {
+      ...initialExp,
+      stage_results: {
+        ...initialExp.stage_results,
+        '1': {
+          ...initialExp.stage_results['1'],
+          outcome: 'won',
+          revealed: true,
+          score: 300,
+          summary: '¡Tablero completado!',
+          game_state: finalStage1State,
+          completed_at: '2026-05-02T12:15:00.000Z',
+        },
+      },
+    };
+    const partnerFavUrl = 'https://cdn.straikfail.test/elena-favorite.jpg';
+    const onShowSnackbar = vi.fn();
+
+    mockRpc.mockImplementation(async (fnName: string) => {
+      if (fnName === 'init_straik_experience') {
+        return { data: initialExp, error: null };
+      }
+      if (fnName === 'get_own_straik_stage_secrets') {
+        return { data: [], error: null };
+      }
+      if (fnName === 'complete_straik_stage') {
+        return { data: completedStage1Exp, error: null };
+      }
+      if (fnName === 'get_straik_unlocked_profile_rewards') {
+        return {
+          data: [
+            {
+              partner_id: PARTNER_ID,
+              favorite_photo_url: partnerFavUrl,
+              proud_photo_url: null,
+              proud_photo_caption: null,
+              favorite_cultural_work: null,
+              external_contacts: null,
+            },
+          ],
+          error: null,
+        };
+      }
+      throw new Error(`RPC inesperada: ${fnName}`);
+    });
+
+    const { result } = renderHook(() =>
+      useStraikExperience({
+        match: baseMatch,
+        currentUserId: USER_ID,
+        onShowSnackbar,
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    await act(async () => {
+      await result.current.handleStage1FinishGame({
+        outcome: 'won',
+        summary: '¡Tablero completado!',
+        score: 300,
+        finalGameState: finalStage1State,
+      });
+    });
+
+    expect(mockRpc).toHaveBeenCalledWith('complete_straik_stage', {
+      p_match_id: MATCH_ID,
+      p_stage_number: 1,
+      p_outcome: 'won',
+      p_score: 300,
+      p_summary: '¡Tablero completado!',
+      p_final_state: finalStage1State,
+    });
+    expect(mockRpc).toHaveBeenCalledWith('get_straik_unlocked_profile_rewards', {
+      p_match_id: MATCH_ID,
+    });
+    expect(result.current.unlockedPartnerRewards).toEqual({
+      partner_id: PARTNER_ID,
+      favorite_photo_url: partnerFavUrl,
+      proud_photo_url: null,
+      proud_photo_caption: null,
+      favorite_cultural_work: null,
+      external_contacts: null,
+    });
+    expect(result.current.submitting).toBe(false);
+  });
+
+  it('4. handleSharedChoicePhase1Submit en Etapa 4 guarda secreto, parchea resultado, resuelve en servidor y revela planes', async () => {
+    const baseExp = createInitialStraikExperience(MATCH_ID);
+    const initialStage4Choice = {
+      ...createInitialSharedChoiceState(baseExp.seed, 4),
+      phase: 'pick_two' as const,
+      phase1SubmittedBy: { [PARTNER_ID]: true },
+      phase2SubmittedBy: {},
+    };
+
+    const stage4ReadyExp: StraikExperienceRow = {
+      ...baseExp,
+      current_stage: 4,
+      stage_results: {
+        ...baseExp.stage_results,
+        '1': { ...baseExp.stage_results['1'], outcome: 'won', revealed: true },
+        '2': { ...baseExp.stage_results['2'], outcome: 'won', revealed: true },
+        '3': { ...baseExp.stage_results['3'], outcome: 'won', revealed: true },
+        '4': {
+          ...baseExp.stage_results['4'],
+          submitted_by: { [PARTNER_ID]: true },
+          shared_choice_state: initialStage4Choice,
+        },
+      },
+    };
+
+    const patchedStage4Exp: StraikExperienceRow = {
+      ...stage4ReadyExp,
+      stage_results: {
+        ...stage4ReadyExp.stage_results,
+        '4': {
+          ...stage4ReadyExp.stage_results['4'],
+          submitted_by: { [PARTNER_ID]: true, [USER_ID]: true },
+          shared_choice_state: {
+            ...initialStage4Choice,
+            phase1SubmittedBy: { [PARTNER_ID]: true, [USER_ID]: true },
+          },
+        },
+      },
+    };
+
+    const resolvedStage4Exp: StraikExperienceRow = {
+      ...patchedStage4Exp,
+      stage_results: {
+        ...patchedStage4Exp.stage_results,
+        '4': {
+          ...patchedStage4Exp.stage_results['4'],
+          outcome: 'won',
+          revealed: true,
+          score: 300,
+          summary: '¡Coincidencia única en El impostor!',
+          shared_choice_state: {
+            ...patchedStage4Exp.stage_results['4'].shared_choice_state!,
+            phase: 'resolved',
+            winningGameId: 'the_impostor',
+          },
+          completed_at: '2026-05-02T13:00:00.000Z',
+        },
+      },
+    };
+
+    const ownPlan: StraikPlanProposal = {
+      match_id: MATCH_ID,
+      author_user_id: USER_ID,
+      plan_text: 'Jam acústica en el parque',
+      is_revealed: false,
+      updated_at: '2026-05-02T10:00:00.000Z',
+    };
+    const partnerPlan: StraikPlanProposal = {
+      match_id: MATCH_ID,
+      author_user_id: PARTNER_ID,
+      plan_text: 'Ruta fotográfica al atardecer por el centro',
+      is_revealed: true,
+      updated_at: '2026-05-02T10:05:00.000Z',
+    };
+
+    const onShowSnackbar = vi.fn();
+    mockPlanMaybeSingle.mockResolvedValue({ data: ownPlan, error: null });
+
+    mockRpc.mockImplementation(async (fnName: string) => {
+      if (fnName === 'init_straik_experience') {
+        return { data: stage4ReadyExp, error: null };
+      }
+      if (fnName === 'get_own_straik_stage_secrets') {
+        return { data: [], error: null };
+      }
+      if (fnName === 'get_straik_unlocked_profile_rewards') {
+        return {
+          data: [
+            {
+              partner_id: PARTNER_ID,
+              favorite_photo_url: 'https://cdn.straikfail.test/fav.jpg',
+              proud_photo_url: 'https://cdn.straikfail.test/proud.jpg',
+              proud_photo_caption: 'Concierto',
+              favorite_cultural_work: { category: 'Álbum', title: 'Kind of Blue' },
+              external_contacts: null,
+            },
+          ],
+          error: null,
+        };
+      }
+      if (fnName === 'save_straik_stage_secret') {
+        return {
+          data: [
+            {
+              match_id: MATCH_ID,
+              stage_number: 4,
+              user_id: USER_ID,
+              secret_payload: {
+                kind: 'stage4',
+                phase: 1,
+                selectedPair: ['private_word_tetris', 'the_impostor'],
+              },
+              is_locked: true,
+              is_revealed: false,
+              updated_at: '2026-05-02T12:59:00.000Z',
+            },
+          ],
+          error: null,
+        };
+      }
+      if (fnName === 'patch_straik_stage_result') {
+        return { data: patchedStage4Exp, error: null };
+      }
+      if (fnName === 'resolve_shared_choice_stage') {
+        return { data: resolvedStage4Exp, error: null };
+      }
+      if (fnName === 'reveal_straik_plan_proposals') {
+        return {
+          data: [{ ...ownPlan, is_revealed: true }, partnerPlan],
+          error: null,
+        };
+      }
+      throw new Error(`RPC inesperada: ${fnName}`);
+    });
+
+    const { result } = renderHook(() =>
+      useStraikExperience({
+        match: baseMatch,
+        currentUserId: USER_ID,
+        onShowSnackbar,
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    await act(async () => {
+      await result.current.handleSharedChoicePhase1Submit(4, [
+        'private_word_tetris',
+        'the_impostor',
+      ]);
+    });
+
+    expect(mockRpc).toHaveBeenCalledWith('save_straik_stage_secret', {
+      p_match_id: MATCH_ID,
+      p_stage_number: 4,
+      p_secret_payload: {
+        kind: 'stage4',
+        phase: 1,
+        selectedPair: ['private_word_tetris', 'the_impostor'],
+      },
+      p_is_locked: true,
+    });
+    expect(mockRpc).toHaveBeenCalledWith(
+      'patch_straik_stage_result',
+      expect.objectContaining({
+        p_match_id: MATCH_ID,
+        p_stage_number: 4,
+      })
+    );
+    expect(mockRpc).toHaveBeenCalledWith('resolve_shared_choice_stage', {
+      p_match_id: MATCH_ID,
+      p_stage_number: 4,
+    });
+    expect(mockRpc).toHaveBeenCalledWith('reveal_straik_plan_proposals', {
+      p_match_id: MATCH_ID,
+    });
+
+    await waitFor(() => {
+      expect(result.current.revealedPlans[PARTNER_ID]?.plan_text).toBe(
+        partnerPlan.plan_text
+      );
+      expect(result.current.revealedPlans[USER_ID]?.plan_text).toBe(
+        ownPlan.plan_text
+      );
+    });
+    expect(result.current.submitting).toBe(false);
+  });
+
+  it('5. handleAdvanceToNextStage invoca advance_straik_stage y sincroniza current_stage y viewedStage', async () => {
+    const baseExp = createInitialStraikExperience(MATCH_ID);
+    const stage1DoneExp: StraikExperienceRow = {
+      ...baseExp,
+      current_stage: 1,
+      stage_results: {
+        ...baseExp.stage_results,
+        '1': { ...baseExp.stage_results['1'], outcome: 'won', revealed: true },
+      },
+    };
+    const stage2ActiveExp: StraikExperienceRow = {
+      ...stage1DoneExp,
+      current_stage: 2,
+    };
+    const onShowSnackbar = vi.fn();
+
+    mockRpc.mockImplementation(async (fnName: string) => {
+      if (fnName === 'init_straik_experience') {
+        return { data: stage1DoneExp, error: null };
+      }
+      if (fnName === 'get_own_straik_stage_secrets') {
+        return { data: [], error: null };
+      }
+      if (fnName === 'get_straik_unlocked_profile_rewards') {
+        return { data: [], error: null };
+      }
+      if (fnName === 'advance_straik_stage') {
+        return { data: stage2ActiveExp, error: null };
+      }
+      if (fnName === 'save_straik_stage_secret') {
+        // Sincronización automática de mano privada de Etapa 2 al entrar en Etapa 2
+        return {
+          data: [
+            {
+              match_id: MATCH_ID,
+              stage_number: 2,
+              user_id: USER_ID,
+              secret_payload: { kind: 'stage2', associations: {} },
+              is_locked: false,
+              is_revealed: false,
+              updated_at: '2026-05-02T14:00:00.000Z',
+            },
+          ],
+          error: null,
+        };
+      }
+      throw new Error(`RPC inesperada: ${fnName}`);
+    });
+
+    const { result } = renderHook(() =>
+      useStraikExperience({
+        match: baseMatch,
+        currentUserId: USER_ID,
+        onShowSnackbar,
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    expect(result.current.viewedStage).toBe(1);
+
+    await act(async () => {
+      await result.current.handleAdvanceToNextStage(1);
+    });
+
+    expect(mockRpc).toHaveBeenCalledWith('advance_straik_stage', {
+      p_match_id: MATCH_ID,
+      p_from_stage: 1,
+    });
+    expect(result.current.experience?.current_stage).toBe(2);
+    expect(result.current.viewedStage).toBe(2);
+    expect(result.current.submitting).toBe(false);
+  });
+
+  it('6. resiliencia ante errores de RPC en complete_straik_stage y advance_straik_stage: muestra snackbar de error, no lanza excepción y restaura submitting', async () => {
+    const initialExp = createInitialStraikExperience(MATCH_ID);
+    const finalStage1State = createInitialWordTetrisGameState(
+      initialExp.seed,
+      USER_ID,
+      PARTNER_ID
+    );
+    const onShowSnackbar = vi.fn();
+
+    mockRpc.mockImplementation(async (fnName: string) => {
+      if (fnName === 'init_straik_experience') {
+        return { data: initialExp, error: null };
+      }
+      if (fnName === 'get_own_straik_stage_secrets') {
+        return { data: [], error: null };
+      }
+      if (fnName === 'complete_straik_stage') {
+        return {
+          data: null,
+          error: { message: 'La Etapa 1 requiere ambos jugadores listos' },
+        };
+      }
+      if (fnName === 'advance_straik_stage') {
+        throw new Error('La Etapa 1 aún no está completada en servidor');
+      }
+      throw new Error(`RPC inesperada: ${fnName}`);
+    });
+
+    const { result } = renderHook(() =>
+      useStraikExperience({
+        match: baseMatch,
+        currentUserId: USER_ID,
+        onShowSnackbar,
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    await expect(
+      act(async () => {
+        await result.current.handleStage1FinishGame({
+          outcome: 'won',
+          summary: 'Intento fallido',
+          score: 100,
+          finalGameState: finalStage1State,
+        });
+      })
+    ).resolves.not.toThrow();
+
+    expect(onShowSnackbar).toHaveBeenCalledWith(
+      'La Etapa 1 requiere ambos jugadores listos',
+      'error'
+    );
+    expect(result.current.submitting).toBe(false);
+
+    await expect(
+      act(async () => {
+        await result.current.handleAdvanceToNextStage(1);
+      })
+    ).resolves.not.toThrow();
+
+    expect(onShowSnackbar).toHaveBeenCalledWith(
+      'La Etapa 1 aún no está completada en servidor',
+      'error'
+    );
+    expect(result.current.submitting).toBe(false);
+    expect(result.current.experience?.current_stage).toBe(1);
+    expect(result.current.viewedStage).toBe(1);
+  });
+});

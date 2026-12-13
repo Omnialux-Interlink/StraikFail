@@ -1,0 +1,1087 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import {
+  buildLegacyDisciplinesFromInstruments,
+  deriveLegacyMusicFieldsFromDisciplines,
+  extractStorageRelativePath,
+  formatCityLabel,
+  getErrorMessage,
+  hasSelectedMusicDiscipline,
+  normalizeDisciplineSelections,
+  normalizeExternalContacts,
+  resolveMediaTypeFromMime,
+} from '../lib/profileUtils';
+import {
+  SPAIN_PROVINCES,
+  normalizeSpanishSearchText,
+  registerSpainMunicipality,
+  searchSpainCities,
+} from '../lib/spainMunicipalities';
+import {
+  canImmediatelyDeleteRemovedUrl,
+  computeStagedPathsToCleanupOnDiscard,
+  computeStoragePathsToDeleteAfterSave,
+} from '../lib/storageSyncUtils';
+import {
+  CitySpain,
+  CulturalWorkCategory,
+  CulturalWorkInfo,
+  DisciplineSelection,
+  DiscoveryFeedItem,
+  ExternalContactLinks,
+  GenreType,
+  MediaItem,
+  ProfileUpsertPayload,
+  UserProfile,
+} from '../types/models';
+
+const MAX_MEDIA_FILE_BYTES = 15 * 1024 * 1024; // 15 MB
+const MEDIA_BUCKET_NAME = 'profile-media';
+
+export interface UseProfileEditorParams {
+  currentUserId: string | null;
+  currentProfile: UserProfile | null;
+  citiesCatalog: CitySpain[];
+  onUpdateCitiesCatalog: React.Dispatch<React.SetStateAction<CitySpain[]>>;
+  onRefreshProfile: (userId: string) => Promise<boolean>;
+  onShowSnackbar: (message: string, type?: 'info' | 'error') => void;
+}
+
+export function useProfileEditor({
+  currentUserId,
+  currentProfile,
+  citiesCatalog,
+  onUpdateCitiesCatalog,
+  onRefreshProfile,
+  onShowSnackbar,
+}: UseProfileEditorParams) {
+  // Estado del formulario /profile
+  const [draftName, setDraftName] = useState<string>('');
+  const [draftBio, setDraftBio] = useState<string>('');
+  const [draftCityId, setDraftCityId] = useState<number | null>(null);
+  const [citySearchQuery, setCitySearchQuery] = useState<string>('');
+  const [showCityDropdown, setShowCityDropdown] = useState<boolean>(false);
+  const [remoteCities, setRemoteCities] = useState<CitySpain[]>([]);
+  const [searchingCities, setSearchingCities] = useState<boolean>(false);
+  const [showCustomCityForm, setShowCustomCityForm] = useState<boolean>(false);
+  const [customCityName, setCustomCityName] = useState<string>('');
+  const [customCityProvince, setCustomCityProvince] = useState<string>(
+    SPAIN_PROVINCES[0]?.name ?? 'Madrid'
+  );
+  const [registeringCustomCity, setRegisteringCustomCity] =
+    useState<boolean>(false);
+  const [hasUnsavedProfileChanges, setHasUnsavedProfileChanges] =
+    useState<boolean>(false);
+  const [draftOwnDisciplines, setDraftOwnDisciplines] = useState<
+    DisciplineSelection[]
+  >([]);
+  const [draftSeekingDisciplines, setDraftSeekingDisciplines] = useState<
+    DisciplineSelection[]
+  >([]);
+  const [draftGenres, setDraftGenres] = useState<GenreType[]>([]);
+  const [draftMedia, setDraftMedia] = useState<MediaItem[]>([]);
+
+  // Información permanente del perfil desbloqueable tras etapas 1, 2 y 3 de cada Straik
+  const [draftFavoritePhotoUrl, setDraftFavoritePhotoUrl] =
+    useState<string>('');
+  const [draftProudPhotoUrl, setDraftProudPhotoUrl] = useState<string>('');
+  const [draftProudPhotoCaption, setDraftProudPhotoCaption] =
+    useState<string>('');
+  const [draftCulturalCategory, setDraftCulturalCategory] =
+    useState<CulturalWorkCategory>('Canción');
+  const [draftCulturalTitle, setDraftCulturalTitle] = useState<string>('');
+  const [draftCulturalNote, setDraftCulturalNote] = useState<string>('');
+
+  // Contactos externos desbloqueados al completar la Etapa 5
+  const [draftContactInstagram, setDraftContactInstagram] =
+    useState<string>('');
+  const [draftContactWhatsapp, setDraftContactWhatsapp] = useState<string>('');
+  const [draftContactTelegram, setDraftContactTelegram] = useState<string>('');
+  const [draftContactOtherLabel, setDraftContactOtherLabel] =
+    useState<string>('');
+  const [draftContactOtherValue, setDraftContactOtherValue] =
+    useState<string>('');
+
+  const [uploadingUnlockableSlot, setUploadingUnlockableSlot] = useState<
+    'favorite' | 'proud' | null
+  >(null);
+  const [savingProfile, setSavingProfile] = useState<boolean>(false);
+  const [uploadingMedia, setUploadingMedia] = useState<boolean>(false);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const favoritePhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const proudPhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const cityDropdownContainerRef = useRef<HTMLDivElement | null>(null);
+  const isProfileDirtyRef = useRef<boolean>(false);
+  const stagedUploadsRef = useRef<Set<string>>(new Set());
+  const syncedProfileIdRef = useRef<string | null>(null);
+
+  const markProfileDirty = useCallback(() => {
+    isProfileDirtyRef.current = true;
+    setHasUnsavedProfileChanges(true);
+  }, []);
+
+  const resetEditorSessionState = useCallback(() => {
+    isProfileDirtyRef.current = false;
+    stagedUploadsRef.current.clear();
+    syncedProfileIdRef.current = null;
+    setHasUnsavedProfileChanges(false);
+    setShowCustomCityForm(false);
+    setShowCityDropdown(false);
+    setRemoteCities([]);
+  }, []);
+
+  // Cerrar el desplegable de ciudades al hacer clic fuera o pulsar Escape
+  useEffect(() => {
+    if (!showCityDropdown) return;
+
+    const handlePointerDownOutside = (event: PointerEvent) => {
+      if (
+        cityDropdownContainerRef.current &&
+        !cityDropdownContainerRef.current.contains(event.target as Node)
+      ) {
+        setShowCityDropdown(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowCityDropdown(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDownOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDownOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showCityDropdown]);
+
+  // Sincronizar el formulario de perfil con `currentProfile` fuera de una edición activa o guardado
+  useEffect(() => {
+    if (!currentProfile) {
+      syncedProfileIdRef.current = null;
+      isProfileDirtyRef.current = false;
+      stagedUploadsRef.current.clear();
+      setHasUnsavedProfileChanges(false);
+      setDraftName('');
+      setDraftBio('');
+      setDraftCityId(null);
+      setDraftOwnDisciplines([]);
+      setDraftSeekingDisciplines([]);
+      setDraftGenres([]);
+      setDraftMedia([]);
+      setDraftFavoritePhotoUrl('');
+      setDraftProudPhotoUrl('');
+      setDraftProudPhotoCaption('');
+      setDraftCulturalCategory('Canción');
+      setDraftCulturalTitle('');
+      setDraftCulturalNote('');
+      setDraftContactInstagram('');
+      setDraftContactWhatsapp('');
+      setDraftContactTelegram('');
+      setDraftContactOtherLabel('');
+      setDraftContactOtherValue('');
+      setCitySearchQuery('');
+      return;
+    }
+
+    const isDifferentUser = syncedProfileIdRef.current !== currentProfile.id;
+    if (
+      !isDifferentUser &&
+      (isProfileDirtyRef.current ||
+        savingProfile ||
+        uploadingMedia ||
+        uploadingUnlockableSlot !== null)
+    ) {
+      return;
+    }
+
+    syncedProfileIdRef.current = currentProfile.id;
+    isProfileDirtyRef.current = false;
+    setHasUnsavedProfileChanges(false);
+    setDraftName(currentProfile.full_name || '');
+    setDraftBio(currentProfile.bio || '');
+    setDraftCityId(currentProfile.city_id ?? null);
+    const hydratedOwnDisciplines =
+      currentProfile.disciplines_profile &&
+      currentProfile.disciplines_profile.length > 0
+        ? currentProfile.disciplines_profile
+        : buildLegacyDisciplinesFromInstruments(
+            currentProfile.instruments,
+            currentProfile.level
+          );
+    setDraftOwnDisciplines(hydratedOwnDisciplines);
+    setDraftSeekingDisciplines(currentProfile.seeking_disciplines ?? []);
+    setDraftGenres(
+      hasSelectedMusicDiscipline(hydratedOwnDisciplines)
+        ? currentProfile.genres
+        : []
+    );
+    setDraftMedia(currentProfile.media_urls);
+    setDraftFavoritePhotoUrl(currentProfile.favorite_photo_url || '');
+    setDraftProudPhotoUrl(currentProfile.proud_photo_url || '');
+    setDraftProudPhotoCaption(currentProfile.proud_photo_caption || '');
+    setDraftCulturalCategory(
+      currentProfile.favorite_cultural_work?.category || 'Canción'
+    );
+    setDraftCulturalTitle(currentProfile.favorite_cultural_work?.title || '');
+    setDraftCulturalNote(currentProfile.favorite_cultural_work?.note || '');
+    setDraftContactInstagram(currentProfile.external_contacts?.instagram || '');
+    setDraftContactWhatsapp(currentProfile.external_contacts?.whatsapp || '');
+    setDraftContactTelegram(currentProfile.external_contacts?.telegram || '');
+    setDraftContactOtherLabel(
+      currentProfile.external_contacts?.other_label || ''
+    );
+    setDraftContactOtherValue(
+      currentProfile.external_contacts?.other_value || ''
+    );
+
+    if (currentProfile.cities_spain) {
+      setCitySearchQuery(formatCityLabel(currentProfile.cities_spain));
+    } else if (currentProfile.city_id) {
+      const matchedCity = citiesCatalog.find(
+        (c) => c.id === currentProfile.city_id
+      );
+      setCitySearchQuery(matchedCity ? formatCityLabel(matchedCity) : '');
+    } else {
+      setCitySearchQuery('');
+    }
+  }, [
+    currentProfile,
+    citiesCatalog,
+    savingProfile,
+    uploadingMedia,
+    uploadingUnlockableSlot,
+  ]);
+
+  // Derivación unificada de instrumentos, nivel general y disponibilidad musical desde `draftOwnDisciplines`
+  const derivedDraftLegacyMusic = useMemo(
+    () => deriveLegacyMusicFieldsFromDisciplines(draftOwnDisciplines),
+    [draftOwnDisciplines]
+  );
+  const hasDraftMusicDiscipline = useMemo(
+    () => hasSelectedMusicDiscipline(draftOwnDisciplines),
+    [draftOwnDisciplines]
+  );
+  const effectiveDraftGenres = useMemo<GenreType[]>(
+    () => (hasDraftMusicDiscipline ? draftGenres : []),
+    [hasDraftMusicDiscipline, draftGenres]
+  );
+
+  // Edición unificada: `CategorySelector` es la única fuente de verdad para disciplinas, instrumentos y niveles
+  const handleChangeDraftOwnDisciplines = useCallback(
+    (nextOwn: DisciplineSelection[]) => {
+      markProfileDirty();
+      setDraftOwnDisciplines(nextOwn);
+      if (!hasSelectedMusicDiscipline(nextOwn)) {
+        setDraftGenres([]);
+      }
+    },
+    [markProfileDirty]
+  );
+
+  const handleChangeDraftSeekingDisciplines = useCallback(
+    (nextSeeking: DisciplineSelection[]) => {
+      markProfileDirty();
+      setDraftSeekingDisciplines(nextSeeking);
+    },
+    [markProfileDirty]
+  );
+
+  // Subida binaria real al bucket público `profile-media/{user_id}/{filename}` (límite 15 MB)
+  const handleFileUpload = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const fileList = e.target.files;
+      if (!fileList || fileList.length === 0 || !currentUserId) return;
+
+      setUploadingMedia(true);
+      try {
+        const newlyUploaded: MediaItem[] = [];
+
+        for (let i = 0; i < fileList.length; i++) {
+          const file = fileList[i];
+          if (file.size > MAX_MEDIA_FILE_BYTES) {
+            onShowSnackbar(
+              `El archivo "${file.name}" supera el límite máximo permitido de 15 MB.`,
+              'error'
+            );
+            continue;
+          }
+
+          const sanitizedName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+          const storagePath = `${currentUserId}/${Date.now()}_${sanitizedName}`;
+
+          const { error: uploadError } = await supabase.storage
+            .from(MEDIA_BUCKET_NAME)
+            .upload(storagePath, file, {
+              contentType: file.type || 'application/octet-stream',
+              upsert: true,
+            });
+
+          if (uploadError) {
+            onShowSnackbar(
+              `Error al subir "${file.name}": ${uploadError.message}`,
+              'error'
+            );
+            continue;
+          }
+
+          const {
+            data: { publicUrl },
+          } = supabase.storage
+            .from(MEDIA_BUCKET_NAME)
+            .getPublicUrl(storagePath);
+
+          stagedUploadsRef.current.add(publicUrl);
+          newlyUploaded.push({
+            url: publicUrl,
+            type: resolveMediaTypeFromMime(file.type),
+            name: file.name,
+          });
+        }
+
+        if (newlyUploaded.length > 0) {
+          markProfileDirty();
+          setDraftMedia((prev) => [...prev, ...newlyUploaded]);
+          onShowSnackbar(
+            'Archivo(s) subido(s). Pulsa "Guardar perfil" para confirmar los cambios.'
+          );
+        }
+      } catch (err: unknown) {
+        onShowSnackbar(
+          `Error de red al subir multimedia: ${getErrorMessage(err)}`,
+          'error'
+        );
+      } finally {
+        setUploadingMedia(false);
+        if (fileInputRef.current) {
+          fileInputRef.current.value = '';
+        }
+      }
+    },
+    [currentUserId, markProfileDirty, onShowSnackbar]
+  );
+
+  // Retirada segura de archivo multimedia:
+  // Si el archivo ya estaba guardado en BD, NO se borra de Storage hasta que "Guardar perfil" tenga éxito.
+  // Solo se elimina de inmediato si era una subida temporal aún no guardada.
+  const handleRemoveMediaItem = useCallback(
+    async (item: MediaItem) => {
+      if (!currentUserId) return;
+
+      const nextDraftMedia = draftMedia.filter((m) => m.url !== item.url);
+      const persistedBaseline = {
+        mediaUrls: currentProfile?.media_urls ?? [],
+        favoritePhotoUrl: currentProfile?.favorite_photo_url ?? null,
+        proudPhotoUrl: currentProfile?.proud_photo_url ?? null,
+      };
+
+      const shouldDeleteImmediately = canImmediatelyDeleteRemovedUrl({
+        url: item.url,
+        persistedBaseline,
+        stagedUrlsDuringEdit: Array.from(stagedUploadsRef.current),
+        nextDraftSnapshot: {
+          mediaUrls: nextDraftMedia,
+          favoritePhotoUrl: draftFavoritePhotoUrl.trim() || null,
+          proudPhotoUrl: draftProudPhotoUrl.trim() || null,
+        },
+      });
+
+      if (shouldDeleteImmediately) {
+        const relativePath = extractStorageRelativePath(
+          item.url,
+          currentUserId,
+          MEDIA_BUCKET_NAME
+        );
+        if (relativePath) {
+          try {
+            await supabase.storage
+              .from(MEDIA_BUCKET_NAME)
+              .remove([relativePath]);
+          } catch {
+            // Limpieza best-effort de archivo temporal no persistido
+          }
+        }
+        stagedUploadsRef.current.delete(item.url);
+      }
+
+      markProfileDirty();
+      setDraftMedia(nextDraftMedia);
+    },
+    [
+      currentUserId,
+      currentProfile,
+      draftMedia,
+      draftFavoritePhotoUrl,
+      draftProudPhotoUrl,
+      markProfileDirty,
+    ]
+  );
+
+  // Retirada segura de foto desbloqueable (preserva archivos ya guardados en Storage hasta confirmar guardado)
+  const handleClearUnlockablePhoto = useCallback(
+    async (slot: 'favorite' | 'proud') => {
+      const targetUrl =
+        slot === 'favorite'
+          ? draftFavoritePhotoUrl.trim()
+          : draftProudPhotoUrl.trim();
+
+      if (currentUserId && targetUrl) {
+        const persistedBaseline = {
+          mediaUrls: currentProfile?.media_urls ?? [],
+          favoritePhotoUrl: currentProfile?.favorite_photo_url ?? null,
+          proudPhotoUrl: currentProfile?.proud_photo_url ?? null,
+        };
+        const shouldDeleteImmediately = canImmediatelyDeleteRemovedUrl({
+          url: targetUrl,
+          persistedBaseline,
+          stagedUrlsDuringEdit: Array.from(stagedUploadsRef.current),
+          nextDraftSnapshot: {
+            mediaUrls: draftMedia,
+            favoritePhotoUrl:
+              slot === 'favorite' ? null : draftFavoritePhotoUrl.trim() || null,
+            proudPhotoUrl:
+              slot === 'proud' ? null : draftProudPhotoUrl.trim() || null,
+          },
+        });
+
+        if (shouldDeleteImmediately) {
+          const relativePath = extractStorageRelativePath(
+            targetUrl,
+            currentUserId,
+            MEDIA_BUCKET_NAME
+          );
+          if (relativePath) {
+            try {
+              await supabase.storage
+                .from(MEDIA_BUCKET_NAME)
+                .remove([relativePath]);
+            } catch {
+              // Limpieza best-effort de subida temporal
+            }
+          }
+          stagedUploadsRef.current.delete(targetUrl);
+        }
+      }
+
+      markProfileDirty();
+      if (slot === 'favorite') {
+        setDraftFavoritePhotoUrl('');
+      } else {
+        setDraftProudPhotoUrl('');
+        setDraftProudPhotoCaption('');
+      }
+    },
+    [
+      currentUserId,
+      currentProfile,
+      draftMedia,
+      draftFavoritePhotoUrl,
+      draftProudPhotoUrl,
+      markProfileDirty,
+    ]
+  );
+
+  // Subida directa de fotografía desbloqueable permanente ("Foto favorita" o "Foto de logro/orgullo")
+  // Flujo transaccional: nunca borra la foto previamente persistida hasta que `profiles.upsert` tenga éxito.
+  const handleUploadUnlockablePhoto = useCallback(
+    async (
+      slot: 'favorite' | 'proud',
+      e: React.ChangeEvent<HTMLInputElement>
+    ) => {
+      const file = e.target.files?.[0];
+      if (!file || !currentUserId) return;
+
+      if (!file.type.startsWith('image/')) {
+        onShowSnackbar(
+          'Selecciona un archivo de imagen válido (JPG, PNG, WebP o GIF).',
+          'error'
+        );
+        e.target.value = '';
+        return;
+      }
+
+      if (file.size > MAX_MEDIA_FILE_BYTES) {
+        onShowSnackbar(
+          `La imagen "${file.name}" supera el límite máximo permitido de 15 MB.`,
+          'error'
+        );
+        e.target.value = '';
+        return;
+      }
+
+      const previousUrl =
+        slot === 'favorite'
+          ? draftFavoritePhotoUrl.trim()
+          : draftProudPhotoUrl.trim();
+
+      setUploadingUnlockableSlot(slot);
+      try {
+        const sanitizedName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const storagePath = `${currentUserId}/unlockable_${slot}_${Date.now()}_${sanitizedName}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from(MEDIA_BUCKET_NAME)
+          .upload(storagePath, file, {
+            contentType: file.type || 'image/jpeg',
+            upsert: true,
+          });
+
+        if (uploadError) {
+          onShowSnackbar(
+            `Error al subir la fotografía: ${uploadError.message}`,
+            'error'
+          );
+          return;
+        }
+
+        const {
+          data: { publicUrl },
+        } = supabase.storage.from(MEDIA_BUCKET_NAME).getPublicUrl(storagePath);
+
+        stagedUploadsRef.current.add(publicUrl);
+
+        // Si se sustituye una subida temporal anterior aún no persistida en BD, limpiarla sin tocar fotos guardadas
+        if (previousUrl && previousUrl !== publicUrl) {
+          const persistedBaseline = {
+            mediaUrls: currentProfile?.media_urls ?? [],
+            favoritePhotoUrl: currentProfile?.favorite_photo_url ?? null,
+            proudPhotoUrl: currentProfile?.proud_photo_url ?? null,
+          };
+          const shouldCleanupStagedPrevious = canImmediatelyDeleteRemovedUrl({
+            url: previousUrl,
+            persistedBaseline,
+            stagedUrlsDuringEdit: Array.from(stagedUploadsRef.current),
+            nextDraftSnapshot: {
+              mediaUrls: draftMedia,
+              favoritePhotoUrl:
+                slot === 'favorite'
+                  ? publicUrl
+                  : draftFavoritePhotoUrl.trim() || null,
+              proudPhotoUrl:
+                slot === 'proud'
+                  ? publicUrl
+                  : draftProudPhotoUrl.trim() || null,
+            },
+          });
+          if (shouldCleanupStagedPrevious) {
+            const previousRelativePath = extractStorageRelativePath(
+              previousUrl,
+              currentUserId,
+              MEDIA_BUCKET_NAME
+            );
+            if (previousRelativePath && previousRelativePath !== storagePath) {
+              try {
+                await supabase.storage
+                  .from(MEDIA_BUCKET_NAME)
+                  .remove([previousRelativePath]);
+              } catch {
+                // Limpieza best-effort de archivo temporal reemplazado
+              }
+            }
+            stagedUploadsRef.current.delete(previousUrl);
+          }
+        }
+
+        markProfileDirty();
+        if (slot === 'favorite') {
+          setDraftFavoritePhotoUrl(publicUrl);
+          onShowSnackbar(
+            'Foto favorita subida. Pulsa "Guardar perfil" para confirmarla.'
+          );
+        } else {
+          setDraftProudPhotoUrl(publicUrl);
+          onShowSnackbar(
+            'Foto de logro personal subida. Pulsa "Guardar perfil" para confirmarla.'
+          );
+        }
+      } catch (err: unknown) {
+        onShowSnackbar(
+          `Error de red al subir la fotografía: ${getErrorMessage(err)}`,
+          'error'
+        );
+      } finally {
+        setUploadingUnlockableSlot(null);
+        e.target.value = '';
+      }
+    },
+    [
+      currentUserId,
+      currentProfile,
+      draftMedia,
+      draftFavoritePhotoUrl,
+      draftProudPhotoUrl,
+      markProfileDirty,
+      onShowSnackbar,
+    ]
+  );
+
+  // Descartar cambios no guardados: limpia únicamente subidas temporales sin borrar ningún archivo ya guardado
+  const handleDiscardProfileChanges = useCallback(async () => {
+    if (!currentProfile) return;
+
+    if (currentUserId && stagedUploadsRef.current.size > 0) {
+      const stagedToCleanup = computeStagedPathsToCleanupOnDiscard({
+        userId: currentUserId,
+        persistedBaseline: {
+          mediaUrls: currentProfile.media_urls,
+          favoritePhotoUrl: currentProfile.favorite_photo_url ?? null,
+          proudPhotoUrl: currentProfile.proud_photo_url ?? null,
+        },
+        stagedUrlsDuringEdit: Array.from(stagedUploadsRef.current),
+        bucketName: MEDIA_BUCKET_NAME,
+      });
+
+      if (stagedToCleanup.length > 0) {
+        try {
+          await supabase.storage.from(MEDIA_BUCKET_NAME).remove(stagedToCleanup);
+        } catch {
+          // Limpieza best-effort de archivos temporales descartados
+        }
+      }
+    }
+
+    stagedUploadsRef.current.clear();
+    isProfileDirtyRef.current = false;
+    setHasUnsavedProfileChanges(false);
+    setShowCustomCityForm(false);
+
+    setDraftName(currentProfile.full_name || '');
+    setDraftBio(currentProfile.bio || '');
+    setDraftCityId(currentProfile.city_id ?? null);
+    const hydratedOwn =
+      currentProfile.disciplines_profile &&
+      currentProfile.disciplines_profile.length > 0
+        ? currentProfile.disciplines_profile
+        : buildLegacyDisciplinesFromInstruments(
+            currentProfile.instruments,
+            currentProfile.level
+          );
+    setDraftOwnDisciplines(hydratedOwn);
+    setDraftSeekingDisciplines(currentProfile.seeking_disciplines ?? []);
+    setDraftGenres(
+      hasSelectedMusicDiscipline(hydratedOwn) ? currentProfile.genres : []
+    );
+    setDraftMedia(currentProfile.media_urls);
+    setDraftFavoritePhotoUrl(currentProfile.favorite_photo_url || '');
+    setDraftProudPhotoUrl(currentProfile.proud_photo_url || '');
+    setDraftProudPhotoCaption(currentProfile.proud_photo_caption || '');
+    setDraftCulturalCategory(
+      currentProfile.favorite_cultural_work?.category || 'Canción'
+    );
+    setDraftCulturalTitle(currentProfile.favorite_cultural_work?.title || '');
+    setDraftCulturalNote(currentProfile.favorite_cultural_work?.note || '');
+    setDraftContactInstagram(currentProfile.external_contacts?.instagram || '');
+    setDraftContactWhatsapp(currentProfile.external_contacts?.whatsapp || '');
+    setDraftContactTelegram(currentProfile.external_contacts?.telegram || '');
+    setDraftContactOtherLabel(
+      currentProfile.external_contacts?.other_label || ''
+    );
+    setDraftContactOtherValue(
+      currentProfile.external_contacts?.other_value || ''
+    );
+
+    if (currentProfile.cities_spain) {
+      setCitySearchQuery(formatCityLabel(currentProfile.cities_spain));
+    } else if (currentProfile.city_id) {
+      const matchedCity = citiesCatalog.find(
+        (c) => c.id === currentProfile.city_id
+      );
+      setCitySearchQuery(matchedCity ? formatCityLabel(matchedCity) : '');
+    } else {
+      setCitySearchQuery('');
+    }
+
+    onShowSnackbar(
+      'Cambios descartados. Tus archivos guardados permanecen intactos.'
+    );
+  }, [currentProfile, currentUserId, citiesCatalog, onShowSnackbar]);
+
+  const handleSaveProfile = useCallback(
+    async (e: React.FormEvent<HTMLFormElement>) => {
+      e.preventDefault();
+      if (!currentUserId) return;
+
+      if (!draftName.trim()) {
+        onShowSnackbar('El nombre no puede estar vacío.', 'error');
+        return;
+      }
+
+      const persistedBeforeSave = {
+        mediaUrls: currentProfile?.media_urls ?? [],
+        favoritePhotoUrl: currentProfile?.favorite_photo_url ?? null,
+        proudPhotoUrl: currentProfile?.proud_photo_url ?? null,
+      };
+
+      setSavingProfile(true);
+      try {
+        const normalizedOwnDisciplines = normalizeDisciplineSelections(
+          draftOwnDisciplines,
+          'profile'
+        );
+        const normalizedSeekingDisciplines = normalizeDisciplineSelections(
+          draftSeekingDisciplines,
+          'seeking'
+        );
+        const derivedLegacyMusic = deriveLegacyMusicFieldsFromDisciplines(
+          normalizedOwnDisciplines
+        );
+        const coherentGenres: GenreType[] = hasSelectedMusicDiscipline(
+          normalizedOwnDisciplines
+        )
+          ? draftGenres
+          : [];
+
+        const normalizedFavoritePhoto = draftFavoritePhotoUrl.trim() || null;
+        const normalizedProudPhoto = draftProudPhotoUrl.trim() || null;
+        const normalizedProudCaption = draftProudPhotoCaption.trim() || null;
+        const normalizedCulturalWork: CulturalWorkInfo | null =
+          draftCulturalTitle.trim()
+            ? {
+                category: draftCulturalCategory,
+                title: draftCulturalTitle.trim(),
+                ...(draftCulturalNote.trim()
+                  ? { note: draftCulturalNote.trim() }
+                  : {}),
+              }
+            : null;
+        const normalizedExternalContacts: ExternalContactLinks | null =
+          normalizeExternalContacts({
+            instagram: draftContactInstagram,
+            whatsapp: draftContactWhatsapp,
+            telegram: draftContactTelegram,
+            other_label: draftContactOtherLabel,
+            other_value: draftContactOtherValue,
+          });
+
+        const fullPayload: ProfileUpsertPayload = {
+          id: currentUserId,
+          full_name: draftName.trim(),
+          bio: draftBio.trim(),
+          level: derivedLegacyMusic.level,
+          city_id: draftCityId,
+          instruments: derivedLegacyMusic.instruments,
+          genres: coherentGenres,
+          media_urls: draftMedia,
+          favorite_photo_url: normalizedFavoritePhoto,
+          proud_photo_url: normalizedProudPhoto,
+          proud_photo_caption: normalizedProudCaption,
+          favorite_cultural_work: normalizedCulturalWork,
+          external_contacts: normalizedExternalContacts,
+          disciplines_profile: normalizedOwnDisciplines,
+          seeking_disciplines: normalizedSeekingDisciplines,
+          updated_at: new Date().toISOString(),
+        };
+
+        const { error } = await supabase.from('profiles').upsert(fullPayload);
+
+        if (error) {
+          onShowSnackbar(
+            `Error al guardar el perfil: ${error.message}`,
+            'error'
+          );
+          return;
+        }
+
+        // Solo TRAS confirmar la persistencia en PostgreSQL limpiamos en Storage
+        // las imágenes obsoletas que ya no estén referenciadas por el perfil guardado.
+        const pathsToDelete = computeStoragePathsToDeleteAfterSave({
+          userId: currentUserId,
+          persistedBeforeSave,
+          persistedAfterSave: {
+            mediaUrls: draftMedia,
+            favoritePhotoUrl: normalizedFavoritePhoto,
+            proudPhotoUrl: normalizedProudPhoto,
+          },
+          stagedUrlsDuringEdit: Array.from(stagedUploadsRef.current),
+          bucketName: MEDIA_BUCKET_NAME,
+        });
+
+        if (pathsToDelete.length > 0) {
+          try {
+            const { error: cleanupError } = await supabase.storage
+              .from(MEDIA_BUCKET_NAME)
+              .remove(pathsToDelete);
+            if (cleanupError) {
+              console.warn(
+                'No se pudieron limpiar archivos obsoletos en Storage tras guardar:',
+                cleanupError.message
+              );
+            }
+          } catch {
+            // Limpieza diferida best-effort sin afectar al perfil ya guardado
+          }
+        }
+
+        stagedUploadsRef.current.clear();
+        const refreshed = await onRefreshProfile(currentUserId);
+        if (refreshed) {
+          isProfileDirtyRef.current = false;
+          setHasUnsavedProfileChanges(false);
+        }
+        onShowSnackbar(
+          'Perfil, disciplinas y recompensas guardados correctamente.'
+        );
+      } catch (err: unknown) {
+        onShowSnackbar(
+          `Error de red al guardar el perfil: ${getErrorMessage(err)}`,
+          'error'
+        );
+      } finally {
+        setSavingProfile(false);
+      }
+    },
+    [
+      currentUserId,
+      currentProfile,
+      draftName,
+      draftBio,
+      draftCityId,
+      draftOwnDisciplines,
+      draftSeekingDisciplines,
+      draftGenres,
+      draftMedia,
+      draftFavoritePhotoUrl,
+      draftProudPhotoUrl,
+      draftProudPhotoCaption,
+      draftCulturalCategory,
+      draftCulturalTitle,
+      draftCulturalNote,
+      draftContactInstagram,
+      draftContactWhatsapp,
+      draftContactTelegram,
+      draftContactOtherLabel,
+      draftContactOtherValue,
+      onRefreshProfile,
+      onShowSnackbar,
+    ]
+  );
+
+  // Búsqueda escalable de municipios españoles en servidor (RPC `search_cities_spain`)
+  useEffect(() => {
+    if (!showCityDropdown) return;
+    const trimmed = citySearchQuery.trim();
+    if (trimmed.length < 2) {
+      setRemoteCities([]);
+      setSearchingCities(false);
+      return;
+    }
+
+    let isActive = true;
+    const timer = window.setTimeout(async () => {
+      setSearchingCities(true);
+      try {
+        const results = await searchSpainCities(trimmed, 40);
+        if (!isActive) return;
+        setRemoteCities(results);
+        if (results.length > 0) {
+          onUpdateCitiesCatalog((prev) => {
+            const byId = new Map(prev.map((c) => [c.id, c]));
+            let changed = false;
+            results.forEach((city) => {
+              if (!byId.has(city.id)) {
+                byId.set(city.id, city);
+                changed = true;
+              }
+            });
+            return changed ? Array.from(byId.values()) : prev;
+          });
+        }
+      } catch {
+        // Si la búsqueda remota falla temporalmente, el filtrado local sigue funcionando
+      } finally {
+        if (isActive) {
+          setSearchingCities(false);
+        }
+      }
+    }, 220);
+
+    return () => {
+      isActive = false;
+      window.clearTimeout(timer);
+    };
+  }, [showCityDropdown, citySearchQuery, onUpdateCitiesCatalog]);
+
+  // Alta validada de cualquier municipio español adicional en `cities_spain`
+  const handleRegisterCustomMunicipality = useCallback(async () => {
+    const cleanName = customCityName.trim();
+    if (cleanName.length < 2) {
+      onShowSnackbar(
+        'Escribe el nombre del municipio español (mínimo 2 caracteres).',
+        'error'
+      );
+      return;
+    }
+
+    setRegisteringCustomCity(true);
+    try {
+      const createdCity = await registerSpainMunicipality({
+        name: cleanName,
+        province: customCityProvince,
+      });
+
+      onUpdateCitiesCatalog((prev) =>
+        prev.some((c) => c.id === createdCity.id)
+          ? prev
+          : [...prev, createdCity].sort((a, b) => a.name.localeCompare(b.name))
+      );
+      markProfileDirty();
+      setDraftCityId(createdCity.id);
+      setCitySearchQuery(formatCityLabel(createdCity));
+      setShowCustomCityForm(false);
+      setShowCityDropdown(false);
+      setCustomCityName('');
+      onShowSnackbar(
+        `Municipio ${formatCityLabel(createdCity)} seleccionado. Pulsa "Guardar perfil" para confirmarlo.`
+      );
+    } catch (err: unknown) {
+      onShowSnackbar(
+        `No se pudo añadir el municipio: ${getErrorMessage(err)}`,
+        'error'
+      );
+    } finally {
+      setRegisteringCustomCity(false);
+    }
+  }, [
+    customCityName,
+    customCityProvince,
+    markProfileDirty,
+    onShowSnackbar,
+    onUpdateCitiesCatalog,
+  ]);
+
+  // Filtrado del Autocomplete predictivo de Ciudad sobre `cities_spain` (insensible a tildes)
+  const filteredCities = useMemo<CitySpain[]>(() => {
+    const mergedMap = new Map<number, CitySpain>();
+    citiesCatalog.forEach((c) => mergedMap.set(c.id, c));
+    remoteCities.forEach((c) => mergedMap.set(c.id, c));
+    const merged = Array.from(mergedMap.values());
+
+    const q = normalizeSpanishSearchText(citySearchQuery);
+    if (!q) return merged.slice(0, 60);
+
+    return merged
+      .filter(
+        (c) =>
+          normalizeSpanishSearchText(c.name).includes(q) ||
+          normalizeSpanishSearchText(c.province).includes(q) ||
+          normalizeSpanishSearchText(formatCityLabel(c)).includes(q)
+      )
+      .sort((a, b) => {
+        const aName = normalizeSpanishSearchText(a.name);
+        const bName = normalizeSpanishSearchText(b.name);
+        const aPrefix = aName.startsWith(q) ? 0 : 1;
+        const bPrefix = bName.startsWith(q) ? 0 : 1;
+        if (aPrefix !== bPrefix) return aPrefix - bPrefix;
+        return a.name.localeCompare(b.name, 'es');
+      })
+      .slice(0, 60);
+  }, [citiesCatalog, remoteCities, citySearchQuery]);
+
+  // Datos actuales para el modal "Ver vista previa del perfil"
+  const previewProfileItem = useMemo<DiscoveryFeedItem>(() => {
+    const cityObj = citiesCatalog.find((c) => c.id === draftCityId);
+    return {
+      id: currentUserId || 'preview',
+      full_name: draftName.trim() || 'Sin nombre',
+      bio: draftBio.trim(),
+      level: derivedDraftLegacyMusic.level,
+      city_id: draftCityId,
+      city_name: cityObj ? cityObj.name : 'España',
+      province: cityObj ? cityObj.province : null,
+      instruments: derivedDraftLegacyMusic.instruments,
+      genres: effectiveDraftGenres,
+      media_urls: draftMedia,
+      disciplines_profile: draftOwnDisciplines,
+      seeking_disciplines: draftSeekingDisciplines,
+      distance_km: cityObj ? 0.0 : null,
+    };
+  }, [
+    currentUserId,
+    draftName,
+    draftBio,
+    derivedDraftLegacyMusic,
+    draftCityId,
+    citiesCatalog,
+    effectiveDraftGenres,
+    draftMedia,
+    draftOwnDisciplines,
+    draftSeekingDisciplines,
+  ]);
+
+  return {
+    draftName,
+    setDraftName,
+    draftBio,
+    setDraftBio,
+    draftCityId,
+    setDraftCityId,
+    citySearchQuery,
+    setCitySearchQuery,
+    showCityDropdown,
+    setShowCityDropdown,
+    searchingCities,
+    showCustomCityForm,
+    setShowCustomCityForm,
+    customCityName,
+    setCustomCityName,
+    customCityProvince,
+    setCustomCityProvince,
+    registeringCustomCity,
+    hasUnsavedProfileChanges,
+    draftOwnDisciplines,
+    draftSeekingDisciplines,
+    draftGenres,
+    setDraftGenres,
+    draftMedia,
+    draftFavoritePhotoUrl,
+    setDraftFavoritePhotoUrl,
+    draftProudPhotoUrl,
+    setDraftProudPhotoUrl,
+    draftProudPhotoCaption,
+    setDraftProudPhotoCaption,
+    draftCulturalCategory,
+    setDraftCulturalCategory,
+    draftCulturalTitle,
+    setDraftCulturalTitle,
+    draftCulturalNote,
+    setDraftCulturalNote,
+    draftContactInstagram,
+    setDraftContactInstagram,
+    draftContactWhatsapp,
+    setDraftContactWhatsapp,
+    draftContactTelegram,
+    setDraftContactTelegram,
+    draftContactOtherLabel,
+    setDraftContactOtherLabel,
+    draftContactOtherValue,
+    setDraftContactOtherValue,
+    uploadingUnlockableSlot,
+    savingProfile,
+    uploadingMedia,
+    fileInputRef,
+    favoritePhotoInputRef,
+    proudPhotoInputRef,
+    cityDropdownContainerRef,
+    derivedDraftLegacyMusic,
+    hasDraftMusicDiscipline,
+    effectiveDraftGenres,
+    filteredCities,
+    previewProfileItem,
+    markProfileDirty,
+    resetEditorSessionState,
+    handleChangeDraftOwnDisciplines,
+    handleChangeDraftSeekingDisciplines,
+    handleFileUpload,
+    handleRemoveMediaItem,
+    handleClearUnlockablePhoto,
+    handleUploadUnlockablePhoto,
+    handleDiscardProfileChanges,
+    handleSaveProfile,
+    handleRegisterCustomMunicipality,
+  };
+}
+
+export type ProfileEditorController = ReturnType<typeof useProfileEditor>;

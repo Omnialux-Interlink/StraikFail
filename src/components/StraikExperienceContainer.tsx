@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -43,13 +43,30 @@ import {
   normalizeSelectedPair,
 } from '../lib/sharedChoiceEngine';
 import { useStraikExperience } from '../hooks/useStraikExperience';
-import { PrivateWordTetrisGame } from './games/PrivateWordTetrisGame';
-import { ImageWordAssociationGame } from './games/ImageWordAssociationGame';
-import { ImpostorGame } from './games/ImpostorGame';
-import { SharedChoiceStage } from './games/SharedChoiceStage';
 import { StraikUnlockablesVault } from './StraikUnlockablesVault';
 import { MatchRecord, UserProfile } from '../types/models';
 import { StraikStageNumber } from '../types/straikExperience';
+
+const PrivateWordTetrisGame = React.lazy(() =>
+  import('./games/PrivateWordTetrisGame').then((m) => ({
+    default: m.PrivateWordTetrisGame,
+  }))
+);
+const ImageWordAssociationGame = React.lazy(() =>
+  import('./games/ImageWordAssociationGame').then((m) => ({
+    default: m.ImageWordAssociationGame,
+  }))
+);
+const ImpostorGame = React.lazy(() =>
+  import('./games/ImpostorGame').then((m) => ({
+    default: m.ImpostorGame,
+  }))
+);
+const SharedChoiceStage = React.lazy(() =>
+  import('./games/SharedChoiceStage').then((m) => ({
+    default: m.SharedChoiceStage,
+  }))
+);
 
 interface StraikExperienceContainerProps {
   match: MatchRecord;
@@ -482,56 +499,68 @@ export const StraikExperienceContainer: React.FC<
       );
     }
 
+    const stageLoadingFallback = (
+      <div className="flex items-center justify-center min-h-[260px] rounded-2xl bg-[#0F0F13] border border-[#2A2A35] p-8">
+        <Loader2 className="w-7 h-7 text-[#00E5FF] animate-spin" />
+      </div>
+    );
+
     // ETAPA 1: TETRIS DE PALABRAS PRIVADAS
     if (viewedStage === 1 && stage1GameState) {
       return (
-        <PrivateWordTetrisGame
-          gameState={stage1GameState}
-          currentUserId={currentUserId}
-          partnerId={partnerId}
-          partnerName={match.partner.full_name}
-          ownPieceNames={stage1PieceNames}
-          submitting={submitting}
-          onSavePrivateNames={handleStage1SavePrivateNames}
-          onUpdateGameState={handleStage1UpdateGameState}
-          onFinishGame={handleStage1FinishGame}
-        />
+        <Suspense fallback={stageLoadingFallback}>
+          <PrivateWordTetrisGame
+            gameState={stage1GameState}
+            currentUserId={currentUserId}
+            partnerId={partnerId}
+            partnerName={match.partner.full_name}
+            ownPieceNames={stage1PieceNames}
+            submitting={submitting}
+            onSavePrivateNames={handleStage1SavePrivateNames}
+            onUpdateGameState={handleStage1UpdateGameState}
+            onFinishGame={handleStage1FinishGame}
+          />
+        </Suspense>
       );
     }
 
     // ETAPA 2: ASOCIACIÓN DE IMÁGENES Y PALABRAS
     if (viewedStage === 2 && stage2GameState && ensuredStage2Private) {
       return (
-        <ImageWordAssociationGame
-          gameState={stage2GameState}
-          privateState={ensuredStage2Private.state}
-          currentUserId={currentUserId}
-          partnerName={match.partner.full_name}
-          submitting={submitting}
-          onPublishClue={handleStage2PublishClue}
-          onSubmitGuess={handleStage2SubmitGuess}
-          onResolveRound={handleStage2ResolveRound}
-          onAdvanceRound={handleStage2AdvanceRound}
-          onFinishGame={handleStage2FinishGame}
-        />
+        <Suspense fallback={stageLoadingFallback}>
+          <ImageWordAssociationGame
+            gameState={stage2GameState}
+            privateState={ensuredStage2Private.state}
+            currentUserId={currentUserId}
+            partnerName={match.partner.full_name}
+            submitting={submitting}
+            onPublishClue={handleStage2PublishClue}
+            onSubmitGuess={handleStage2SubmitGuess}
+            onResolveRound={handleStage2ResolveRound}
+            onAdvanceRound={handleStage2AdvanceRound}
+            onFinishGame={handleStage2FinishGame}
+          />
+        </Suspense>
       );
     }
 
     // ETAPA 3: EL IMPOSTOR
     if (viewedStage === 3 && stage3GameState && ensuredStage3Private) {
       return (
-        <ImpostorGame
-          gameState={stage3GameState}
-          privateState={ensuredStage3Private.state}
-          currentUserId={currentUserId}
-          partnerName={match.partner.full_name}
-          submitting={submitting}
-          onPublishWords={handleStage3PublishWords}
-          onSubmitAccusation={handleStage3SubmitAccusation}
-          onResolveTurn={handleStage3ResolveTurn}
-          onStartTurn2={handleStage3StartTurn2}
-          onFinishGame={handleStage3FinishGame}
-        />
+        <Suspense fallback={stageLoadingFallback}>
+          <ImpostorGame
+            gameState={stage3GameState}
+            privateState={ensuredStage3Private.state}
+            currentUserId={currentUserId}
+            partnerName={match.partner.full_name}
+            submitting={submitting}
+            onPublishWords={handleStage3PublishWords}
+            onSubmitAccusation={handleStage3SubmitAccusation}
+            onResolveTurn={handleStage3ResolveTurn}
+            onStartTurn2={handleStage3StartTurn2}
+            onFinishGame={handleStage3FinishGame}
+          />
+        </Suspense>
       );
     }
 
@@ -552,22 +581,24 @@ export const StraikExperienceContainer: React.FC<
           : null;
 
       return (
-        <SharedChoiceStage
-          stageNumber={viewedStage}
-          gameState={choiceState}
-          currentUserId={currentUserId}
-          partnerId={partnerId}
-          partnerName={match.partner.full_name}
-          ownSavedPair={ownSavedPair}
-          ownSavedTiebreakPick={ownSavedTiebreakPick}
-          submitting={submitting}
-          onSubmitPhase1Pair={(pair) =>
-            handleSharedChoicePhase1Submit(viewedStage, pair)
-          }
-          onSubmitPhase2Tiebreak={(pick) =>
-            handleSharedChoicePhase2Submit(viewedStage, pick)
-          }
-        />
+        <Suspense fallback={stageLoadingFallback}>
+          <SharedChoiceStage
+            stageNumber={viewedStage}
+            gameState={choiceState}
+            currentUserId={currentUserId}
+            partnerId={partnerId}
+            partnerName={match.partner.full_name}
+            ownSavedPair={ownSavedPair}
+            ownSavedTiebreakPick={ownSavedTiebreakPick}
+            submitting={submitting}
+            onSubmitPhase1Pair={(pair) =>
+              handleSharedChoicePhase1Submit(viewedStage, pair)
+            }
+            onSubmitPhase2Tiebreak={(pick) =>
+              handleSharedChoicePhase2Submit(viewedStage, pick)
+            }
+          />
+        </Suspense>
       );
     }
 

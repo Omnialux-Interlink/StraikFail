@@ -52,5 +52,31 @@ Plataforma web progresiva (PWA) con interfaz oscura de alto contraste para conec
 - `npm run dev`: inicia Vite en modo desarrollo en el puerto `3000`.
 - `npm run build`: genera el paquete de producción y el service worker PWA en `dist/`.
 - `npm run preview`: previsualiza el build de producción localmente.
-- `npm run lint`: valida el tipado estricto de TypeScript (`tsc --noEmit`).
+- `npm run typecheck`: valida el tipado estricto de TypeScript (`tsc --noEmit`).
+- `npm run lint`: ejecuta ESLint sobre el proyecto (`eslint .`).
+- `npm run test`: ejecuta la suite de pruebas unitarias y de auditoría SQL (`vitest run`).
 - `npm run clean`: elimina artefactos generados (`dist/` y `dev-dist/`).
+
+## Seguridad en Supabase (Vault, rotación y verificación SQL)
+
+- **Clave AES-256 opcional en Supabase Vault**: `private_security.get_straik_secrets_key()` resuelve la clave en orden de prioridad:
+  1. Secreto `straik_secrets_encryption_key` en **Supabase Vault** (`vault.decrypted_secrets`), si la extensión está habilitada.
+  2. Parámetro de base de datos `app.settings.straik_secrets_key`.
+  3. Fallback interno en `private_security.encryption_keys`.
+
+  Para crear el secreto opcional en Supabase Vault desde el SQL Editor (o desde **Project Settings → Vault**):
+
+  ```sql
+  SELECT vault.create_secret('<clave-aleatoria-de-al-menos-32-caracteres>', 'straik_secrets_encryption_key');
+  ```
+
+  Si necesitas rotar la clave en producción, ejecuta `SELECT private_security.rotate_straik_secrets_key('<nueva-clave-32+-caracteres>');` como rol administrativo (`postgres` / `service_role`) y actualiza también `straik_secrets_encryption_key` en Supabase Vault si lo utilizas.
+
+- **Verificación en vivo de RLS, cifrado y RPCs**: ejecuta `supabase/verify_security.sql` en el **SQL Editor** de Supabase o mediante `psql`:
+
+  ```bash
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/verify_security.sql
+  ```
+
+  El script se ejecuta íntegramente dentro de `BEGIN; ... ROLLBACK;` (sin dejar datos residuales) y valida permisos de columna en `profiles`, bloqueo de escrituras directas en `straik_experiences`, aislamiento y cifrado en reposo de `straik_stage_secrets`, no filtración previa en `reveal_straik_stage` y bloqueo de salto de etapas en `advance_straik_stage`.
+
