@@ -55,15 +55,8 @@ export async function fetchOwnPrivateProfileData(): Promise<OwnPrivateProfileDat
       : undefined;
 
   return {
-    favorite_photo_url:
-      typeof row?.favorite_photo_url === 'string' &&
-      row.favorite_photo_url.trim()
-        ? row.favorite_photo_url.trim()
-        : null,
-    proud_photo_url:
-      typeof row?.proud_photo_url === 'string' && row.proud_photo_url.trim()
-        ? row.proud_photo_url.trim()
-        : null,
+    favorite_photo_url: sanitizeSafeHttpUrl(row?.favorite_photo_url),
+    proud_photo_url: sanitizeSafeHttpUrl(row?.proud_photo_url),
     proud_photo_caption:
       typeof row?.proud_photo_caption === 'string' &&
       row.proud_photo_caption.trim()
@@ -103,14 +96,8 @@ export async function fetchStraikUnlockedPartnerRewards(
 
   return {
     partner_id: row.partner_id,
-    favorite_photo_url:
-      typeof row.favorite_photo_url === 'string' && row.favorite_photo_url.trim()
-        ? row.favorite_photo_url.trim()
-        : null,
-    proud_photo_url:
-      typeof row.proud_photo_url === 'string' && row.proud_photo_url.trim()
-        ? row.proud_photo_url.trim()
-        : null,
+    favorite_photo_url: sanitizeSafeHttpUrl(row.favorite_photo_url),
+    proud_photo_url: sanitizeSafeHttpUrl(row.proud_photo_url),
     proud_photo_caption:
       typeof row.proud_photo_caption === 'string' &&
       row.proud_photo_caption.trim()
@@ -213,13 +200,20 @@ export function normalizeExternalContacts(
   };
 }
 
-function isSafeHttpUrl(value: string): boolean {
+export function isSafeHttpUrl(value: string): boolean {
   try {
     const parsed = new URL(value);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
   } catch {
     return false;
   }
+}
+
+export function sanitizeSafeHttpUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  return isSafeHttpUrl(trimmed) ? trimmed : null;
 }
 
 export function formatExternalContactChannels(
@@ -743,14 +737,8 @@ export function normalizeUserProfile(raw: UserProfile): UserProfile {
     instruments: Array.isArray(raw.instruments) ? raw.instruments : [],
     genres: Array.isArray(raw.genres) ? raw.genres : [],
     media_urls: Array.isArray(raw.media_urls) ? raw.media_urls : [],
-    favorite_photo_url:
-      typeof raw.favorite_photo_url === 'string' && raw.favorite_photo_url.trim()
-        ? raw.favorite_photo_url.trim()
-        : null,
-    proud_photo_url:
-      typeof raw.proud_photo_url === 'string' && raw.proud_photo_url.trim()
-        ? raw.proud_photo_url.trim()
-        : null,
+    favorite_photo_url: sanitizeSafeHttpUrl(raw.favorite_photo_url),
+    proud_photo_url: sanitizeSafeHttpUrl(raw.proud_photo_url),
     proud_photo_caption:
       typeof raw.proud_photo_caption === 'string' &&
       raw.proud_photo_caption.trim()

@@ -7,6 +7,7 @@ import {
   formatCityLabel,
   getErrorMessage,
   hasSelectedMusicDiscipline,
+  isSafeHttpUrl,
   normalizeDisciplineSelections,
   normalizeExternalContacts,
   resolveMediaTypeFromMime,
@@ -736,6 +737,16 @@ export function useProfileEditor({
 
         const normalizedFavoritePhoto = draftFavoritePhotoUrl.trim() || null;
         const normalizedProudPhoto = draftProudPhotoUrl.trim() || null;
+        if (
+          (normalizedFavoritePhoto && !isSafeHttpUrl(normalizedFavoritePhoto)) ||
+          (normalizedProudPhoto && !isSafeHttpUrl(normalizedProudPhoto))
+        ) {
+          onShowSnackbar(
+            'Las URLs de tus fotos desbloqueables deben empezar por http:// o https://.',
+            'error'
+          );
+          return;
+        }
         const normalizedProudCaption = draftProudPhotoCaption.trim() || null;
         const normalizedCulturalWork: CulturalWorkInfo | null =
           draftCulturalTitle.trim()

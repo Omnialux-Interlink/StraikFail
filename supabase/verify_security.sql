@@ -107,6 +107,35 @@ BEGIN
     END IF;
 
     -- ------------------------------------------------------------------------
+    -- 0. Permisos positivos de mínimo privilegio (evita `permission denied for table user_blocks`)
+    -- ------------------------------------------------------------------------
+    PERFORM COUNT(*) FROM public.user_blocks;
+    PERFORM COUNT(*) FROM public.cities_spain;
+    PERFORM COUNT(*) FROM public.swipes;
+    PERFORM COUNT(*) FROM public.matches;
+    PERFORM COUNT(*) FROM public.straik_experiences;
+    PERFORM COUNT(*) FROM public.straik_plan_proposals;
+    PERFORM id, full_name FROM public.profiles WHERE id = v_user_a;
+
+    UPDATE public.profiles
+    SET bio = 'Verificacion RLS'
+    WHERE id = v_user_a;
+
+    -- Verificar que authenticated NO puede insertar matches ni ciudades directamente
+    v_blocked := FALSE;
+    BEGIN
+        EXECUTE 'INSERT INTO public.matches (user1_id, user2_id) VALUES ($1, $2)'
+        USING v_user_a, v_user_b;
+    EXCEPTION
+        WHEN insufficient_privilege THEN
+            v_blocked := TRUE;
+    END;
+    IF NOT v_blocked THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO DE SEGURIDAD [0]: authenticated pudo insertar directamente en public.matches.';
+    END IF;
+
+    -- ------------------------------------------------------------------------
     -- 1. Permisos de columna en public.profiles (external_contacts bloqueado)
     -- ------------------------------------------------------------------------
     v_blocked := FALSE;

@@ -263,8 +263,12 @@ export const ProfileEditorView: React.FC<ProfileEditorViewProps> = ({
               value={citySearchQuery}
               onFocus={() => setShowCityDropdown(true)}
               onChange={(e) => {
+                const nextValue = e.target.value;
                 markProfileDirty();
-                setCitySearchQuery(e.target.value);
+                setCitySearchQuery(nextValue);
+                if (!nextValue.trim()) {
+                  setDraftCityId(null);
+                }
                 setShowCityDropdown(true);
               }}
               placeholder="Escribe para buscar cualquier municipio o provincia (ej. Zaragoza, Vigo, Alcoy...)"

@@ -1126,9 +1126,16 @@ BEGIN
         RAISE EXCEPTION 'Debes iniciar sesión para eliminar tu cuenta.';
     END IF;
 
-    DELETE FROM storage.objects
-    WHERE bucket_id = 'profile-media'
-      AND (storage.foldername(name))[1] = v_uid::text;
+    -- Limpieza best-effort en storage.objects para entornos sin storage.protect_delete.
+    -- El cliente también elimina los objetos mediante la Storage API antes de invocar esta RPC.
+    BEGIN
+        DELETE FROM storage.objects
+        WHERE bucket_id = 'profile-media'
+          AND (storage.foldername(name))[1] = v_uid::text;
+    EXCEPTION
+        WHEN OTHERS THEN
+            NULL;
+    END;
 
     DELETE FROM auth.users
     WHERE id = v_uid;
@@ -1145,6 +1152,8 @@ ALTER TABLE public.swipes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.matches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_blocks ENABLE ROW LEVEL SECURITY;
 
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+
 -- Políticas cities_spain (lectura pública/autenticada; inserciones solo vía RPC validada)
 DROP POLICY IF EXISTS "Cities readable by everyone" ON public.cities_spain;
 CREATE POLICY "Cities readable by everyone"
@@ -1152,7 +1161,8 @@ CREATE POLICY "Cities readable by everyone"
     TO anon, authenticated
     USING (true);
 
-REVOKE INSERT, UPDATE, DELETE ON public.cities_spain FROM anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE ON TABLE public.cities_spain FROM anon, authenticated;
+GRANT SELECT ON TABLE public.cities_spain TO anon, authenticated;
 
 -- Políticas profiles (visibles para autenticados sin bloqueo bidireccional; editables solo por su dueño)
 DROP POLICY IF EXISTS "Profiles viewable by authenticated users" ON public.profiles;
@@ -1172,7 +1182,8 @@ CREATE POLICY "Profiles viewable by authenticated users"
 -- Los datos privados y desbloqueables (`favorite_photo_url`, `proud_photo_url`,
 -- `proud_photo_caption`, `favorite_cultural_work`, `external_contacts` y `seeking_disciplines`)
 -- NO son legibles mediante SELECT directo ni PostgREST.
-REVOKE SELECT ON public.profiles FROM anon, authenticated;
+REVOKE ALL ON TABLE public.profiles FROM anon;
+REVOKE SELECT ON TABLE public.profiles FROM anon, authenticated;
 GRANT SELECT (
     id,
     full_name,
@@ -1184,8 +1195,8 @@ GRANT SELECT (
     media_urls,
     disciplines_profile,
     updated_at
-) ON public.profiles TO authenticated;
-GRANT INSERT, UPDATE, DELETE ON public.profiles TO authenticated;
+) ON TABLE public.profiles TO authenticated;
+GRANT INSERT, UPDATE, DELETE ON TABLE public.profiles TO authenticated;
 
 -- RPC segura para que el usuario autenticado lea únicamente sus propios campos privados/desbloqueables en el editor de perfil
 CREATE OR REPLACE FUNCTION public.get_own_private_profile_data()
@@ -1264,6 +1275,11 @@ CREATE POLICY "Users can delete own profile"
     TO authenticated
     USING (auth.uid() = id);
 
+-- Permisos explícitos de mínimo privilegio en swipes, matches y user_blocks
+REVOKE ALL ON TABLE public.swipes FROM anon;
+REVOKE DELETE ON TABLE public.swipes FROM authenticated;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.swipes TO authenticated;
+
 -- Políticas swipes
 DROP POLICY IF EXISTS "Users can view own swipes" ON public.swipes;
 CREATE POLICY "Users can view own swipes"
@@ -1284,6 +1300,12 @@ CREATE POLICY "Users can update own swipes"
     USING (auth.uid() = swiper_id)
     WITH CHECK (auth.uid() = swiper_id);
 
+-- matches: los Straiks solo se crean vía trigger SECURITY DEFINER handle_new_swipe
+REVOKE ALL ON TABLE public.matches FROM anon;
+REVOKE INSERT, UPDATE ON TABLE public.matches FROM authenticated;
+GRANT SELECT, DELETE ON TABLE public.matches TO authenticated;
+ALTER TABLE public.matches REPLICA IDENTITY FULL;
+
 -- Políticas matches
 DROP POLICY IF EXISTS "Users can view own matches" ON public.matches;
 CREATE POLICY "Users can view own matches"
@@ -1303,6 +1325,10 @@ CREATE POLICY "Users can delete own matches"
     ON public.matches FOR DELETE
     TO authenticated
     USING (auth.uid() = user1_id OR auth.uid() = user2_id);
+
+-- user_blocks: requerido tanto por consultas del cliente como por las subconsultas RLS de otras tablas
+REVOKE ALL ON TABLE public.user_blocks FROM anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.user_blocks TO authenticated;
 
 -- Políticas user_blocks
 DROP POLICY IF EXISTS "Users can view blocks involving them" ON public.user_blocks;
@@ -2511,7 +2537,7 @@ BEGIN
         IF v_secret_count < 2 OR (
             jsonb_array_length(COALESCE(v_existing_assoc -> 'completedRounds', '[]'::jsonb)) < 1
             AND NOT (
-                COALESCE(v_existing_assoc ->> 'turnStep', '') IN ('guess_photo', 'confirm_reveal', 'round_result')
+                COALESCE(v_existing_assoc ->> 'turnStep', '') IN ('guess_photo', 'confirm_reveal', 'round_summary', 'round_result')
                 AND NULLIF(btrim(COALESCE(v_existing_assoc ->> 'publishedClueWord', '')), '') IS NOT NULL
             )
         ) THEN
@@ -2536,7 +2562,7 @@ BEGIN
         IF v_secret_count < 2 OR (
             jsonb_array_length(COALESCE(v_existing_impostor -> 'completedTurns', '[]'::jsonb)) < 1
             AND NOT (
-                COALESCE(v_existing_impostor ->> 'turnStep', '') IN ('guess_character', 'confirm_reveal', 'turn_result')
+                COALESCE(v_existing_impostor ->> 'turnStep', '') IN ('guess_character', 'confirm_reveal', 'turn_summary', 'turn_result')
                 AND jsonb_typeof(v_existing_impostor -> 'publishedWords') = 'array'
                 AND jsonb_array_length(v_existing_impostor -> 'publishedWords') = 2
             )
@@ -3039,8 +3065,9 @@ ALTER TABLE public.straik_stage_secrets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.straik_plan_proposals ENABLE ROW LEVEL SECURITY;
 
 -- straik_experiences: SOLO lectura para participantes sin bloqueo; mutaciones exclusivamente vía RPCs SECURITY DEFINER
-REVOKE INSERT, UPDATE, DELETE ON public.straik_experiences FROM anon, authenticated;
-GRANT SELECT ON public.straik_experiences TO authenticated;
+REVOKE ALL ON TABLE public.straik_experiences FROM anon;
+REVOKE INSERT, UPDATE, DELETE ON TABLE public.straik_experiences FROM anon, authenticated;
+GRANT SELECT ON TABLE public.straik_experiences TO authenticated;
 
 DROP POLICY IF EXISTS "Match participants can read straik experiences" ON public.straik_experiences;
 CREATE POLICY "Match participants can read straik experiences"
@@ -3071,6 +3098,9 @@ DROP POLICY IF EXISTS "Users update own straik secrets" ON public.straik_stage_s
 DROP POLICY IF EXISTS "Users delete own straik secrets" ON public.straik_stage_secrets;
 
 -- Propuestas personalizadas de plan por Straik: privadas hasta is_revealed = TRUE (tras Etapa 4 verificada) y sin bloqueo
+REVOKE ALL ON TABLE public.straik_plan_proposals FROM anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.straik_plan_proposals TO authenticated;
+
 DROP POLICY IF EXISTS "Users read own plan or revealed partner plan" ON public.straik_plan_proposals;
 CREATE POLICY "Users read own plan or revealed partner plan"
     ON public.straik_plan_proposals FOR SELECT

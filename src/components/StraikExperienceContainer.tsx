@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -97,6 +97,7 @@ export const StraikExperienceContainer: React.FC<
 }) => {
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
   const [showRewardsPanel, setShowRewardsPanel] = useState<boolean>(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   const partnerId = match.partner.id;
 
@@ -104,6 +105,33 @@ export const StraikExperienceContainer: React.FC<
     setMenuOpen(false);
     setShowRewardsPanel(false);
   }, [match.id]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        menuRef.current &&
+        event.target instanceof Node &&
+        !menuRef.current.contains(event.target)
+      ) {
+        setMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
 
   const {
     experience,
@@ -702,10 +730,12 @@ export const StraikExperienceContainer: React.FC<
             <span className="hidden lg:inline">Bloquear usuario</span>
           </button>
 
-          <div className="relative">
+          <div ref={menuRef} className="relative">
             <button
               type="button"
               onClick={() => setMenuOpen((prev) => !prev)}
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
               className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#1A1A24] border border-[#2A2A35] hover:border-[#00E5FF] flex items-center justify-center text-white cursor-pointer"
               aria-label="Opciones del Straik"
             >

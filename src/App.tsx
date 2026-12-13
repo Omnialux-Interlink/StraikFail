@@ -1130,6 +1130,24 @@ export default function App() {
   const handleDeleteOwnAccount = async () => {
     setDeletingAccount(true);
     try {
+      // Limpieza best-effort en Storage mediante la API oficial antes de eliminar el usuario
+      // (en instancias modernas de Supabase, DELETE directo sobre storage.objects está protegido).
+      if (currentUserId) {
+        try {
+          const { data: listedFiles } = await supabase.storage
+            .from('profile-media')
+            .list(currentUserId, { limit: 1000 });
+          const objectPaths = (listedFiles ?? [])
+            .filter((entry) => entry.name && !entry.name.endsWith('/'))
+            .map((entry) => `${currentUserId}/${entry.name}`);
+          if (objectPaths.length > 0) {
+            await supabase.storage.from('profile-media').remove(objectPaths);
+          }
+        } catch {
+          // No bloquear el derecho de eliminación de cuenta si falla la limpieza auxiliar
+        }
+      }
+
       const { error } = await supabase.rpc('delete_own_account');
       if (error) {
         showSnackbar(`Error al eliminar cuenta: ${error.message}`, 'error');
@@ -1156,6 +1174,41 @@ export default function App() {
       setDeletingAccount(false);
     }
   };
+
+  // Cerrar modales de vista previa o confirmación con la tecla Escape
+  useEffect(() => {
+    if (
+      !isPreviewModalOpen &&
+      !inspectedPartnerProfile &&
+      !matchToBlock &&
+      !isDeleteAccountModalOpen
+    ) {
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (isPreviewModalOpen) {
+        setIsPreviewModalOpen(false);
+      } else if (inspectedPartnerProfile) {
+        setInspectedPartnerProfile(null);
+      } else if (matchToBlock && !blockingUser) {
+        setMatchToBlock(null);
+      } else if (isDeleteAccountModalOpen && !deletingAccount) {
+        setIsDeleteAccountModalOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    isPreviewModalOpen,
+    inspectedPartnerProfile,
+    matchToBlock,
+    blockingUser,
+    isDeleteAccountModalOpen,
+    deletingAccount,
+  ]);
 
   // Straik activo seleccionado en la experiencia compartida de 5 etapas
   const activeMatch = useMemo<MatchRecord | undefined>(
@@ -1409,8 +1462,14 @@ export default function App() {
 
       {/* MODAL DE VISTA PREVIA DEL PERFIL PROPIO */}
       {isPreviewModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-[440px] h-[620px] flex flex-col gap-3">
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setIsPreviewModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-[440px] h-[620px] flex flex-col gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex-1 min-h-0">
               <SwipeCard profile={profileEditor.previewProfileItem} isPreview />
             </div>
@@ -1427,8 +1486,14 @@ export default function App() {
 
       {/* MODAL PARA VER EL PERFIL DEL USUARIO DESDE UN STRAIK (SOLO LECTURA) */}
       {inspectedPartnerProfile && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-[440px] h-[620px] flex flex-col gap-3">
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setInspectedPartnerProfile(null)}
+        >
+          <div
+            className="w-full max-w-[440px] h-[620px] flex flex-col gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex-1 min-h-0">
               <SwipeCard profile={inspectedPartnerProfile} isPreview />
             </div>

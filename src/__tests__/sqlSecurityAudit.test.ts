@@ -199,5 +199,55 @@ describe('Soporte de Supabase Vault, rotación de claves y verificación de segu
     expect(README_MD).toContain('straik_secrets_encryption_key');
     expect(README_MD).toMatch(/Supabase Vault/i);
   });
+
+  it('valida permisos explícitos de mínimo privilegio (incluyendo user_blocks), REPLICA IDENTITY FULL y resiliencia de delete_own_account', () => {
+    const GRANTS_MIGRATION_PATH = path.join(
+      ROOT_DIR,
+      'supabase/migrations/20260503_explicit_table_grants_and_rls_audit.sql'
+    );
+    expect(fs.existsSync(GRANTS_MIGRATION_PATH)).toBe(true);
+    const GRANTS_MIGRATION_SQL = fs.readFileSync(GRANTS_MIGRATION_PATH, 'utf8');
+
+    for (const content of [SCHEMA_SQL, GRANTS_MIGRATION_SQL]) {
+      expect(content).toMatch(
+        /GRANT USAGE ON SCHEMA public TO anon, authenticated/i
+      );
+      expect(content).toMatch(
+        /REVOKE ALL ON TABLE public\.user_blocks FROM anon/i
+      );
+      expect(content).toMatch(
+        /GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public\.user_blocks TO authenticated/i
+      );
+      expect(content).toMatch(
+        /GRANT SELECT ON TABLE public\.cities_spain TO anon, authenticated/i
+      );
+      expect(content).toMatch(
+        /GRANT SELECT, INSERT, UPDATE ON TABLE public\.swipes TO authenticated/i
+      );
+      expect(content).toMatch(
+        /REVOKE INSERT, UPDATE ON TABLE public\.matches FROM authenticated/i
+      );
+      expect(content).toMatch(
+        /GRANT SELECT, DELETE ON TABLE public\.matches TO authenticated/i
+      );
+      expect(content).toMatch(
+        /ALTER TABLE public\.matches REPLICA IDENTITY FULL/i
+      );
+      expect(content).toMatch(
+        /GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public\.straik_plan_proposals TO authenticated/i
+      );
+      expect(content).toMatch(/EXCEPTION\s+WHEN OTHERS THEN\s+NULL;/i);
+      expect(content).toMatch(/'round_summary'/);
+      expect(content).toMatch(/'turn_summary'/);
+    }
+
+    expect(VERIFY_SECURITY_SQL).toMatch(
+      /PERFORM COUNT\(\*\) FROM public\.user_blocks/i
+    );
+    expect(VERIFY_SECURITY_SQL).toMatch(
+      /INSERT INTO public\.matches \(user1_id, user2_id\)/i
+    );
+  });
 });
+
 
