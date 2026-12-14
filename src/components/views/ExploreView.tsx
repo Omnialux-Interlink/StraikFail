@@ -11,24 +11,20 @@ import {
 import { ExploreFilterSidebar } from '../ExploreFilterSidebar';
 import { SwipeCard } from '../SwipeCard';
 import {
-  DisciplineLevelSearch,
   DisciplineSelection,
   DiscoveryFeedItem,
-  GenreType,
-  InstrumentType,
   SwipeDirection,
 } from '../../types/models';
 
 export interface ExploreViewProps {
   hasDiscoveryDisciplines: boolean;
+  missingOwnDisciplines?: boolean;
+  missingSeekingDisciplines?: boolean;
   hasProfileCity: boolean;
   isAllSpain: boolean;
   radiusKm: number;
   committedRadiusKm: number;
   filterDisciplines: DisciplineSelection[];
-  filterLevel: DisciplineLevelSearch | null;
-  filterInstruments: InstrumentType[];
-  filterGenres: GenreType[];
   activeDiscoveryFilterCount: number;
   profileSeekingCount: number;
   mobileFiltersOpen: boolean;
@@ -41,9 +37,6 @@ export interface ExploreViewProps {
   onEnableAllSpain: () => void;
   onSetMobileFiltersOpen: (open: boolean) => void;
   onChangeFilterDisciplines: (next: DisciplineSelection[]) => void;
-  onChangeFilterLevel: (level: DisciplineLevelSearch | null) => void;
-  onToggleFilterInstrument: (instrument: InstrumentType) => void;
-  onToggleFilterGenre: (genre: GenreType) => void;
   onClearDiscoveryFilters: () => void;
   onApplyProfileSeekingFilters: () => void;
   onRefreshFeed: () => void;
@@ -52,14 +45,13 @@ export interface ExploreViewProps {
 
 export const ExploreView: React.FC<ExploreViewProps> = ({
   hasDiscoveryDisciplines,
+  missingOwnDisciplines = false,
+  missingSeekingDisciplines = false,
   hasProfileCity,
   isAllSpain,
   radiusKm,
   committedRadiusKm,
   filterDisciplines,
-  filterLevel,
-  filterInstruments,
-  filterGenres,
   activeDiscoveryFilterCount,
   profileSeekingCount,
   mobileFiltersOpen,
@@ -72,26 +64,34 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   onEnableAllSpain,
   onSetMobileFiltersOpen,
   onChangeFilterDisciplines,
-  onChangeFilterLevel,
-  onToggleFilterInstrument,
-  onToggleFilterGenre,
   onClearDiscoveryFilters,
   onApplyProfileSeekingFilters,
   onRefreshFeed,
   onSwipe,
 }) => {
+  const missingProfileMessage =
+    missingOwnDisciplines && !missingSeekingDisciplines
+      ? 'Completa al menos una disciplina en "Mi perfil" para activar el descubrimiento bidireccional con perfiles compatibles.'
+      : !missingOwnDisciplines && missingSeekingDisciplines
+        ? 'Añade al menos una disciplina en "Qué busco" para descubrir personas mutuamente compatibles contigo.'
+        : 'Para descubrir perfiles mutuamente compatibles, configura al menos una disciplina en "Mi perfil" y otra en "Qué busco".';
   return (
     <div className="flex-1 flex flex-col">
       {!hasDiscoveryDisciplines ? (
-        /* Estado Vacío: faltan disciplinas/instrumentos en el perfil */
+        /* Estado Vacío: faltan disciplinas en "Mi perfil" y/o "Qué busco" */
         <div className="flex-1 flex items-center justify-center p-6">
           <div className="max-w-md w-full bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] p-8 text-center space-y-5">
             <div className="w-14 h-14 rounded-full bg-[#0F0F13] border border-[#00E5FF] flex items-center justify-center mx-auto">
               <Sparkles className="w-6 h-6 text-[#00E5FF]" />
             </div>
-            <p className="text-base font-medium text-white leading-relaxed">
-              Para empezar a descubrir perfiles afines, configura al menos una disciplina (o &ldquo;Solo quedar&rdquo;) y tu municipio en tu perfil.
-            </p>
+            <div className="space-y-2">
+              <p className="text-base font-medium text-white leading-relaxed">
+                {missingProfileMessage}
+              </p>
+              <p className="text-xs text-[#8B8B99] leading-relaxed">
+                Solo verás perfiles que encajen con lo que buscas y que también busquen lo que ofreces en Música, Deportes o Cultura y expresión.
+              </p>
+            </div>
             <button
               type="button"
               onClick={onOpenProfileEditor}
@@ -136,16 +136,10 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
         </div>
       ) : (
         <div className="flex-1 flex flex-col lg:flex-row items-center lg:items-start justify-center p-4 md:p-6 max-w-6xl mx-auto w-full gap-6">
-          {/* Barra lateral de filtros por Disciplinas, Nivel, Instrumentos y Géneros (Desktop fija + Drawer en móvil) */}
+          {/* Barra lateral de filtros por Disciplinas (Desktop fija + Drawer en móvil) */}
           <ExploreFilterSidebar
             selectedDisciplines={filterDisciplines}
-            selectedLevel={filterLevel}
-            selectedInstruments={filterInstruments}
-            selectedGenres={filterGenres}
             onChangeDisciplines={onChangeFilterDisciplines}
-            onChangeLevel={onChangeFilterLevel}
-            onToggleInstrument={onToggleFilterInstrument}
-            onToggleGenre={onToggleFilterGenre}
             onClearFilters={onClearDiscoveryFilters}
             onApplyProfileSeeking={onApplyProfileSeekingFilters}
             profileSeekingCount={profileSeekingCount}
@@ -243,17 +237,17 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                 <div className="max-w-md w-full bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] p-8 text-center space-y-4">
                   <p className="text-base font-semibold text-white">
                     {activeDiscoveryFilterCount > 0
-                      ? 'No se encontraron perfiles con los filtros seleccionados'
+                      ? 'No se encontraron perfiles compatibles con los filtros seleccionados'
                       : isAllSpain
-                        ? 'No hay más perfiles disponibles en toda España por ahora'
-                        : `No hay más perfiles disponibles en un radio de ${committedRadiusKm} km`}
+                        ? 'No hay más perfiles mutuamente compatibles en toda España por ahora'
+                        : `No hay más perfiles mutuamente compatibles en un radio de ${committedRadiusKm} km`}
                   </p>
                   <p className="text-xs text-[#8B8B99]">
                     {activeDiscoveryFilterCount > 0
                       ? 'Prueba a desmarcar algún filtro en el panel lateral o amplía el radio de búsqueda.'
                       : isAllSpain
-                        ? 'Vuelve a consultar más tarde para descubrir nuevos perfiles.'
-                        : 'Amplía el radio en kilómetros, activa "Toda España" o vuelve a consultar más tarde.'}
+                        ? 'Revisa tus selecciones de "Mi perfil" y "Qué busco" o vuelve a consultar más tarde.'
+                        : 'Amplía el radio en kilómetros, activa "Toda España" o ajusta tu "Mi perfil" y "Qué busco".'}
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                     {activeDiscoveryFilterCount > 0 && (

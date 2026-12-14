@@ -1,8 +1,21 @@
+import {
+  CategorySelectorMode,
+  DISCIPLINE_LEVELS_PROFILE,
+  DISCIPLINE_LEVELS_SEARCH,
+  MUSIC_INSTRUMENT_LEVELS_PROFILE,
+  MUSIC_INSTRUMENT_LEVELS_SEARCH,
+  SPORT_LEVELS_PROFILE,
+  SPORT_LEVELS_SEARCH,
+} from '../types/models';
+
 export interface CategoryNode {
   id: string;
   label: string;
   icon: string;
   noLevel?: true;
+  allowedLevels?: readonly string[];
+  disableAnyBranch?: true;
+  wildcardBranchId?: string;
   searchKeywords?: readonly string[];
   children?: readonly CategoryNode[];
 }
@@ -12,8 +25,10 @@ export interface FlattenedCategoryItem {
   label: string;
   icon: string;
   noLevel: boolean;
+  allowedLevels?: readonly string[];
   isAnyBranch: boolean;
   branchId: string | null;
+  wildcardBranchId?: string | null;
   parentId: string | null;
   branchPath: string[];
   pathIds: string[];
@@ -26,11 +41,19 @@ export interface ResolvedDisciplineDisplay {
   label: string;
   icon: string;
   noLevel: boolean;
+  allowedLevels?: readonly string[];
   isAnyBranch: boolean;
+  wildcardBranchId?: string | null;
   branchPath: string[];
 }
 
 export const ANY_BRANCH_PREFIX = 'any-' as const;
+export const MUSIC_BRANCH_ID = 'musica' as const;
+export const MUSIC_STYLES_BRANCH_ID = 'musica-estilos' as const;
+export const MUSIC_STYLE_ALL_ID = 'musica-estilo-todos' as const;
+export const MUSIC_INSTRUMENTS_BRANCH_ID = 'musica-instrumentos' as const;
+export const SPORTS_BRANCH_ID = 'deportes' as const;
+export const CULTURE_BRANCH_ID = 'cultura-expresion' as const;
 
 export function makeAnyBranchId(branchId: string): string {
   return `${ANY_BRANCH_PREFIX}${branchId}`;
@@ -50,662 +73,595 @@ export function formatAnyBranchLabel(branchLabel: string): string {
 
 export const CATEGORIES_TREE: readonly CategoryNode[] = [
   {
-    id: 'musica',
+    id: MUSIC_BRANCH_ID,
     label: 'Música',
     icon: '🎵',
-    searchKeywords: ['banda', 'grupo', 'ensayo', 'concierto', 'instrumento', 'jam'],
+    allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
+    searchKeywords: [
+      'banda',
+      'grupo',
+      'ensayo',
+      'concierto',
+      'jam',
+      'instrumento',
+      'estilo musical',
+      'musica',
+    ],
     children: [
       {
-        id: 'musica-guitarra',
-        label: 'Guitarra',
-        icon: '🎸',
-        searchKeywords: ['acustica', 'electrica', 'española', 'clasica', 'riff'],
-      },
-      {
-        id: 'musica-bajo',
-        label: 'Bajo',
-        icon: '🎸',
-        searchKeywords: ['bajista', 'contrabajo', 'groove', 'slap'],
-      },
-      {
-        id: 'musica-bateria',
-        label: 'Batería y percusión',
-        icon: '🥁',
-        searchKeywords: ['baterista', 'cajon', 'ritmo', 'percusionista', 'congas'],
-      },
-      {
-        id: 'musica-piano',
-        label: 'Piano / Teclados',
-        icon: '🎹',
-        searchKeywords: ['teclista', 'pianista', 'organo', 'synth'],
-      },
-      {
-        id: 'musica-viento',
-        label: 'Viento (Saxo / Trompeta / Flauta)',
-        icon: '🎷',
-        searchKeywords: ['saxofon', 'trombon', 'clarinete', 'metales', 'viento'],
-      },
-      {
-        id: 'musica-cuerda',
-        label: 'Cuerda frotada (Violín / Chelo)',
-        icon: '🎻',
-        searchKeywords: ['violin', 'viola', 'violonchelo', 'orquesta', 'camara'],
-      },
-      {
-        id: 'musica-canto-coro',
-        label: 'Canto / Coro',
-        icon: '🎤',
-        searchKeywords: ['cantante', 'voz', 'vocalista', 'coros'],
+        id: MUSIC_STYLES_BRANCH_ID,
+        label: 'Estilos musicales',
+        icon: '🎶',
+        noLevel: true,
+        disableAnyBranch: true,
+        searchKeywords: [
+          'estilos',
+          'generos',
+          'musica',
+          'escuchar',
+          'tocar',
+          'gustos musicales',
+        ],
         children: [
           {
-            id: 'musica-canto-solista',
-            label: 'Canto solista',
+            id: MUSIC_STYLE_ALL_ID,
+            label: 'Todos',
+            icon: '✨',
+            noLevel: true,
+            wildcardBranchId: MUSIC_STYLES_BRANCH_ID,
+            searchKeywords: [
+              'todos los estilos',
+              'cualquier estilo',
+              'cualquiera',
+              'abierto',
+              'variado',
+              'eclectico',
+            ],
+          },
+          {
+            id: 'musica-estilo-rock',
+            label: 'Rock',
+            icon: '🤘',
+            noLevel: true,
+            searchKeywords: [
+              'rock',
+              'indie rock',
+              'punk',
+              'metal',
+              'alternativo',
+              'hard rock',
+            ],
+          },
+          {
+            id: 'musica-estilo-pop',
+            label: 'Pop',
             icon: '🎤',
-            searchKeywords: ['cantante', 'voz principal', 'vocalista', 'lirico', 'moderno'],
+            noLevel: true,
+            searchKeywords: ['pop', 'indie pop', 'synthpop', 'comercial', 'melodico'],
           },
           {
-            id: 'musica-coro',
-            label: 'Coro / Armonías vocales',
-            icon: '🎶',
-            searchKeywords: ['coral', 'a capella', 'polifonia', 'coros'],
-          },
-          {
-            id: 'musica-rap-freestyle',
-            label: 'Rap / Freestyle / Beatbox',
+            id: 'musica-estilo-rap',
+            label: 'Rap',
             icon: '🎙️',
-            searchKeywords: ['mc', 'hip hop', 'rimas', 'trap', 'urbano'],
-          },
-        ],
-      },
-      {
-        id: 'musica-produccion-mezcla',
-        label: 'Producción / Mezcla',
-        icon: '🎛️',
-        searchKeywords: ['estudio', 'daw', 'ableton', 'fl studio', 'logic', 'audio'],
-        children: [
-          {
-            id: 'musica-produccion-musical',
-            label: 'Producción musical / Beatmaking',
-            icon: '🎛️',
-            searchKeywords: ['productor', 'beats', 'bases', 'home studio'],
+            noLevel: true,
+            searchKeywords: ['rap', 'hip hop', 'hip-hop', 'trap', 'freestyle', 'urbano'],
           },
           {
-            id: 'musica-mezcla-mastering',
-            label: 'Mezcla y mastering',
-            icon: '🎚️',
-            searchKeywords: ['tecnico sonido', 'ingenieria', 'mesa de mezclas', 'audio'],
+            id: 'musica-estilo-clasica',
+            label: 'Clásica',
+            icon: '🎻',
+            noLevel: true,
+            searchKeywords: [
+              'clasica',
+              'orquesta',
+              'camara',
+              'sinfonica',
+              'conservatorio',
+              'opera',
+            ],
           },
           {
-            id: 'musica-sintetizadores',
-            label: 'Sintetizadores / Electrónica live',
-            icon: '🎹',
-            searchKeywords: ['modular', 'drum machine', 'live set', 'electronica'],
+            id: 'musica-estilo-jazz',
+            label: 'Jazz',
+            icon: '🎷',
+            noLevel: true,
+            searchKeywords: [
+              'jazz',
+              'blues',
+              'swing',
+              'bebop',
+              'fusion',
+              'soul',
+              'funk',
+              'improvisacion',
+            ],
           },
           {
-            id: 'musica-composicion',
-            label: 'Composición / Arreglos',
-            icon: '🎼',
-            searchKeywords: ['letrista', 'songwriter', 'partitura', 'banda sonora'],
-          },
-        ],
-      },
-      {
-        id: 'musica-dj',
-        label: 'DJ',
-        icon: '🎧',
-        searchKeywords: ['pinchar', 'sesiones', 'platos', 'mesa de mezclas', 'club'],
-        children: [
-          {
-            id: 'musica-dj-club',
-            label: 'DJ Club / Electrónica',
+            id: 'musica-estilo-otro',
+            label: 'Otro',
             icon: '🎧',
-            searchKeywords: ['techno', 'house', 'drum and bass', 'cdj', 'traktor', 'rekordbox'],
-          },
-          {
-            id: 'musica-dj-vinilo',
-            label: 'DJ Vinilo / Turntablism',
-            icon: '💿',
-            searchKeywords: ['scratch', 'platos', 'discos', 'digging'],
-          },
-          {
-            id: 'musica-dj-eventos',
-            label: 'DJ Eventos / Open format',
-            icon: '🪩',
-            searchKeywords: ['fiestas', 'reggaeton', 'pop', 'indie', 'sesiones'],
+            noLevel: true,
+            searchKeywords: [
+              'otro estilo',
+              'electronica',
+              'flamenco',
+              'folk',
+              'reggae',
+              'latina',
+              'experimental',
+            ],
           },
         ],
       },
       {
-        id: 'musica-folclore-acustica',
-        label: 'Folclore / Acústica',
-        icon: '🪕',
-        searchKeywords: ['tradicional', 'raiz', 'acustico', 'folk', 'ronda'],
+        id: MUSIC_INSTRUMENTS_BRANCH_ID,
+        label: 'Instrumentos y especialidades',
+        icon: '🎼',
+        allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
+        searchKeywords: [
+          'instrumentos',
+          'especialidades',
+          'musico',
+          'tocar',
+          'banda',
+          'ensayo',
+        ],
         children: [
           {
-            id: 'musica-acustica-jam',
-            label: 'Acústica / Jam sessions',
+            id: 'musica-piano',
+            label: 'Piano',
+            icon: '🎹',
+            allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
+            searchKeywords: ['piano', 'pianista', 'teclado', 'teclados', 'synth', 'organo'],
+          },
+          {
+            id: 'musica-guitarra',
+            label: 'Guitarra',
             icon: '🎸',
-            searchKeywords: ['improvisacion', 'unplugged', 'cantautor', 'indie folk'],
+            allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
+            searchKeywords: [
+              'guitarra',
+              'guitarrista',
+              'acustica',
+              'electrica',
+              'española',
+              'clasica',
+            ],
           },
           {
-            id: 'musica-folclore',
-            label: 'Folclore / Música tradicional',
-            icon: '🪕',
-            searchKeywords: ['gaita', 'pandereta', 'dulzaina', 'celta', 'folk'],
+            id: 'musica-percusion',
+            label: 'Percusión',
+            icon: '🥁',
+            allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
+            searchKeywords: [
+              'percusion',
+              'percusionista',
+              'bateria',
+              'baterista',
+              'cajon',
+              'congas',
+              'ritmo',
+            ],
           },
           {
-            id: 'musica-flamenco',
-            label: 'Flamenco',
-            icon: '💃',
-            searchKeywords: ['palmas', 'cajon flamenco', 'cante', 'toque'],
+            id: 'musica-voz',
+            label: 'Voz',
+            icon: '🎤',
+            allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
+            searchKeywords: [
+              'voz',
+              'cantante',
+              'canto',
+              'vocalista',
+              'coro',
+              'coros',
+              'lirico',
+            ],
           },
           {
-            id: 'musica-ukelele-bandurria',
-            label: 'Ukelele / Mandolina / Bandurria',
-            icon: '🪕',
-            searchKeywords: ['cuerda pulsada', 'charango', 'banjo', 'laud'],
+            id: 'musica-saxofon',
+            label: 'Saxofón',
+            icon: '🎷',
+            allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
+            searchKeywords: ['saxofon', 'saxo', 'saxofonista', 'viento', 'metales'],
+          },
+          {
+            id: 'musica-bajo',
+            label: 'Bajo',
+            icon: '🎸',
+            allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
+            searchKeywords: ['bajo', 'bajista', 'contrabajo', 'groove', 'slap'],
+          },
+          {
+            id: 'musica-otros',
+            label: 'Otros',
+            icon: '🎵',
+            allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
+            searchKeywords: [
+              'otros instrumentos',
+              'violin',
+              'chelo',
+              'trompeta',
+              'flauta',
+              'ukelele',
+              'dj',
+              'produccion',
+            ],
           },
         ],
       },
     ],
   },
   {
-    id: 'deporte',
-    label: 'Deporte',
+    id: SPORTS_BRANCH_ID,
+    label: 'Deportes',
     icon: '🏅',
-    searchKeywords: ['entrenar', 'fitness', 'actividad fisica', 'partido'],
+    allowedLevels: SPORT_LEVELS_PROFILE,
+    searchKeywords: [
+      'deporte',
+      'deportes',
+      'entrenar',
+      'actividad fisica',
+      'partido',
+      'fitness',
+      'aire libre',
+    ],
     children: [
       {
-        id: 'deporte-running',
-        label: 'Running / Atletismo',
+        id: 'deportes-running',
+        label: 'Running',
         icon: '🏃',
-        searchKeywords: ['correr', 'maraton', 'trail', 'pista'],
+        allowedLevels: SPORT_LEVELS_PROFILE,
+        searchKeywords: ['running', 'correr', 'atletismo', 'maraton', 'trail', 'carrera'],
       },
       {
-        id: 'deporte-gimnasio',
-        label: 'Gimnasio / Calistenia / Crossfit',
-        icon: '🏋️',
-        searchKeywords: ['pesas', 'fuerza', 'barras', 'gym', 'entrenamiento'],
-      },
-      {
-        id: 'deporte-futbol',
-        label: 'Fútbol / Fútbol sala',
+        id: 'deportes-futbol',
+        label: 'Fútbol',
         icon: '⚽',
-        searchKeywords: ['pachanga', 'futsal', 'equipo'],
+        allowedLevels: SPORT_LEVELS_PROFILE,
+        searchKeywords: ['futbol', 'futbol sala', 'futsal', 'pachanga', 'balon', 'equipo'],
       },
       {
-        id: 'deporte-baloncesto',
-        label: 'Baloncesto',
-        icon: '🏀',
-        searchKeywords: ['basket', '3x3', 'cancha'],
-      },
-      {
-        id: 'deporte-padel-tenis',
-        label: 'Pádel / Tenis',
-        icon: '🎾',
-        searchKeywords: ['raqueta', 'pista', 'fronton', 'badminton'],
-      },
-      {
-        id: 'deporte-escalada',
-        label: 'Escalada / Boulder',
-        icon: '🧗',
-        searchKeywords: ['rocodromo', 'roca', 'deportiva', 'bloque'],
-      },
-      {
-        id: 'deporte-natacion',
-        label: 'Natación',
-        icon: '🏊',
-        searchKeywords: ['piscina', 'aguas abiertas', 'nadar'],
-      },
-      {
-        id: 'deporte-yoga-pilates',
-        label: 'Yoga / Pilates',
-        icon: '🧘',
-        searchKeywords: ['movilidad', 'estiramientos', 'meditacion', 'flexibilidad'],
-      },
-      {
-        id: 'deporte-voleibol',
-        label: 'Voleibol / Vóley playa',
-        icon: '🏐',
-        searchKeywords: ['voley', 'red', 'playa'],
-      },
-      {
-        id: 'deporte-artes-marciales',
-        label: 'Artes marciales',
-        icon: '🥋',
-        searchKeywords: ['combate', 'contacto', 'dojo', 'tatami', 'sparring'],
-        children: [
-          {
-            id: 'deporte-boxeo',
-            label: 'Boxeo',
-            icon: '🥊',
-            searchKeywords: ['guantes', 'saco', 'ring', 'sparring'],
-          },
-          {
-            id: 'deporte-kickboxing-muaythai',
-            label: 'Kickboxing / Muay Thai',
-            icon: '🦵',
-            searchKeywords: ['k1', 'thai', 'striking', 'paos'],
-          },
-          {
-            id: 'deporte-bjj-grappling',
-            label: 'Jiu-Jitsu Brasileño / Grappling',
-            icon: '🥋',
-            searchKeywords: ['bjj', 'lucha', 'suelo', 'nogi'],
-          },
-          {
-            id: 'deporte-judo-karate',
-            label: 'Judo / Karate / Taekwondo',
-            icon: '🥋',
-            searchKeywords: ['kata', 'tatami', 'aikido', 'kung fu'],
-          },
-          {
-            id: 'deporte-mma',
-            label: 'MMA / Defensa personal',
-            icon: '🥊',
-            searchKeywords: ['artes marciales mixtas', 'krav maga', 'combate'],
-          },
+        id: 'deportes-senderismo',
+        label: 'Senderismo',
+        icon: '🥾',
+        allowedLevels: SPORT_LEVELS_PROFILE,
+        searchKeywords: [
+          'senderismo',
+          'montaña',
+          'trekking',
+          'rutas',
+          'naturaleza',
+          'caminar',
+          'bosque',
         ],
       },
       {
-        id: 'deporte-bici',
+        id: 'deportes-bici',
         label: 'Bici',
         icon: '🚴',
-        searchKeywords: ['bicicleta', 'ciclismo', 'ruta', 'pedales'],
-        children: [
-          {
-            id: 'deporte-bici-carretera',
-            label: 'Ciclismo de carretera',
-            icon: '🚴',
-            searchKeywords: ['flaca', 'peloton', 'puertos', 'asfalto'],
-          },
-          {
-            id: 'deporte-bici-mtb',
-            label: 'MTB / Montaña',
-            icon: '🚵',
-            searchKeywords: ['btt', 'enduro', 'descenso', 'senderos'],
-          },
-          {
-            id: 'deporte-bici-gravel',
-            label: 'Gravel / Cicloturismo',
-            icon: '🚲',
-            searchKeywords: ['bikepacking', 'alforjas', 'pistas', 'viaje'],
-          },
-          {
-            id: 'deporte-bici-urbana-bmx',
-            label: 'Bici urbana / Fixed / BMX',
-            icon: '🚲',
-            searchKeywords: ['fixie', 'ciudad', 'trucos', 'paseo'],
-          },
+        allowedLevels: SPORT_LEVELS_PROFILE,
+        searchKeywords: [
+          'bici',
+          'bicicleta',
+          'ciclismo',
+          'mtb',
+          'carretera',
+          'gravel',
+          'ruta',
+        ],
+      },
+      {
+        id: 'deportes-skate',
+        label: 'Skate',
+        icon: '🛹',
+        allowedLevels: SPORT_LEVELS_PROFILE,
+        searchKeywords: [
+          'skate',
+          'skateboard',
+          'longboard',
+          'surfskate',
+          'skatepark',
+          'patineta',
+        ],
+      },
+      {
+        id: 'deportes-ski',
+        label: 'Ski',
+        icon: '⛷️',
+        allowedLevels: SPORT_LEVELS_PROFILE,
+        searchKeywords: ['ski', 'esqui', 'nieve', 'snow', 'snowboard', 'pistas', 'invierno'],
+      },
+      {
+        id: 'deportes-padel',
+        label: 'Pádel',
+        icon: '🎾',
+        allowedLevels: SPORT_LEVELS_PROFILE,
+        searchKeywords: ['padel', 'pala', 'pista', 'raqueta', 'partido', 'dobles'],
+      },
+      {
+        id: 'deportes-yoga',
+        label: 'Yoga',
+        icon: '🧘',
+        allowedLevels: SPORT_LEVELS_PROFILE,
+        searchKeywords: [
+          'yoga',
+          'estiramientos',
+          'flexibilidad',
+          'movilidad',
+          'meditacion',
+          'vinyasa',
+          'hatha',
+        ],
+      },
+      {
+        id: 'deportes-escalada',
+        label: 'Escalada',
+        icon: '🧗',
+        allowedLevels: SPORT_LEVELS_PROFILE,
+        searchKeywords: [
+          'escalada',
+          'boulder',
+          'rocodromo',
+          'roca',
+          'bloque',
+          'cuerda',
+          'montaña',
+        ],
+      },
+      {
+        id: 'deportes-artes-marciales',
+        label: 'Artes marciales',
+        icon: '🥋',
+        allowedLevels: SPORT_LEVELS_PROFILE,
+        searchKeywords: [
+          'artes marciales',
+          'boxeo',
+          'kickboxing',
+          'muay thai',
+          'bjj',
+          'jiu jitsu',
+          'judo',
+          'karate',
+          'taekwondo',
+          'mma',
+          'tatami',
+        ],
+      },
+      {
+        id: 'deportes-airsoft',
+        label: 'Airsoft',
+        icon: '🎯',
+        allowedLevels: SPORT_LEVELS_PROFILE,
+        searchKeywords: [
+          'airsoft',
+          'tactico',
+          'milsim',
+          'campo',
+          'partida',
+          'replicas',
+          'equipo',
         ],
       },
     ],
   },
   {
-    id: 'arte',
-    label: 'Arte',
-    icon: '🎨',
-    searchKeywords: ['creatividad', 'expresion', 'taller', 'artistico'],
-    children: [
-      {
-        id: 'arte-pintura-dibujo',
-        label: 'Pintura / Dibujo',
-        icon: '🖌️',
-        searchKeywords: ['acuarela', 'oleo', 'acrilico', 'carboncillo', 'boceto', 'sketch'],
-      },
-      {
-        id: 'arte-teatro-improv',
-        label: 'Teatro / Improvisación',
-        icon: '🎭',
-        searchKeywords: ['interpretacion', 'impro', 'escena', 'actuacion'],
-      },
-      {
-        id: 'arte-escritura',
-        label: 'Escritura creativa / Poesía',
-        icon: '✍️',
-        searchKeywords: ['relatos', 'novela', 'guion', 'micro abierto', 'poesia'],
-      },
-      {
-        id: 'arte-video-cine',
-        label: 'Cine / Vídeo / Edición',
-        icon: '🎬',
-        searchKeywords: ['cortometraje', 'rodaje', 'camara', 'montaje', 'audiovisual'],
-      },
-      {
-        id: 'arte-circo',
-        label: 'Circo',
-        icon: '🎪',
-        searchKeywords: ['escenicas', 'calle', 'equilibrio'],
-        children: [
-          {
-            id: 'arte-circo-malabares',
-            label: 'Malabares / Poi / Flow',
-            icon: '🤹',
-            searchKeywords: ['mazas', 'pelotas', 'diabolo', 'hula hoop', 'fuego'],
-          },
-          {
-            id: 'arte-circo-acrobacia',
-            label: 'Acrobacia / Acroyoga',
-            icon: '🤸',
-            searchKeywords: ['equilibrios', 'verticales', 'portes', 'slackline'],
-          },
-          {
-            id: 'arte-circo-aereos',
-            label: 'Telas / Trapecio / Aéreos',
-            icon: '🎪',
-            searchKeywords: ['aro aereo', 'telas aereas', 'cuerda'],
-          },
-          {
-            id: 'arte-circo-clown',
-            label: 'Clown / Teatro físico',
-            icon: '🤡',
-            searchKeywords: ['payaso', 'mimo', 'bufon', 'gestual'],
-          },
-        ],
-      },
-      {
-        id: 'arte-baile',
-        label: 'Baile',
-        icon: '💃',
-        searchKeywords: ['danza', 'coreografia', 'social', 'ritmo'],
-        children: [
-          {
-            id: 'arte-baile-urbano',
-            label: 'Hip-hop / Baile urbano',
-            icon: '🕺',
-            searchKeywords: ['breaking', 'breakdance', 'popping', 'house', 'afro', 'commercial'],
-          },
-          {
-            id: 'arte-baile-latino',
-            label: 'Salsa / Bachata / Ritmos latinos',
-            icon: '💃',
-            searchKeywords: ['kizomba', 'social', 'merengue', 'cumbia'],
-          },
-          {
-            id: 'arte-baile-contemporaneo',
-            label: 'Contemporáneo / Danza moderna',
-            icon: '🩰',
-            searchKeywords: ['ballet', 'contact', 'improvisacion', 'expresion corporal'],
-          },
-          {
-            id: 'arte-baile-swing',
-            label: 'Swing / Lindy Hop / Salón',
-            icon: '🎶',
-            searchKeywords: ['tango', 'rock and roll', 'vals', 'clandestino'],
-          },
-        ],
-      },
-      {
-        id: 'arte-fotografia',
-        label: 'Fotografía',
-        icon: '📷',
-        searchKeywords: ['foto', 'camara', 'lentes', 'sesion'],
-        children: [
-          {
-            id: 'arte-foto-retrato',
-            label: 'Retrato / Estudio',
-            icon: '📸',
-            searchKeywords: ['iluminacion', 'editorial', 'moda', 'modelo'],
-          },
-          {
-            id: 'arte-foto-analogica',
-            label: 'Fotografía analógica / Carrete',
-            icon: '🎞️',
-            searchKeywords: ['35mm', 'revelado', 'cuarto oscuro', 'film'],
-          },
-          {
-            id: 'arte-foto-callejera',
-            label: 'Street / Documental',
-            icon: '📷',
-            searchKeywords: ['calle', 'reportaje', 'urbana', 'fotopaseo'],
-          },
-          {
-            id: 'arte-foto-naturaleza',
-            label: 'Paisaje / Naturaleza',
-            icon: '🌄',
-            searchKeywords: ['fauna', 'astrofotografia', 'viajes', 'montaña'],
-          },
-        ],
-      },
-      {
-        id: 'arte-ilustracion-comic',
-        label: 'Ilustración / Cómic',
-        icon: '✏️',
-        searchKeywords: ['dibujar', 'viñetas', 'personajes', 'tinta'],
-        children: [
-          {
-            id: 'arte-ilustracion-digital',
-            label: 'Ilustración digital / Concept art',
-            icon: '📱',
-            searchKeywords: ['procreate', 'photoshop', 'tableta', 'animacion'],
-          },
-          {
-            id: 'arte-comic-manga',
-            label: 'Cómic / Manga / Fanzines',
-            icon: '📖',
-            searchKeywords: ['novela grafica', 'autoedicion', 'entintado'],
-          },
-          {
-            id: 'arte-tatuaje-graffiti',
-            label: 'Graffiti / Muralismo / Tatuaje',
-            icon: '🎨',
-            searchKeywords: ['spray', 'street art', 'tattoo', 'lettering'],
-          },
-        ],
-      },
-      {
-        id: 'arte-ceramica-escultura',
-        label: 'Cerámica / Escultura',
-        icon: '🏺',
-        searchKeywords: ['barro', 'arcilla', 'taller', 'manualidades'],
-        children: [
-          {
-            id: 'arte-ceramica-torno',
-            label: 'Cerámica / Torno',
-            icon: '🏺',
-            searchKeywords: ['alfareria', 'gres', 'esmaltes', 'horno'],
-          },
-          {
-            id: 'arte-escultura-modelado',
-            label: 'Escultura / Modelado',
-            icon: '🗿',
-            searchKeywords: ['talla', 'piedra', 'yeso', 'miniaturas'],
-          },
-          {
-            id: 'arte-artesania',
-            label: 'Artesanía / Madera / Joyería',
-            icon: '🪵',
-            searchKeywords: ['carpinteria', 'cuero', 'textil', 'bordado', 'crochet'],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'juegos-rol',
-    label: 'Juegos y rol',
-    icon: '🎲',
-    searchKeywords: ['partidas', 'friki', 'estrategia', 'ludoteca'],
-    children: [
-      {
-        id: 'juegos-mesa',
-        label: 'Juegos de mesa',
-        icon: '🎲',
-        searchKeywords: ['eurogames', 'catan', 'carcassonne', 'cooperativos', 'party'],
-      },
-      {
-        id: 'juegos-rol-ttrpg',
-        label: 'Rol / TTRPG',
-        icon: '🐉',
-        searchKeywords: ['d&d', 'dnd', 'dungeons', 'master', 'campaña', 'pathfinder', 'cthulhu'],
-      },
-      {
-        id: 'juegos-ajedrez',
-        label: 'Ajedrez',
-        icon: '♟️',
-        searchKeywords: ['tablero', 'blitz', 'club', 'go', 'damas'],
-      },
-      {
-        id: 'juegos-videojuegos',
-        label: 'Videojuegos',
-        icon: '🎮',
-        searchKeywords: ['gaming', 'coop', 'indie', 'pc', 'consola', 'retro', 'esports'],
-      },
-      {
-        id: 'juegos-cartas-tcg',
-        label: 'Cartas / TCG',
-        icon: '🃏',
-        searchKeywords: ['magic', 'mtg', 'pokemon', 'yugioh', 'mus', 'poker'],
-      },
-    ],
-  },
-  {
-    id: 'idiomas-cultura',
-    label: 'Idiomas y cultura',
-    icon: '🌍',
-    searchKeywords: ['aprender', 'charlar', 'cultural', 'tandem'],
-    children: [
-      {
-        id: 'idiomas-intercambio',
-        label: 'Intercambio de idiomas',
-        icon: '🗣️',
-        searchKeywords: ['ingles', 'frances', 'aleman', 'italiano', 'japones', 'tandem'],
-      },
-      {
-        id: 'idiomas-conversacion',
-        label: 'Conversación',
-        icon: '💬',
-        searchKeywords: ['debate', 'filosofia', 'charla', 'tertulia', 'oratoria'],
-      },
-      {
-        id: 'idiomas-cine-lectura',
-        label: 'Cine / Club de lectura',
-        icon: '📚',
-        searchKeywords: ['libros', 'cineforum', 'peliculas', 'literatura', 'ensayo'],
-      },
-      {
-        id: 'idiomas-museos-expos',
-        label: 'Museos / Exposiciones',
-        icon: '🏛️',
-        searchKeywords: ['galerias', 'historia', 'arquitectura', 'patrimonio'],
-      },
-    ],
-  },
-  {
-    id: 'aire-libre-aventura',
-    label: 'Aire libre y aventura',
-    icon: '⛰️',
-    searchKeywords: ['naturaleza', 'exterior', 'outdoor', 'escapada'],
-    children: [
-      {
-        id: 'aventura-senderismo-montana',
-        label: 'Senderismo / Montaña',
-        icon: '🥾',
-        searchKeywords: ['trekking', 'rutas', 'alpinismo', 'cumbres', 'bosque'],
-      },
-      {
-        id: 'aventura-camping-vivac',
-        label: 'Camping / Vivac',
-        icon: '⛺',
-        searchKeywords: ['acampar', 'camper', 'furgo', 'estrellas', 'naturaleza'],
-      },
-      {
-        id: 'aventura-patines-roller',
-        label: 'Patines / Roller',
-        icon: '🛼',
-        searchKeywords: ['patinaje', 'skate', 'longboard', 'surfskate', 'ruedas'],
-      },
-      {
-        id: 'aventura-surf-paddle',
-        label: 'Surf / Paddle',
-        icon: '🏄',
-        searchKeywords: ['paddle surf', 'sup', 'kayak', 'bodyboard', 'mar', 'olas'],
-      },
-      {
-        id: 'aventura-fotografia-urbana',
-        label: 'Fotografía urbana',
-        icon: '🏙️',
-        searchKeywords: ['paseos', 'ciudad', 'exploracion', 'arquitectura', 'street'],
-      },
-    ],
-  },
-  {
-    id: 'cocina-gastronomia',
-    label: 'Cocina y gastronomía',
-    icon: '🍳',
-    searchKeywords: ['comida', 'recetas', 'gastro', 'foodie'],
-    children: [
-      {
-        id: 'cocina-reposteria',
-        label: 'Cocina / Repostería',
-        icon: '🥐',
-        searchKeywords: ['hornear', 'postres', 'recetas', 'chef', 'cocinar', 'pan'],
-      },
-      {
-        id: 'cocina-cafe-cata-vino',
-        label: 'Café / Cata / Vino',
-        icon: '☕',
-        searchKeywords: ['especialidad', 'barista', 'enologia', 'cerveza artesana', 'degustacion'],
-      },
-      {
-        id: 'cocina-fermentacion-pan',
-        label: 'Pan masa madre / Fermentación',
-        icon: '🍞',
-        searchKeywords: ['kombucha', 'kimchi', 'quesos', 'artesanal'],
-      },
-      {
-        id: 'cocina-rutas-tapas',
-        label: 'Rutas gastronómicas / Tapeo',
-        icon: '🍷',
-        searchKeywords: ['restaurantes', 'mercados', 'tapas', 'brunch'],
-      },
-    ],
-  },
-  {
-    id: 'creacion-tecnica',
-    label: 'Creación y técnica',
-    icon: '🛠️',
-    searchKeywords: ['maker', 'tecnologia', 'proyectos', 'diy', 'ingenieria'],
-    children: [
-      {
-        id: 'tecnica-electronica-hardware',
-        label: 'Electrónica / Hardware',
-        icon: '🔌',
-        searchKeywords: ['arduino', 'raspberry', 'soldadura', 'robotica', 'circuitos', 'iot'],
-      },
-      {
-        id: 'tecnica-impresion-3d',
-        label: 'Impresión 3D',
-        icon: '🖨️',
-        searchKeywords: ['cad', 'blender', 'filamento', 'resina', 'prototipado', 'maker'],
-      },
-      {
-        id: 'tecnica-programacion-apps',
-        label: 'Programación / Apps',
-        icon: '💻',
-        searchKeywords: ['codigo', 'software', 'web', 'juegos', 'ia', 'dev', 'hackathon'],
-      },
-      {
-        id: 'tecnica-diseno-grafico',
-        label: 'Diseño gráfico',
-        icon: '📐',
-        searchKeywords: ['ui', 'ux', 'branding', 'tipografia', 'carteleria', 'motion', 'figma'],
-      },
-    ],
-  },
-  {
-    id: 'solo-quedar',
-    label: 'Solo quedar',
-    icon: '☕',
+    id: CULTURE_BRANCH_ID,
+    label: 'Cultura y expresión',
+    icon: '🎭',
     noLevel: true,
     searchKeywords: [
-      'social',
-      'tomar algo',
-      'charlar',
-      'conocer gente',
-      'plan tranquilo',
-      'cafe',
-      'pasear',
+      'cultura',
+      'expresion',
+      'arte',
+      'creatividad',
+      'idiomas',
+      'baile',
+      'ocio',
+    ],
+    children: [
+      {
+        id: 'cultura-dibujo',
+        label: 'Dibujo',
+        icon: '✏️',
+        noLevel: true,
+        searchKeywords: [
+          'dibujo',
+          'dibujar',
+          'ilustracion',
+          'boceto',
+          'sketch',
+          'pintura',
+          'lapiz',
+          'tinta',
+        ],
+      },
+      {
+        id: 'cultura-fotografia',
+        label: 'Fotografía',
+        icon: '📷',
+        noLevel: true,
+        searchKeywords: [
+          'fotografia',
+          'foto',
+          'camara',
+          'analogica',
+          'retrato',
+          'street',
+          'fotopaseo',
+        ],
+      },
+      {
+        id: 'cultura-graffiti',
+        label: 'Graffiti',
+        icon: '🎨',
+        noLevel: true,
+        searchKeywords: [
+          'graffiti',
+          'grafitti',
+          'arte urbano',
+          'street art',
+          'spray',
+          'mural',
+          'muralismo',
+        ],
+      },
+      {
+        id: 'cultura-teatro',
+        label: 'Teatro',
+        icon: '🎭',
+        noLevel: true,
+        searchKeywords: [
+          'teatro',
+          'interpretacion',
+          'actuacion',
+          'improvisacion',
+          'escena',
+          'obra',
+        ],
+      },
+      {
+        id: 'cultura-voluntariado',
+        label: 'Voluntariado',
+        icon: '🤝',
+        noLevel: true,
+        searchKeywords: [
+          'voluntariado',
+          'solidaridad',
+          'ong',
+          'comunidad',
+          'ayuda social',
+          'ecologia',
+          'protectora',
+        ],
+      },
+      {
+        id: 'cultura-idiomas',
+        label: 'Intercambio de idiomas',
+        icon: '🗣️',
+        noLevel: true,
+        searchKeywords: [
+          'intercambio de idiomas',
+          'idiomas',
+          'tandem',
+          'conversacion',
+          'practicar',
+          'lenguas',
+        ],
+        children: [
+          {
+            id: 'cultura-idiomas-ingles',
+            label: 'Inglés',
+            icon: '🇬🇧',
+            noLevel: true,
+            searchKeywords: ['ingles', 'english', 'idioma', 'tandem', 'speaking'],
+          },
+          {
+            id: 'cultura-idiomas-frances',
+            label: 'Francés',
+            icon: '🇫🇷',
+            noLevel: true,
+            searchKeywords: ['frances', 'francais', 'french', 'idioma', 'tandem'],
+          },
+          {
+            id: 'cultura-idiomas-italiano',
+            label: 'Italiano',
+            icon: '🇮🇹',
+            noLevel: true,
+            searchKeywords: ['italiano', 'italian', 'idioma', 'tandem'],
+          },
+          {
+            id: 'cultura-idiomas-ruso',
+            label: 'Ruso',
+            icon: '🇷🇺',
+            noLevel: true,
+            searchKeywords: ['ruso', 'russian', 'idioma', 'tandem'],
+          },
+          {
+            id: 'cultura-idiomas-chino',
+            label: 'Chino',
+            icon: '🇨🇳',
+            noLevel: true,
+            searchKeywords: ['chino', 'mandarin', 'chinese', 'idioma', 'tandem'],
+          },
+        ],
+      },
+      {
+        id: 'cultura-baile',
+        label: 'Baile',
+        icon: '💃',
+        noLevel: true,
+        searchKeywords: ['baile', 'bailar', 'danza', 'ritmo', 'coreografia', 'social'],
+        children: [
+          {
+            id: 'cultura-baile-latino',
+            label: 'Latino',
+            icon: '💃',
+            noLevel: true,
+            searchKeywords: ['latino', 'salsa', 'bachata', 'kizomba', 'merengue', 'cumbia'],
+          },
+          {
+            id: 'cultura-baile-break',
+            label: 'Break',
+            icon: '🕺',
+            noLevel: true,
+            searchKeywords: ['break', 'breakdance', 'breaking', 'bboy', 'bgirl'],
+          },
+          {
+            id: 'cultura-baile-urbano',
+            label: 'Urbano',
+            icon: '🔥',
+            noLevel: true,
+            searchKeywords: ['urbano', 'hip hop', 'hip-hop', 'popping', 'house', 'afro', 'commercial'],
+          },
+          {
+            id: 'cultura-baile-salon',
+            label: 'Salón',
+            icon: '🎶',
+            noLevel: true,
+            searchKeywords: ['salon', 'baile de salon', 'tango', 'vals', 'swing', 'lindy hop', 'pasodoble'],
+          },
+          {
+            id: 'cultura-baile-tradicional',
+            label: 'Tradicional',
+            icon: '🪘',
+            noLevel: true,
+            searchKeywords: ['tradicional', 'folclore', 'regional', 'flamenco', 'sevillanas', 'jota', 'sardana'],
+          },
+        ],
+      },
+      {
+        id: 'cultura-ajedrez',
+        label: 'Ajedrez',
+        icon: '♟️',
+        noLevel: true,
+        searchKeywords: ['ajedrez', 'chess', 'tablero', 'blitz', 'partidas', 'estrategia'],
+      },
+      {
+        id: 'cultura-equitacion',
+        label: 'Equitación',
+        icon: '🐎',
+        noLevel: true,
+        searchKeywords: ['equitacion', 'caballo', 'caballos', 'hipica', 'montar a caballo', 'doma'],
+      },
+      {
+        id: 'cultura-juegos-rol',
+        label: 'Juegos de rol',
+        icon: '🐉',
+        noLevel: true,
+        searchKeywords: [
+          'juegos de rol',
+          'rol',
+          'ttrpg',
+          'd&d',
+          'dnd',
+          'dungeons',
+          'pathfinder',
+          'cthulhu',
+          'master',
+          'campaña',
+        ],
+      },
     ],
   },
 ];
@@ -727,43 +683,67 @@ export function flattenCategoriesTree(
     nodeList: readonly CategoryNode[],
     parentId: string | null,
     ancestorLabels: string[],
-    ancestorIds: string[]
+    ancestorIds: string[],
+    inheritedNoLevel: boolean,
+    inheritedAllowedLevels?: readonly string[]
   ): void => {
     for (const node of nodeList) {
       const hasChildren = Boolean(node.children && node.children.length > 0);
       const currentPathIds = [...ancestorIds, node.id];
       const keywordsText = (node.searchKeywords ?? []).join(' ');
+      const effectiveNoLevel = Boolean(node.noLevel || inheritedNoLevel);
+      const effectiveAllowedLevels = effectiveNoLevel
+        ? undefined
+        : (node.allowedLevels ?? inheritedAllowedLevels);
 
       if (hasChildren && node.children) {
-        const anyId = makeAnyBranchId(node.id);
-        const anyLabel = formatAnyBranchLabel(node.label);
         const anyBranchPath = [...ancestorLabels, node.label];
 
-        result.push({
-          id: anyId,
-          label: anyLabel,
-          icon: node.icon,
-          noLevel: Boolean(node.noLevel),
-          isAnyBranch: true,
-          branchId: node.id,
-          parentId: node.id,
-          branchPath: anyBranchPath,
-          pathIds: [...currentPathIds, anyId],
-          hasChildren: false,
-          searchText: normalizeSearchString(
-            `${anyLabel} ${node.label} ${ancestorLabels.join(' ')} ${keywordsText} cualquiera todo`
-          ),
-        });
+        if (!node.disableAnyBranch) {
+          const anyId = makeAnyBranchId(node.id);
+          const anyLabel = formatAnyBranchLabel(node.label);
 
-        visit(node.children, node.id, anyBranchPath, currentPathIds);
+          result.push({
+            id: anyId,
+            label: anyLabel,
+            icon: node.icon,
+            noLevel: effectiveNoLevel,
+            ...(effectiveAllowedLevels
+              ? { allowedLevels: effectiveAllowedLevels }
+              : {}),
+            isAnyBranch: true,
+            branchId: node.id,
+            wildcardBranchId: node.id,
+            parentId: node.id,
+            branchPath: anyBranchPath,
+            pathIds: [...currentPathIds, anyId],
+            hasChildren: false,
+            searchText: normalizeSearchString(
+              `${anyLabel} ${node.label} ${ancestorLabels.join(' ')} ${keywordsText} cualquiera todo`
+            ),
+          });
+        }
+
+        visit(
+          node.children,
+          node.id,
+          anyBranchPath,
+          currentPathIds,
+          effectiveNoLevel,
+          effectiveAllowedLevels
+        );
       } else {
         result.push({
           id: node.id,
           label: node.label,
           icon: node.icon,
-          noLevel: Boolean(node.noLevel),
+          noLevel: effectiveNoLevel,
+          ...(effectiveAllowedLevels
+            ? { allowedLevels: effectiveAllowedLevels }
+            : {}),
           isAnyBranch: false,
           branchId: parentId,
+          wildcardBranchId: node.wildcardBranchId ?? null,
           parentId,
           branchPath: [...ancestorLabels],
           pathIds: currentPathIds,
@@ -776,7 +756,7 @@ export function flattenCategoriesTree(
     }
   };
 
-  visit(nodes, null, [], []);
+  visit(nodes, null, [], [], false, undefined);
   return result;
 }
 
@@ -787,6 +767,8 @@ interface NodeLookupEntry {
   node: CategoryNode;
   ancestorLabels: string[];
   ancestorIds: string[];
+  noLevel: boolean;
+  allowedLevels?: readonly string[];
 }
 
 const NODE_LOOKUP_MAP = new Map<string, NodeLookupEntry>();
@@ -795,15 +777,24 @@ const DESCENDANT_SELECTABLE_IDS_MAP = new Map<string, Set<string>>();
 function buildLookupIndexes(
   nodes: readonly CategoryNode[],
   ancestorLabels: string[],
-  ancestorIds: string[]
+  ancestorIds: string[],
+  inheritedNoLevel: boolean,
+  inheritedAllowedLevels?: readonly string[]
 ): Set<string> {
   const collected = new Set<string>();
 
   for (const node of nodes) {
+    const effectiveNoLevel = Boolean(node.noLevel || inheritedNoLevel);
+    const effectiveAllowedLevels = effectiveNoLevel
+      ? undefined
+      : (node.allowedLevels ?? inheritedAllowedLevels);
+
     NODE_LOOKUP_MAP.set(node.id, {
       node,
       ancestorLabels,
       ancestorIds,
+      noLevel: effectiveNoLevel,
+      allowedLevels: effectiveAllowedLevels,
     });
 
     if (node.children && node.children.length > 0) {
@@ -811,7 +802,9 @@ function buildLookupIndexes(
       const childIds = buildLookupIndexes(
         node.children,
         [...ancestorLabels, node.label],
-        [...ancestorIds, node.id]
+        [...ancestorIds, node.id],
+        effectiveNoLevel,
+        effectiveAllowedLevels
       );
       childIds.add(anyId);
       DESCENDANT_SELECTABLE_IDS_MAP.set(node.id, childIds);
@@ -826,15 +819,11 @@ function buildLookupIndexes(
   return collected;
 }
 
-buildLookupIndexes(CATEGORIES_TREE, [], []);
+buildLookupIndexes(CATEGORIES_TREE, [], [], false, undefined);
 
 const FLATTENED_BY_ID = new Map<string, FlattenedCategoryItem>(
   FLATTENED_CATEGORIES.map((item) => [item.id, item])
 );
-
-export function findCategoryNodeById(id: string): CategoryNode | null {
-  return NODE_LOOKUP_MAP.get(id)?.node ?? null;
-}
 
 export function findCategoryPathNodes(pathIds: readonly string[]): CategoryNode[] {
   const trail: CategoryNode[] = [];
@@ -859,25 +848,6 @@ export function getCategoryChildrenAtPath(
   return trail[trail.length - 1].children ?? [];
 }
 
-export function findBranchPath(id: string): string[] {
-  const flattened = FLATTENED_BY_ID.get(id);
-  if (flattened) {
-    return [...flattened.branchPath];
-  }
-  const nodeEntry = NODE_LOOKUP_MAP.get(id);
-  if (nodeEntry) {
-    return [...nodeEntry.ancestorLabels];
-  }
-  const branchId = getBranchIdFromAnyId(id);
-  if (branchId) {
-    const branchEntry = NODE_LOOKUP_MAP.get(branchId);
-    if (branchEntry) {
-      return [...branchEntry.ancestorLabels, branchEntry.node.label];
-    }
-  }
-  return [];
-}
-
 export function resolveDisciplineDisplay(
   id: string
 ): ResolvedDisciplineDisplay | null {
@@ -888,7 +858,11 @@ export function resolveDisciplineDisplay(
       label: flattened.label,
       icon: flattened.icon,
       noLevel: flattened.noLevel,
+      ...(flattened.allowedLevels
+        ? { allowedLevels: flattened.allowedLevels }
+        : {}),
       isAnyBranch: flattened.isAnyBranch,
+      wildcardBranchId: flattened.wildcardBranchId ?? null,
       branchPath: [...flattened.branchPath],
     };
   }
@@ -901,8 +875,12 @@ export function resolveDisciplineDisplay(
         id,
         label: formatAnyBranchLabel(branchEntry.node.label),
         icon: branchEntry.node.icon,
-        noLevel: Boolean(branchEntry.node.noLevel),
+        noLevel: branchEntry.noLevel,
+        ...(branchEntry.allowedLevels
+          ? { allowedLevels: branchEntry.allowedLevels }
+          : {}),
         isAnyBranch: true,
+        wildcardBranchId: branchId,
         branchPath: [...branchEntry.ancestorLabels, branchEntry.node.label],
       };
     }
@@ -914,8 +892,12 @@ export function resolveDisciplineDisplay(
       id: nodeEntry.node.id,
       label: nodeEntry.node.label,
       icon: nodeEntry.node.icon,
-      noLevel: Boolean(nodeEntry.node.noLevel),
+      noLevel: nodeEntry.noLevel,
+      ...(nodeEntry.allowedLevels
+        ? { allowedLevels: nodeEntry.allowedLevels }
+        : {}),
       isAnyBranch: false,
+      wildcardBranchId: nodeEntry.node.wildcardBranchId ?? null,
       branchPath: [...nodeEntry.ancestorLabels],
     };
   }
@@ -923,9 +905,74 @@ export function resolveDisciplineDisplay(
   return null;
 }
 
+export function getWildcardBranchId(id: string): string | null {
+  const branchFromAny = getBranchIdFromAnyId(id);
+  if (branchFromAny) return branchFromAny;
+  const resolved = resolveDisciplineDisplay(id);
+  return resolved?.wildcardBranchId ?? null;
+}
+
+export function getAllowedLevelsForDiscipline(
+  id: string,
+  mode: CategorySelectorMode = 'profile'
+): readonly string[] {
+  const resolved = resolveDisciplineDisplay(id);
+
+  if (resolved) {
+    if (resolved.noLevel) {
+      return [];
+    }
+
+    const baseLevels = resolved.allowedLevels;
+    if (baseLevels && baseLevels.length > 0) {
+      if (mode === 'seeking') {
+        if (baseLevels === MUSIC_INSTRUMENT_LEVELS_PROFILE) {
+          return MUSIC_INSTRUMENT_LEVELS_SEARCH;
+        }
+        if (baseLevels === SPORT_LEVELS_PROFILE) {
+          return SPORT_LEVELS_SEARCH;
+        }
+        return ['Cualquiera', ...baseLevels];
+      }
+      return baseLevels;
+    }
+  }
+
+  // Fallback coherente para IDs heredados anteriores a la nueva taxonomía
+  const baseId = getBranchIdFromAnyId(id) ?? id;
+  if (
+    baseId === MUSIC_STYLES_BRANCH_ID ||
+    baseId.startsWith('musica-estilo-') ||
+    baseId === CULTURE_BRANCH_ID ||
+    baseId.startsWith('cultura-')
+  ) {
+    return [];
+  }
+
+  if (baseId === MUSIC_BRANCH_ID || baseId.startsWith('musica-')) {
+    return mode === 'seeking'
+      ? MUSIC_INSTRUMENT_LEVELS_SEARCH
+      : MUSIC_INSTRUMENT_LEVELS_PROFILE;
+  }
+
+  if (
+    baseId === SPORTS_BRANCH_ID ||
+    baseId.startsWith('deportes-') ||
+    baseId === 'deporte' ||
+    baseId.startsWith('deporte-')
+  ) {
+    return mode === 'seeking' ? SPORT_LEVELS_SEARCH : SPORT_LEVELS_PROFILE;
+  }
+
+  return mode === 'seeking'
+    ? DISCIPLINE_LEVELS_SEARCH
+    : DISCIPLINE_LEVELS_PROFILE;
+}
+
 export function isDisciplineWithoutLevel(id: string): boolean {
   const resolved = resolveDisciplineDisplay(id);
-  return Boolean(resolved?.noLevel);
+  if (resolved) return resolved.noLevel;
+  return getAllowedLevelsForDiscipline(id, 'profile').length === 0;
 }
 
 export function countSelectionsInBranch(

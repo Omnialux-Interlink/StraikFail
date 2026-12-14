@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "StraikFail — Conecta por música, deporte, arte y planes",
+  "name": "StraikFail — Música, Deportes y Cultura y expresión",
   "short_name": "StraikFail",
-  "description": "Conecta con personas afines cerca de tu municipio en música, deporte, arte, actividades o planes para quedar a través de una experiencia compartida de 5 etapas.",
+  "description": "Conecta con personas mutuamente compatibles cerca de tu municipio en Música, Deportes y Cultura y expresión a través de una experiencia compartida de 5 etapas.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

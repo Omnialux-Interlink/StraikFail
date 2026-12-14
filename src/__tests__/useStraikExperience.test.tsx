@@ -8,6 +8,14 @@ import {
 } from '../types/straikExperience';
 import { createInitialStraikExperience } from '../lib/straikExperienceUtils';
 import { createInitialWordTetrisGameState } from '../lib/wordTetrisEngine';
+import {
+  applyPhotoGuess,
+  createInitialAssociationGameState,
+} from '../lib/imageWordAssociationEngine';
+import {
+  applyImpostorCharacterGuess,
+  createInitialImpostorGameState,
+} from '../lib/impostorGameEngine';
 import { createInitialSharedChoiceState } from '../lib/sharedChoiceEngine';
 
 const {
@@ -160,12 +168,11 @@ describe('useStraikExperience integración con mocks de Supabase', () => {
       expect(result.current.loading).toBe(false);
     });
 
-    expect(mockRpc).toHaveBeenCalledWith(
-      'init_straik_experience',
-      expect.objectContaining({
-        p_match_id: MATCH_ID,
-      })
-    );
+    expect(mockRpc).toHaveBeenCalledWith('init_straik_experience', {
+      p_match_id: MATCH_ID,
+      p_seed: initialExp.seed,
+      p_config: { version: 2, seed: initialExp.seed },
+    });
     expect(mockRpc).toHaveBeenCalledWith('get_own_straik_stage_secrets', {
       p_match_id: MATCH_ID,
     });
@@ -374,7 +381,7 @@ describe('useStraikExperience integración con mocks de Supabase', () => {
     expect(result.current.submitting).toBe(false);
   });
 
-  it('4. handleSharedChoicePhase1Submit en Etapa 4 guarda secreto, parchea resultado, resuelve en servidor y revela planes', async () => {
+  it('4. handleSharedChoicePhase1Submit en Etapa 4 guarda secreto atómico, resuelve en servidor sin patch redundante y revela planes', async () => {
     const baseExp = createInitialStraikExperience(MATCH_ID);
     const initialStage4Choice = {
       ...createInitialSharedChoiceState(baseExp.seed, 4),
@@ -399,34 +406,21 @@ describe('useStraikExperience integración con mocks de Supabase', () => {
       },
     };
 
-    const patchedStage4Exp: StraikExperienceRow = {
+    const resolvedStage4Exp: StraikExperienceRow = {
       ...stage4ReadyExp,
       stage_results: {
         ...stage4ReadyExp.stage_results,
         '4': {
           ...stage4ReadyExp.stage_results['4'],
-          submitted_by: { [PARTNER_ID]: true, [USER_ID]: true },
-          shared_choice_state: {
-            ...initialStage4Choice,
-            phase1SubmittedBy: { [PARTNER_ID]: true, [USER_ID]: true },
-          },
-        },
-      },
-    };
-
-    const resolvedStage4Exp: StraikExperienceRow = {
-      ...patchedStage4Exp,
-      stage_results: {
-        ...patchedStage4Exp.stage_results,
-        '4': {
-          ...patchedStage4Exp.stage_results['4'],
           outcome: 'won',
           revealed: true,
           score: 300,
           summary: '¡Coincidencia única en El impostor!',
+          submitted_by: { [PARTNER_ID]: true, [USER_ID]: true },
           shared_choice_state: {
-            ...patchedStage4Exp.stage_results['4'].shared_choice_state!,
+            ...initialStage4Choice,
             phase: 'resolved',
+            phase1SubmittedBy: { [PARTNER_ID]: true, [USER_ID]: true },
             winningGameId: 'the_impostor',
           },
           completed_at: '2026-05-02T13:00:00.000Z',
@@ -494,9 +488,6 @@ describe('useStraikExperience integración con mocks de Supabase', () => {
           error: null,
         };
       }
-      if (fnName === 'patch_straik_stage_result') {
-        return { data: patchedStage4Exp, error: null };
-      }
       if (fnName === 'resolve_shared_choice_stage') {
         return { data: resolvedStage4Exp, error: null };
       }
@@ -538,12 +529,9 @@ describe('useStraikExperience integración con mocks de Supabase', () => {
       },
       p_is_locked: true,
     });
-    expect(mockRpc).toHaveBeenCalledWith(
+    expect(mockRpc).not.toHaveBeenCalledWith(
       'patch_straik_stage_result',
-      expect.objectContaining({
-        p_match_id: MATCH_ID,
-        p_stage_number: 4,
-      })
+      expect.anything()
     );
     expect(mockRpc).toHaveBeenCalledWith('resolve_shared_choice_stage', {
       p_match_id: MATCH_ID,
@@ -601,7 +589,7 @@ describe('useStraikExperience integración con mocks de Supabase', () => {
               match_id: MATCH_ID,
               stage_number: 2,
               user_id: USER_ID,
-              secret_payload: { kind: 'stage2', associations: {} },
+              secret_payload: { kind: 'stage2' },
               is_locked: false,
               is_revealed: false,
               updated_at: '2026-05-02T14:00:00.000Z',
@@ -710,5 +698,309 @@ describe('useStraikExperience integración con mocks de Supabase', () => {
     expect(result.current.submitting).toBe(false);
     expect(result.current.experience?.current_stage).toBe(1);
     expect(result.current.viewedStage).toBe(1);
+  });
+
+  it('7. handleStage2SubmitGuess persiste confirm_reveal y resuelve de inmediato en servidor vía resolve_association_round', async () => {
+    const baseExp = createInitialStraikExperience(MATCH_ID);
+    const initialAssoc = createInitialAssociationGameState(
+      baseExp.seed,
+      PARTNER_ID,
+      USER_ID
+    );
+    const guessStepState = {
+      ...initialAssoc,
+      turnStep: 'guess_photo' as const,
+      publishedClueWord: 'horizonte',
+      targetCommitment: 'commit-r1',
+    };
+    const confirmRevealState = applyPhotoGuess(
+      guessStepState,
+      initialAssoc.visiblePhotoIds[0]
+    );
+
+    const stage2ActiveExp: StraikExperienceRow = {
+      ...baseExp,
+      current_stage: 2,
+      stage_results: {
+        ...baseExp.stage_results,
+        '1': { ...baseExp.stage_results['1'], outcome: 'won', revealed: true },
+        '2': {
+          ...baseExp.stage_results['2'],
+          association_state: guessStepState,
+        },
+      },
+    };
+
+    const patchedConfirmExp: StraikExperienceRow = {
+      ...stage2ActiveExp,
+      stage_results: {
+        ...stage2ActiveExp.stage_results,
+        '2': {
+          ...stage2ActiveExp.stage_results['2'],
+          association_state: confirmRevealState,
+        },
+      },
+    };
+
+    const resolvedRoundExp: StraikExperienceRow = {
+      ...patchedConfirmExp,
+      stage_results: {
+        ...patchedConfirmExp.stage_results,
+        '2': {
+          ...patchedConfirmExp.stage_results['2'],
+          association_state: {
+            ...confirmRevealState,
+            turnStep: 'round_summary',
+            hitsCount: 1,
+            completedRounds: [
+              {
+                roundNumber: 1,
+                clueGiverId: PARTNER_ID,
+                guesserId: USER_ID,
+                clueWord: 'horizonte',
+                targetPhotoId: initialAssoc.visiblePhotoIds[0],
+                guessedPhotoId: initialAssoc.visiblePhotoIds[0],
+                isHit: true,
+                replacedSlotIndex: 0,
+                replacementPhotoId: initialAssoc.deckPhotoIds[0],
+              },
+            ],
+          },
+        },
+      },
+    };
+
+    const onShowSnackbar = vi.fn();
+    mockRpc.mockImplementation(async (fnName: string) => {
+      if (fnName === 'init_straik_experience') return { data: stage2ActiveExp, error: null };
+      if (fnName === 'get_own_straik_stage_secrets') return { data: [], error: null };
+      if (fnName === 'get_straik_unlocked_profile_rewards') return { data: [], error: null };
+      if (fnName === 'save_straik_stage_secret') return { data: [], error: null };
+      if (fnName === 'patch_straik_stage_result') return { data: patchedConfirmExp, error: null };
+      if (fnName === 'resolve_association_round') return { data: resolvedRoundExp, error: null };
+      throw new Error(`RPC inesperada: ${fnName}`);
+    });
+
+    const { result } = renderHook(() =>
+      useStraikExperience({
+        match: baseMatch,
+        currentUserId: USER_ID,
+        onShowSnackbar,
+      })
+    );
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => {
+      await result.current.handleStage2SubmitGuess(confirmRevealState);
+    });
+
+    expect(mockRpc).toHaveBeenCalledWith(
+      'patch_straik_stage_result',
+      expect.objectContaining({
+        p_match_id: MATCH_ID,
+        p_stage_number: 2,
+      })
+    );
+    expect(mockRpc).toHaveBeenCalledWith('resolve_association_round', {
+      p_match_id: MATCH_ID,
+    });
+    expect(
+      result.current.experience?.stage_results['2'].association_state?.turnStep
+    ).toBe('round_summary');
+    expect(
+      result.current.experience?.stage_results['2'].association_state?.hitsCount
+    ).toBe(1);
+    expect(result.current.submitting).toBe(false);
+  });
+
+  it('8. handleStage3SubmitAccusation persiste confirm_reveal, resuelve vía resolve_impostor_turn y desbloquea recompensa al cerrar la etapa', async () => {
+    const baseExp = createInitialStraikExperience(MATCH_ID);
+    const initialImp = createInitialImpostorGameState(
+      baseExp.seed,
+      PARTNER_ID,
+      USER_ID
+    );
+    const turn2GuessState = {
+      ...initialImp,
+      turnNumber: 2 as const,
+      turnStep: 'guess_character' as const,
+      publishedWords: ['bruma', 'corona'] as [string, string],
+      characterCommitment: 'commit-t2',
+    };
+    const confirmRevealState = applyImpostorCharacterGuess(
+      turn2GuessState,
+      initialImp.visibleCharacterIds[0]
+    );
+
+    const stage3ActiveExp: StraikExperienceRow = {
+      ...baseExp,
+      current_stage: 3,
+      stage_results: {
+        ...baseExp.stage_results,
+        '1': { ...baseExp.stage_results['1'], outcome: 'won', revealed: true },
+        '2': { ...baseExp.stage_results['2'], outcome: 'won', revealed: true },
+        '3': {
+          ...baseExp.stage_results['3'],
+          impostor_state: turn2GuessState,
+        },
+      },
+    };
+
+    const patchedConfirmExp: StraikExperienceRow = {
+      ...stage3ActiveExp,
+      stage_results: {
+        ...stage3ActiveExp.stage_results,
+        '3': {
+          ...stage3ActiveExp.stage_results['3'],
+          impostor_state: confirmRevealState,
+        },
+      },
+    };
+
+    const closedStage3Exp: StraikExperienceRow = {
+      ...patchedConfirmExp,
+      stage_results: {
+        ...patchedConfirmExp.stage_results,
+        '3': {
+          ...patchedConfirmExp.stage_results['3'],
+          outcome: 'won',
+          resolution_type: 'completed',
+          revealed: true,
+          score: 480,
+          summary: '¡Doble supervivencia!',
+          impostor_state: {
+            ...confirmRevealState,
+            turnStep: 'finished',
+            outcome: 'won',
+            hitsCount: 2,
+          },
+          completed_at: '2026-05-02T15:00:00.000Z',
+        },
+      },
+    };
+
+    const onShowSnackbar = vi.fn();
+    mockRpc.mockImplementation(async (fnName: string) => {
+      if (fnName === 'init_straik_experience') return { data: stage3ActiveExp, error: null };
+      if (fnName === 'get_own_straik_stage_secrets') return { data: [], error: null };
+      if (fnName === 'save_straik_stage_secret') return { data: [], error: null };
+      if (fnName === 'patch_straik_stage_result') return { data: patchedConfirmExp, error: null };
+      if (fnName === 'resolve_impostor_turn') return { data: closedStage3Exp, error: null };
+      if (fnName === 'get_straik_unlocked_profile_rewards') {
+        return {
+          data: [
+            {
+              partner_id: PARTNER_ID,
+              favorite_photo_url: 'https://cdn.straikfail.test/fav.jpg',
+              proud_photo_url: 'https://cdn.straikfail.test/proud.jpg',
+              proud_photo_caption: 'Concierto',
+              favorite_cultural_work: { category: 'Libro', title: 'Rayuela' },
+              external_contacts: null,
+            },
+          ],
+          error: null,
+        };
+      }
+      throw new Error(`RPC inesperada: ${fnName}`);
+    });
+
+    const { result } = renderHook(() =>
+      useStraikExperience({
+        match: baseMatch,
+        currentUserId: USER_ID,
+        onShowSnackbar,
+      })
+    );
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    await act(async () => {
+      await result.current.handleStage3SubmitAccusation(confirmRevealState);
+    });
+
+    expect(mockRpc).toHaveBeenCalledWith('resolve_impostor_turn', {
+      p_match_id: MATCH_ID,
+    });
+    expect(result.current.experience?.stage_results['3'].revealed).toBe(true);
+    expect(result.current.experience?.stage_results['3'].outcome).toBe('won');
+    expect(
+      result.current.unlockedPartnerRewards?.favorite_cultural_work?.title
+    ).toBe('Rayuela');
+    expect(result.current.submitting).toBe(false);
+  });
+
+  it('9. el efecto de recuperación idempotente resuelve en servidor un estado residual confirm_reveal al recargar Etapa 2', async () => {
+    const baseExp = createInitialStraikExperience(MATCH_ID);
+    const initialAssoc = createInitialAssociationGameState(
+      baseExp.seed,
+      PARTNER_ID,
+      USER_ID
+    );
+    const residualConfirmState = applyPhotoGuess(
+      {
+        ...initialAssoc,
+        turnStep: 'guess_photo' as const,
+        publishedClueWord: 'brisa',
+        targetCommitment: 'commit-r1',
+      },
+      initialAssoc.visiblePhotoIds[1]
+    );
+
+    const stuckExp: StraikExperienceRow = {
+      ...baseExp,
+      current_stage: 2,
+      stage_results: {
+        ...baseExp.stage_results,
+        '1': { ...baseExp.stage_results['1'], outcome: 'won', revealed: true },
+        '2': {
+          ...baseExp.stage_results['2'],
+          association_state: residualConfirmState,
+        },
+      },
+    };
+
+    const recoveredExp: StraikExperienceRow = {
+      ...stuckExp,
+      stage_results: {
+        ...stuckExp.stage_results,
+        '2': {
+          ...stuckExp.stage_results['2'],
+          association_state: {
+            ...residualConfirmState,
+            turnStep: 'round_summary',
+            hitsCount: 1,
+          },
+        },
+      },
+    };
+
+    mockRpc.mockImplementation(async (fnName: string) => {
+      if (fnName === 'init_straik_experience') return { data: stuckExp, error: null };
+      if (fnName === 'get_own_straik_stage_secrets') return { data: [], error: null };
+      if (fnName === 'get_straik_unlocked_profile_rewards') return { data: [], error: null };
+      if (fnName === 'save_straik_stage_secret') return { data: [], error: null };
+      if (fnName === 'resolve_association_round') return { data: recoveredExp, error: null };
+      throw new Error(`RPC inesperada: ${fnName}`);
+    });
+
+    const { result } = renderHook(() =>
+      useStraikExperience({
+        match: baseMatch,
+        currentUserId: USER_ID,
+        onShowSnackbar: vi.fn(),
+      })
+    );
+
+    await waitFor(() => {
+      expect(
+        result.current.experience?.stage_results['2'].association_state?.turnStep
+      ).toBe('round_summary');
+    });
+
+    const resolveCalls = mockRpc.mock.calls.filter(
+      ([name]) => name === 'resolve_association_round'
+    );
+    expect(resolveCalls).toHaveLength(1);
   });
 });

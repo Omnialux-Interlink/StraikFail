@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -34,33 +34,29 @@ import {
   ImpostorPrivatePlayerState,
   advanceToImpostorTurn2,
   applyImpostorCharacterGuess,
-  applyImpostorTurnResolution,
   applyImpostorWordsSelection,
   computeCharacterCommitment,
-  computeImpostorScore,
   recordChosenWordsInPrivateState,
   resolveVisibleImpostorCharacters,
 } from '../../lib/impostorGameEngine';
+import { MutualForfeitControl } from './MutualForfeitControl';
 
 interface ImpostorGameProps {
   gameState: ImpostorGameState;
   privateState: ImpostorPrivatePlayerState;
   currentUserId: string;
+  partnerId: string;
   partnerName: string;
+  forfeitRequestedBy?: Record<string, boolean>;
   submitting: boolean;
   onPublishWords: (
     nextGameState: ImpostorGameState,
     nextPrivateState: ImpostorPrivatePlayerState
   ) => Promise<void>;
   onSubmitAccusation: (nextGameState: ImpostorGameState) => Promise<void>;
-  onResolveTurn: (nextGameState: ImpostorGameState) => Promise<void>;
+  onResolveTurn: () => Promise<void>;
   onStartTurn2: (nextGameState: ImpostorGameState) => Promise<void>;
-  onFinishGame: (params: {
-    outcome: 'won' | 'lost';
-    summary: string;
-    score: number;
-    finalGameState: ImpostorGameState;
-  }) => Promise<void>;
+  onRequestForfeit: (cancel?: boolean) => Promise<void>;
 }
 
 interface CharacterCardProps {
@@ -194,20 +190,21 @@ export const ImpostorGame: React.FC<ImpostorGameProps> = ({
   gameState,
   privateState,
   currentUserId,
+  partnerId,
   partnerName,
+  forfeitRequestedBy,
   submitting,
   onPublishWords,
   onSubmitAccusation,
   onResolveTurn,
   onStartTurn2,
-  onFinishGame,
+  onRequestForfeit,
 }) => {
   const [selectedWords, setSelectedWords] = useState<string[]>([]);
   const [selectedSuspectId, setSelectedSuspectId] = useState<string>('');
   const [hideSecretCard, setHideSecretCard] = useState<boolean>(false);
   const [inspectedCharacter, setInspectedCharacter] =
     useState<ImpostorCharacterEntry | null>(null);
-  const autoResolveGuardRef = useRef<string | null>(null);
 
   const visibleCharacters = useMemo(
     () => resolveVisibleImpostorCharacters(gameState.visibleCharacterIds),
@@ -232,56 +229,6 @@ export const ImpostorGame: React.FC<ImpostorGameProps> = ({
     setSelectedSuspectId('');
     setHideSecretCard(false);
   }, [gameState.turnNumber, gameState.turnStep]);
-
-  // Revelación automática instantánea por el emisor cuando el compañero acusa en vivo
-  useEffect(() => {
-    if (
-      gameState.turnStep !== 'confirm_reveal' ||
-      !isClueGiver ||
-      !privateTurnAssignment ||
-      !gameState.guessedCharacterId ||
-      submitting
-    ) {
-      return;
-    }
-
-    const guardKey = `${gameState.turnNumber}:${gameState.guessedCharacterId}`;
-    if (autoResolveGuardRef.current === guardKey) {
-      return;
-    }
-    autoResolveGuardRef.current = guardKey;
-
-    const resolvedState = applyImpostorTurnResolution(
-      gameState,
-      privateTurnAssignment.secretCharacterId
-    );
-
-    if (resolvedState.turnStep === 'finished') {
-      const outcome: 'won' | 'lost' =
-        resolvedState.outcome === 'won' ? 'won' : 'lost';
-      const score = computeImpostorScore(
-        resolvedState.hitsCount,
-        resolvedState.completedTurns.length
-      );
-      void onFinishGame({
-        outcome,
-        summary:
-          resolvedState.finishReason ||
-          `Turnos completados: ${resolvedState.hitsCount} de ${resolvedState.totalTurns} personajes desenmascarados.`,
-        score,
-        finalGameState: resolvedState,
-      });
-    } else {
-      void onResolveTurn(resolvedState);
-    }
-  }, [
-    gameState,
-    isClueGiver,
-    privateTurnAssignment,
-    submitting,
-    onFinishGame,
-    onResolveTurn,
-  ]);
 
   const handleToggleWord = (word: string) => {
     if (submitting) return;
@@ -347,63 +294,17 @@ export const ImpostorGame: React.FC<ImpostorGameProps> = ({
   };
 
   const handleManualResolve = async () => {
-    if (
-      !isClueGiver ||
-      gameState.turnStep !== 'confirm_reveal' ||
-      !privateTurnAssignment ||
-      submitting
-    ) {
+    if (gameState.turnStep !== 'confirm_reveal' || submitting) {
       return;
     }
 
-    const resolvedState = applyImpostorTurnResolution(
-      gameState,
-      privateTurnAssignment.secretCharacterId
-    );
-
-    if (resolvedState.turnStep === 'finished') {
-      const outcome: 'won' | 'lost' =
-        resolvedState.outcome === 'won' ? 'won' : 'lost';
-      const score = computeImpostorScore(
-        resolvedState.hitsCount,
-        resolvedState.completedTurns.length
-      );
-      await onFinishGame({
-        outcome,
-        summary:
-          resolvedState.finishReason ||
-          `Turnos completados: ${resolvedState.hitsCount} de ${resolvedState.totalTurns} personajes desenmascarados.`,
-        score,
-        finalGameState: resolvedState,
-      });
-    } else {
-      await onResolveTurn(resolvedState);
-    }
+    await onResolveTurn();
   };
 
   const handleProceedToTurn2 = async () => {
     if (gameState.turnStep !== 'turn_summary' || submitting) return;
     const nextState = advanceToImpostorTurn2(gameState);
     await onStartTurn2(nextState);
-  };
-
-  const handleConcedeDefeat = async () => {
-    if (submitting) return;
-    const finalGameState: ImpostorGameState = {
-      ...gameState,
-      turnStep: 'finished',
-      outcome: 'lost',
-      finishReason: `Partida cerrada anticipadamente (${gameState.hitsCount} de ${gameState.totalTurns} desenmascarados). El recorrido avanza a la Etapa 4 sin bloqueo.`,
-    };
-    await onFinishGame({
-      outcome: 'lost',
-      summary: finalGameState.finishReason || 'Partida cerrada como derrota.',
-      score: computeImpostorScore(
-        gameState.hitsCount,
-        gameState.completedTurns.length
-      ),
-      finalGameState,
-    });
   };
 
   const lastCompletedTurn =
@@ -763,21 +664,17 @@ export const ImpostorGame: React.FC<ImpostorGameProps> = ({
                 : 'Acusación enviada · Revelando identidad del asesino'}
             </h4>
             <p className="text-xs text-[#8B8B99]">
-              {isClueGiver
-                ? 'Contrastando la acusación con tu personaje secreto...'
-                : `Tu acusación está guardada. Se revelará automáticamente en cuanto ${partnerName} sincronice el turno.`}
+              Contrastando la acusación con el personaje secreto en servidor...
             </p>
           </div>
-          {isClueGiver && (
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={handleManualResolve}
-              className="min-h-[42px] px-5 py-2 rounded-full bg-[#00E5FF] text-[#0F0F13] font-extrabold text-xs cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-            >
-              Revelar identidad ahora
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={handleManualResolve}
+            className="min-h-[42px] px-5 py-2 rounded-full bg-[#00E5FF] text-[#0F0F13] font-extrabold text-xs cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+          >
+            Revelar identidad ahora
+          </button>
         </div>
       ) : null}
 
@@ -890,30 +787,19 @@ export const ImpostorGame: React.FC<ImpostorGameProps> = ({
         <div className="flex items-center gap-2 text-[11px] text-[#8B8B99]">
           <ShieldCheck className="w-4 h-4 text-[#00E5FF] shrink-0" />
           <span>
-            Tu personaje secreto y las 5 palabras descartadas se protegen cifrados en servidor con AES-256 hasta la revelación.
+            Tu personaje secreto y las 5 palabras descartadas permanecerán ocultos hasta la revelación.
           </span>
         </div>
 
-        <button
-          type="button"
-          disabled={
-            submitting ||
-            (gameState.completedTurns.length === 0 &&
-              ((gameState.publishedWords?.length ?? 0) < 2 ||
-                gameState.turnStep === 'choose_words'))
-          }
-          onClick={handleConcedeDefeat}
-          title={
-            gameState.completedTurns.length === 0 &&
-            ((gameState.publishedWords?.length ?? 0) < 2 ||
-              gameState.turnStep === 'choose_words')
-              ? 'Jugad al menos una pista antes de poder cerrar la etapa'
-              : undefined
-          }
-          className="min-h-[40px] px-4 py-2 rounded-full bg-[#0F0F13] border border-[#FF007F]/50 text-[#FF007F] hover:bg-[#FF007F] hover:text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
-        >
-          Cerrar partida y pasar a Etapa 4
-        </button>
+        <MutualForfeitControl
+          stageNumber={3}
+          currentUserId={currentUserId}
+          partnerId={partnerId}
+          partnerName={partnerName}
+          forfeitRequestedBy={forfeitRequestedBy}
+          submitting={submitting}
+          onRequestForfeit={onRequestForfeit}
+        />
       </div>
 
       {/* MODAL LIGERO DE FICHA Y LICENCIA DE LA FIGURA */}

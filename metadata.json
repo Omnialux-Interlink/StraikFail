@@ -1,6 +1,5 @@
 {
   "name": "StraikFail — Conecta por música, deporte, arte y planes",
-  "description": "Conecta con personas afines cerca de tu municipio en música, deporte, arte, actividades o planes para quedar a través de una experiencia compartida de 5 etapas.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "description": "Conecta con personas mutuamente compatibles cerca de tu municipio en Música, Deportes y Cultura y expresión a través de una experiencia compartida de 5 etapas.",
+  "requestFramePermissions": []
 }

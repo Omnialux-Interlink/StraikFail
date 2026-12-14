@@ -18,14 +18,13 @@ import {
   countSelectionsInBranch,
   findCategoryPathNodes,
   formatAnyBranchLabel,
+  getAllowedLevelsForDiscipline,
   getCategoryChildrenAtPath,
   makeAnyBranchId,
   searchCategories,
 } from '../data/categoriesCatalog';
 import {
   CategorySelectorMode,
-  DISCIPLINE_LEVELS_PROFILE,
-  DISCIPLINE_LEVELS_SEARCH,
   DisciplineSelection,
 } from '../types/models';
 
@@ -79,11 +78,6 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
 
   const currentMode: CategorySelectorMode =
     lockedMode ?? activeMode ?? internalMode;
-
-  const allowedLevels: readonly string[] =
-    currentMode === 'seeking'
-      ? DISCIPLINE_LEVELS_SEARCH
-      : DISCIPLINE_LEVELS_PROFILE;
 
   const activeSelections =
     currentMode === 'seeking' ? seekingDisciplines : ownDisciplines;
@@ -192,11 +186,17 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
 
   const cycleSelectionLevel = (selection: DisciplineSelection): void => {
     if (selection.level === null) return;
-    const currentIndex = allowedLevels.indexOf(selection.level);
+    const itemAllowedLevels = getAllowedLevelsForDiscipline(
+      selection.id,
+      currentMode
+    );
+    if (itemAllowedLevels.length === 0) return;
+
+    const currentIndex = itemAllowedLevels.indexOf(selection.level);
     const nextLevel =
       currentIndex >= 0
-        ? allowedLevels[(currentIndex + 1) % allowedLevels.length]
-        : allowedLevels[0];
+        ? itemAllowedLevels[(currentIndex + 1) % itemAllowedLevels.length]
+        : itemAllowedLevels[0];
 
     const nextList = activeSelections.map((item) =>
       item.id === selection.id ? { ...item, level: nextLevel } : item
@@ -254,7 +254,11 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
     options?: { forceFullWidth?: boolean }
   ): React.ReactNode => {
     const selected = selectedMap.get(descriptor.id);
-    const isExpanded = !descriptor.noLevel && expandedItemId === descriptor.id;
+    const itemAllowedLevels = descriptor.noLevel
+      ? []
+      : getAllowedLevelsForDiscipline(descriptor.id, currentMode);
+    const effectiveNoLevel = descriptor.noLevel || itemAllowedLevels.length === 0;
+    const isExpanded = !effectiveNoLevel && expandedItemId === descriptor.id;
     const spanFull = Boolean(options?.forceFullWidth || isExpanded);
 
     return (
@@ -352,7 +356,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
             </div>
 
             <div className="flex flex-wrap gap-2">
-              {allowedLevels.map((levelOption) => {
+              {itemAllowedLevels.map((levelOption) => {
                 const isActiveLevel = selected?.level === levelOption;
                 return (
                   <button
@@ -580,7 +584,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
             setSearchQuery(event.target.value);
             setExpandedItemId(null);
           }}
-          placeholder="Buscar disciplina o rama (ej. guitarra, boxeo, rol, cerámica, bici...)"
+          placeholder="Buscar disciplina o rama (ej. guitarra, jazz, pádel, fotografía, inglés, rol...)"
           aria-label="Buscar disciplinas"
           className="w-full rounded-xl border border-[#2A2A35] bg-[#1A1A24] py-2.5 pl-10 pr-10 text-sm text-white placeholder-[#8B8B99] outline-none transition-colors focus:border-[#00E5FF]"
         />
@@ -702,8 +706,9 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
 
           {/* Grid responsive de ramas y hojas */}
           <div className={gridClassName}>
-            {/* Tarjeta superior destacada para seleccionar toda la rama actual */}
+            {/* Tarjeta superior destacada para seleccionar toda la rama actual (salvo si ya existe una opción explícita como "Todos") */}
             {currentBranch &&
+              !currentBranch.disableAnyBranch &&
               currentBranch.children &&
               currentBranch.children.length > 0 &&
               renderSelectableCard(

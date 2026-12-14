@@ -279,6 +279,58 @@ BEGIN
             CASE WHEN v_secret_enc IS NULL THEN 'NULL' ELSE 'NOT NULL' END;
     END IF;
 
+    -- 4b. Idempotencia atómica de save_straik_stage_secret como Usuario A:
+    --     re-enviar el mismo payload bloqueado NO debe lanzar error y mantiene sincronizados
+    --     submitted_by y game_state.namedBy; enviar un payload distinto SÍ debe rechazarse.
+    PERFORM set_config('request.jwt.claim.sub', v_user_a::text, true);
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_a::text, 'role', 'authenticated')::text,
+        true
+    );
+    SET LOCAL ROLE authenticated;
+
+    PERFORM *
+    FROM public.save_straik_stage_secret(
+        v_match_id,
+        1::smallint,
+        '{"kind":"stage1","words":["ALMA","FARO","LUNA"]}'::jsonb,
+        TRUE
+    );
+
+    SELECT *
+    INTO v_exp
+    FROM public.straik_experiences e
+    WHERE e.match_id = v_match_id;
+
+    IF COALESCE((v_exp.stage_results -> '1' -> 'submitted_by' ->> v_user_a::text)::boolean, FALSE) <> TRUE
+       OR COALESCE((v_exp.stage_results -> '1' -> 'game_state' -> 'namedBy' ->> v_user_a::text)::boolean, FALSE) <> TRUE THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [4b]: save_straik_stage_secret no sincronizó atómicamente submitted_by/namedBy para Usuario A.';
+    END IF;
+
+    v_blocked := FALSE;
+    BEGIN
+        PERFORM *
+        FROM public.save_straik_stage_secret(
+            v_match_id,
+            1::smallint,
+            '{"kind":"stage1","words":["OTRA","PALABRA","AQUI"]}'::jsonb,
+            TRUE
+        );
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_blocked := TRUE;
+    END;
+
+    IF NOT v_blocked THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO DE SEGURIDAD [4b]: save_straik_stage_secret permitió sobrescribir un secreto bloqueado con un payload distinto.';
+    END IF;
+
+    RESET ROLE;
+
     -- ------------------------------------------------------------------------
     -- 5. No filtración antes de revelar (Usuario B llama reveal_straik_stage)
     -- ------------------------------------------------------------------------
@@ -315,6 +367,532 @@ BEGIN
     IF NOT v_blocked THEN
         RESET ROLE;
         RAISE EXCEPTION 'FALLO DE SEGURIDAD [6]: advance_straik_stage permitió avanzar la Etapa 1 sin estar completada.';
+    END IF;
+
+    -- ------------------------------------------------------------------------
+    -- 7. Verificación de `is_straik_stage_completed(jsonb, integer/smallint)`,
+    --    cierre por abandono consensuado entre 2 jugadores y avance idempotente
+    -- ------------------------------------------------------------------------
+    -- Usuario B bloquea también sus palabras de Etapa 1: save_straik_stage_secret debe pasar atómicamente a phase = 'playing'
+    PERFORM *
+    FROM public.save_straik_stage_secret(
+        v_match_id,
+        1::smallint,
+        '{"kind":"stage1","pieceNames":{"p1":"SOL","p2":"MAR","p3":"LUZ"}}'::jsonb,
+        TRUE
+    );
+
+    SELECT *
+    INTO v_exp
+    FROM public.straik_experiences e
+    WHERE e.match_id = v_match_id;
+
+    IF COALESCE(v_exp.stage_results -> '1' -> 'game_state' ->> 'phase', '') <> 'playing' THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [7]: save_straik_stage_secret no cambió atómicamente game_state.phase a playing al bloquear ambos secretos.';
+    END IF;
+
+    -- Configurar un tablero objetivo de 3 celdas en Etapa 1 para validar rechazo de victoria falsa en complete_straik_stage
+    SELECT *
+    INTO v_exp
+    FROM public.patch_straik_stage_result(
+        v_match_id,
+        1::smallint,
+        jsonb_build_object(
+            'submitted_by', jsonb_build_object(v_user_b::text, TRUE),
+            'game_state', jsonb_build_object(
+                'phase', 'playing',
+                'namedBy', jsonb_build_object(v_user_a::text, TRUE, v_user_b::text, TRUE),
+                'board', jsonb_build_object(
+                    'rows', 6,
+                    'cols', 6,
+                    'targetCells', '[[0,0],[0,1],[0,2]]'::jsonb
+                )
+            )
+        )
+    );
+
+    -- Rechazo 1a: victoria con menos celdas que targetCells
+    v_blocked := FALSE;
+    BEGIN
+        PERFORM public.complete_straik_stage(
+            v_match_id,
+            1::smallint,
+            'won',
+            250,
+            'Intento incompleto',
+            '{"placements":[{"cells":[[0,0],[0,1]]}]}'::jsonb
+        );
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_blocked := TRUE;
+    END;
+    IF NOT v_blocked THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO DE SEGURIDAD [7]: complete_straik_stage aceptó victoria en Etapa 1 sin cubrir todas las targetCells.';
+    END IF;
+
+    -- Rechazo 1b: victoria con una celda fuera de targetCells
+    v_blocked := FALSE;
+    BEGIN
+        PERFORM public.complete_straik_stage(
+            v_match_id,
+            1::smallint,
+            'won',
+            250,
+            'Celda fuera de tablero',
+            '{"placements":[{"cells":[[0,0],[0,1],[5,5]]}]}'::jsonb
+        );
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_blocked := TRUE;
+    END;
+    IF NOT v_blocked THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO DE SEGURIDAD [7]: complete_straik_stage aceptó victoria en Etapa 1 con celdas fuera de targetCells.';
+    END IF;
+
+    -- Cambiar sesión a Usuario A para probar solicitud de abandono
+    PERFORM set_config('request.jwt.claim.sub', v_user_a::text, true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_a::text, 'role', 'authenticated')::text,
+        true
+    );
+
+    -- Usuario A solicita abandono 2 veces seguidas: NO debe cerrar la etapa unilateralmente
+    SELECT *
+    INTO v_exp
+    FROM public.request_straik_stage_forfeit(v_match_id, 1::smallint, FALSE);
+
+    SELECT *
+    INTO v_exp
+    FROM public.request_straik_stage_forfeit(v_match_id, 1::smallint, FALSE);
+
+    IF public.is_straik_stage_completed(v_exp.stage_results, 1)
+       OR public.is_straik_stage_completed(v_exp.stage_results, 1::smallint) THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO DE SEGURIDAD [7]: Un único jugador pudo cerrar la Etapa 1 por abandono sin confirmación del compañero.';
+    END IF;
+
+    -- Usuario B confirma el abandono: ahora sí se cierra con outcome = 'abandoned'
+    PERFORM set_config('request.jwt.claim.sub', v_user_b::text, true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_b::text, 'role', 'authenticated')::text,
+        true
+    );
+
+    SELECT *
+    INTO v_exp
+    FROM public.request_straik_stage_forfeit(v_match_id, 1::smallint, FALSE);
+
+    IF NOT public.is_straik_stage_completed(v_exp.stage_results, 1)
+       OR NOT public.is_straik_stage_completed(v_exp.stage_results, 1::smallint)
+       OR COALESCE(v_exp.stage_results -> '1' ->> 'outcome', '') <> 'abandoned'
+       OR COALESCE(v_exp.stage_results -> '1' ->> 'resolution_type', '') <> 'abandoned' THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [7]: request_straik_stage_forfeit no cerró correctamente la Etapa 1 tras confirmación mutua.';
+    END IF;
+
+    -- Verificar que get_straik_unlocked_profile_rewards funciona sin error de firma integer/smallint
+    PERFORM *
+    FROM public.get_straik_unlocked_profile_rewards(v_match_id);
+
+    -- Verificar avance secuencial + idempotencia ante llamadas repetidas/concurrentes
+    SELECT *
+    INTO v_exp
+    FROM public.advance_straik_stage(v_match_id, 1::smallint);
+
+    SELECT *
+    INTO v_exp
+    FROM public.advance_straik_stage(v_match_id, 1::smallint);
+
+    IF v_exp.current_stage <> 2 THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [7]: advance_straik_stage no fue idempotente o no avanzó exactamente a la Etapa 2 (obtenido: %).', v_exp.current_stage;
+    END IF;
+
+    -- ------------------------------------------------------------------------
+    -- 8. Resolución asíncrona en servidor de Etapa 2 (`resolve_association_round`)
+    --    invocada por el adivinador sin intervención del emisor + rechazo de victoria falsa
+    -- ------------------------------------------------------------------------
+    -- Usuario A (emisor en Ronda 1) guarda su secreto cifrado de Etapa 2
+    PERFORM set_config('request.jwt.claim.sub', v_user_a::text, true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_a::text, 'role', 'authenticated')::text,
+        true
+    );
+
+    PERFORM *
+    FROM public.save_straik_stage_secret(
+        v_match_id,
+        2::smallint,
+        jsonb_build_object(
+            'kind', 'stage2',
+            'playerState', jsonb_build_object(
+                'assignedTargetsByRound', jsonb_build_object(
+                    '1', jsonb_build_object('targetPhotoId', 'hist-001', 'nonce', 'n1')
+                )
+            )
+        ),
+        FALSE
+    );
+
+    -- Usuario B (adivinador en Ronda 1, emisor en Ronda 2) guarda su secreto cifrado de Etapa 2
+    PERFORM set_config('request.jwt.claim.sub', v_user_b::text, true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_b::text, 'role', 'authenticated')::text,
+        true
+    );
+
+    PERFORM *
+    FROM public.save_straik_stage_secret(
+        v_match_id,
+        2::smallint,
+        jsonb_build_object(
+            'kind', 'stage2',
+            'playerState', jsonb_build_object(
+                'assignedTargetsByRound', jsonb_build_object(
+                    '2', jsonb_build_object('targetPhotoId', 'hist-002', 'nonce', 'n2')
+                )
+            )
+        ),
+        FALSE
+    );
+
+    -- Usuario B registra su adivinanza en confirm_reveal y resuelve la Ronda 1 SIN intervención de Usuario A
+    PERFORM public.patch_straik_stage_result(
+        v_match_id,
+        2::smallint,
+        jsonb_build_object(
+            'association_state', jsonb_build_object(
+                'version', 1,
+                'seed', v_exp.seed,
+                'totalRounds', 2,
+                'roundNumber', 1,
+                'visiblePhotoIds', '["hist-001","hist-002","hist-003","hist-004","hist-005","hist-006"]'::jsonb,
+                'deckPhotoIds', '["hist-007","hist-008"]'::jsonb,
+                'nextDeckCursor', 0,
+                'clueGiverId', v_user_a::text,
+                'guesserId', v_user_b::text,
+                'turnStep', 'confirm_reveal',
+                'publishedClueWord', 'FARO',
+                'guessedPhotoId', 'hist-001',
+                'completedRounds', '[]'::jsonb,
+                'hitsCount', 0,
+                'outcome', 'pending'
+            )
+        )
+    );
+
+    SELECT *
+    INTO v_exp
+    FROM public.resolve_association_round(v_match_id);
+
+    IF COALESCE(v_exp.stage_results -> '2' -> 'association_state' ->> 'turnStep', '') <> 'round_summary'
+       OR COALESCE((v_exp.stage_results -> '2' -> 'association_state' ->> 'hitsCount')::int, -1) <> 1
+       OR COALESCE(v_exp.stage_results -> '2' -> 'association_state' -> 'visiblePhotoIds' ->> 0, '') <> 'hist-007'
+       OR COALESCE((v_exp.stage_results -> '2' -> 'association_state' -> 'completedRounds' -> 0 ->> 'isHit')::boolean, FALSE) <> TRUE THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [8]: resolve_association_round no resolvió correctamente la Ronda 1 invocada por el adivinador.';
+    END IF;
+
+    -- Rechazo de victoria falsa en Etapa 2 con complete_straik_stage cuando hay < 3 aciertos reales
+    v_blocked := FALSE;
+    BEGIN
+        PERFORM public.complete_straik_stage(
+            v_match_id,
+            2::smallint,
+            'won',
+            400,
+            'Victoria falsa Etapa 2',
+            jsonb_build_object(
+                'totalRounds', 2,
+                'turnStep', 'round_summary',
+                'completedRounds', '[{"roundNumber":1,"isHit":true},{"roundNumber":2,"isHit":true}]'::jsonb
+            )
+        );
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_blocked := TRUE;
+    END;
+    IF NOT v_blocked THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO DE SEGURIDAD [8]: complete_straik_stage aceptó victoria en Etapa 2 con menos de 3 aciertos reales.';
+    END IF;
+
+    -- Ronda 2 (última): Usuario A es adivinador y resuelve la ronda final SIN intervención de Usuario B
+    PERFORM set_config('request.jwt.claim.sub', v_user_a::text, true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_a::text, 'role', 'authenticated')::text,
+        true
+    );
+
+    PERFORM public.patch_straik_stage_result(
+        v_match_id,
+        2::smallint,
+        jsonb_build_object(
+            'association_state', (v_exp.stage_results -> '2' -> 'association_state') || jsonb_build_object(
+                'roundNumber', 2,
+                'clueGiverId', v_user_b::text,
+                'guesserId', v_user_a::text,
+                'turnStep', 'confirm_reveal',
+                'publishedClueWord', 'ORBITA',
+                'guessedPhotoId', 'hist-002'
+            )
+        )
+    );
+
+    SELECT *
+    INTO v_exp
+    FROM public.resolve_association_round(v_match_id);
+
+    IF NOT public.is_straik_stage_completed(v_exp.stage_results, 2::smallint)
+       OR COALESCE(v_exp.stage_results -> '2' ->> 'outcome', '') <> 'lost'
+       OR COALESCE((v_exp.stage_results -> '2' ->> 'revealed')::boolean, FALSE) <> TRUE
+       OR COALESCE(v_exp.stage_results -> '2' -> 'revealed_secrets', '{}'::jsonb) = '{}'::jsonb THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [8]: resolve_association_round no cerró automáticamente la Etapa 2 en la última ronda.';
+    END IF;
+
+    SELECT *
+    INTO v_exp
+    FROM public.advance_straik_stage(v_match_id, 2::smallint);
+
+    IF v_exp.current_stage <> 3 THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [8]: No se pudo avanzar a Etapa 3 tras resolver Etapa 2 en servidor.';
+    END IF;
+
+    -- ------------------------------------------------------------------------
+    -- 9. Resolución asíncrona en servidor de Etapa 3 (`resolve_impostor_turn`)
+    --    invocada por el adivinador sin intervención del emisor + rechazo de victoria falsa
+    -- ------------------------------------------------------------------------
+    -- Usuario A (emisor Turno 1) guarda su secreto cifrado de Etapa 3
+    PERFORM *
+    FROM public.save_straik_stage_secret(
+        v_match_id,
+        3::smallint,
+        jsonb_build_object(
+            'kind', 'stage3',
+            'playerState', jsonb_build_object(
+                'turns', jsonb_build_object(
+                    '1', jsonb_build_object('secretCharacterId', 'char-einstein', 'nonce', 't1')
+                )
+            )
+        ),
+        FALSE
+    );
+
+    -- Usuario B (adivinador Turno 1, emisor Turno 2) guarda su secreto cifrado de Etapa 3
+    PERFORM set_config('request.jwt.claim.sub', v_user_b::text, true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_b::text, 'role', 'authenticated')::text,
+        true
+    );
+
+    PERFORM *
+    FROM public.save_straik_stage_secret(
+        v_match_id,
+        3::smallint,
+        jsonb_build_object(
+            'kind', 'stage3',
+            'playerState', jsonb_build_object(
+                'turns', jsonb_build_object(
+                    '2', jsonb_build_object('secretCharacterId', 'char-curie', 'nonce', 't2')
+                )
+            )
+        ),
+        FALSE
+    );
+
+    -- Usuario B acusa un personaje erróneo en Turno 1 y resuelve el turno SIN intervención de Usuario A
+    PERFORM public.patch_straik_stage_result(
+        v_match_id,
+        3::smallint,
+        jsonb_build_object(
+            'impostor_state', jsonb_build_object(
+                'version', 1,
+                'seed', v_exp.seed,
+                'totalTurns', 2,
+                'turnNumber', 1,
+                'visibleCharacterIds', '["char-einstein","char-curie","char-frida"]'::jsonb,
+                'clueGiverId', v_user_a::text,
+                'guesserId', v_user_b::text,
+                'turnStep', 'confirm_reveal',
+                'publishedWords', '["LUZ","TIEMPO"]'::jsonb,
+                'guessedCharacterId', 'char-frida',
+                'completedTurns', '[]'::jsonb,
+                'hitsCount', 0,
+                'outcome', 'pending'
+            )
+        )
+    );
+
+    SELECT *
+    INTO v_exp
+    FROM public.resolve_impostor_turn(v_match_id);
+
+    IF COALESCE(v_exp.stage_results -> '3' -> 'impostor_state' ->> 'turnStep', '') <> 'turn_summary'
+       OR COALESCE((v_exp.stage_results -> '3' -> 'impostor_state' ->> 'hitsCount')::int, -1) <> 0
+       OR COALESCE(v_exp.stage_results -> '3' -> 'impostor_state' -> 'completedTurns' -> 0 ->> 'secretCharacterId', '') <> 'char-einstein' THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [9]: resolve_impostor_turn no resolvió correctamente el Turno 1 invocado por el adivinador.';
+    END IF;
+
+    -- Rechazo de victoria falsa en Etapa 3 con complete_straik_stage cuando hay 0 aciertos reales
+    v_blocked := FALSE;
+    BEGIN
+        PERFORM public.complete_straik_stage(
+            v_match_id,
+            3::smallint,
+            'won',
+            300,
+            'Victoria falsa Etapa 3',
+            jsonb_build_object(
+                'totalTurns', 2,
+                'turnStep', 'turn_summary',
+                'completedTurns', '[{"turnNumber":1,"isHit":false},{"turnNumber":2,"isHit":false}]'::jsonb
+            )
+        );
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_blocked := TRUE;
+    END;
+    IF NOT v_blocked THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO DE SEGURIDAD [9]: complete_straik_stage aceptó victoria en Etapa 3 con 0 aciertos reales.';
+    END IF;
+
+    -- Turno 2 (último): Usuario A acierta char-curie y cierra Etapa 3 SIN intervención de Usuario B
+    PERFORM set_config('request.jwt.claim.sub', v_user_a::text, true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_a::text, 'role', 'authenticated')::text,
+        true
+    );
+
+    PERFORM public.patch_straik_stage_result(
+        v_match_id,
+        3::smallint,
+        jsonb_build_object(
+            'impostor_state', (v_exp.stage_results -> '3' -> 'impostor_state') || jsonb_build_object(
+                'turnNumber', 2,
+                'clueGiverId', v_user_b::text,
+                'guesserId', v_user_a::text,
+                'turnStep', 'confirm_reveal',
+                'publishedWords', '["RADIO","POLONIO"]'::jsonb,
+                'guessedCharacterId', 'char-curie'
+            )
+        )
+    );
+
+    SELECT *
+    INTO v_exp
+    FROM public.resolve_impostor_turn(v_match_id);
+
+    IF NOT public.is_straik_stage_completed(v_exp.stage_results, 3::smallint)
+       OR COALESCE(v_exp.stage_results -> '3' ->> 'outcome', '') <> 'won'
+       OR COALESCE((v_exp.stage_results -> '3' ->> 'revealed')::boolean, FALSE) <> TRUE
+       OR COALESCE(v_exp.stage_results -> '3' -> 'revealed_secrets', '{}'::jsonb) = '{}'::jsonb THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [9]: resolve_impostor_turn no cerró automáticamente la Etapa 3 con victoria tras el acierto en Turno 2.';
+    END IF;
+
+    -- Verificar limpieza legacy y eliminación de RPCs redundantes
+    IF public.profile_matches_discipline_criterion(
+        '[]'::jsonb,
+        ARRAY['Otro']::public.instrument_type[],
+        'Intermedio'::public.skill_level,
+        '{"id":"musica-saxofon"}'::jsonb
+    ) THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [9]: profile_matches_discipline_criterion todavía empareja el instrumento legacy Otro con musica-saxofon.';
+    END IF;
+
+    IF NOT public.profile_matches_discipline_criterion(
+        '[]'::jsonb,
+        ARRAY['Otro']::public.instrument_type[],
+        'Intermedio'::public.skill_level,
+        '{"id":"musica-otros"}'::jsonb
+    ) THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [9]: profile_matches_discipline_criterion dejó de emparejar el instrumento legacy Otro con musica-otros.';
+    END IF;
+
+    IF to_regprocedure('public.get_own_external_contacts()') IS NOT NULL
+       OR to_regprocedure('public.get_straik_unlocked_contacts(uuid)') IS NOT NULL THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [9]: Las RPCs redundantes get_own_external_contacts / get_straik_unlocked_contacts siguen existiendo.';
+    END IF;
+
+    -- Cambiar de nuevo a Usuario B para la comprobación de bloqueo/desbloqueo
+    PERFORM set_config('request.jwt.claim.sub', v_user_b::text, true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_b::text, 'role', 'authenticated')::text,
+        true
+    );
+
+    -- ------------------------------------------------------------------------
+    -- 10. Verificación de bloqueo, consulta aislada `get_own_blocked_users()`
+    --     y desbloqueo propio sobre `public.user_blocks`
+    -- ------------------------------------------------------------------------
+    INSERT INTO public.user_blocks (blocker_id, blocked_id)
+    VALUES (v_user_b, v_user_a)
+    ON CONFLICT (blocker_id, blocked_id) DO NOTHING;
+
+    SELECT COUNT(*)
+    INTO v_leaked_count
+    FROM public.get_own_blocked_users() b
+    WHERE b.blocked_id = v_user_a;
+
+    IF v_leaked_count <> 1 THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [8]: get_own_blocked_users() no devolvió al usuario bloqueado por el solicitante.';
+    END IF;
+
+    -- Usuario A (el bloqueado) NO debe ver a Usuario B en su propia lista get_own_blocked_users()
+    PERFORM set_config('request.jwt.claim.sub', v_user_a::text, true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_a::text, 'role', 'authenticated')::text,
+        true
+    );
+
+    SELECT COUNT(*)
+    INTO v_leaked_count
+    FROM public.get_own_blocked_users();
+
+    IF v_leaked_count <> 0 THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO DE SEGURIDAD [8]: get_own_blocked_users() filtró un bloqueo creado por otro usuario.';
+    END IF;
+
+    -- Usuario B desbloquea a Usuario A (DELETE permitido por RLS propia)
+    PERFORM set_config('request.jwt.claim.sub', v_user_b::text, true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_b::text, 'role', 'authenticated')::text,
+        true
+    );
+
+    DELETE FROM public.user_blocks
+    WHERE blocker_id = v_user_b
+      AND blocked_id = v_user_a;
+
+    SELECT COUNT(*)
+    INTO v_leaked_count
+    FROM public.get_own_blocked_users();
+
+    IF v_leaked_count <> 0 THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [8]: No se pudo desbloquear correctamente al usuario en public.user_blocks.';
     END IF;
 
     RESET ROLE;

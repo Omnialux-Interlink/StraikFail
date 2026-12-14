@@ -1,13 +1,13 @@
 # StraikFail
 
-Plataforma web progresiva (PWA) con interfaz oscura de alto contraste para conectar con personas afines cerca de tu municipio en **música, deporte, arte, juegos y rol, idiomas, aire libre, cocina, creación técnica o planes de «Solo quedar»**, sustituyendo la mensajería clásica por una **experiencia compartida de 5 etapas** tras cada Straik.
+Plataforma web progresiva (PWA) con interfaz oscura de alto contraste para conectar con personas mutuamente compatibles cerca de tu municipio en **Música, Deportes y Cultura y expresión**, sustituyendo la mensajería clásica por una **experiencia compartida de 5 etapas** tras cada Straik.
 
 ## Funcionalidades principales
 
-- **Taxonomía jerárquica multi-nivel y doble modo (`CategorySelector`)**: configura tus disciplinas con nivel individual en **«Mi perfil»** (o elige **«Solo quedar»** sin nivel) y define tus preferencias en **«Qué busco»** (incluyendo comodines «Cualquiera en...»), con retrocompatibilidad completa para `instruments`, `genres` y `level`.
-- **Descubrimiento por cercanía y afinidad (`get_discovery_feed`)**: filtrado por radio en km o «Toda España», disciplinas, nivel, instrumentos y géneros musicales, priorizando perfiles afines a tu «Qué busco» y respetando bloqueos bidireccionales.
+- **Taxonomía en 3 categorías con niveles diferenciados (`CategorySelector`)**: configura tus disciplinas en **«Mi perfil»** y tus preferencias en **«Qué busco»** dentro de **Música** (Estilos musicales sin nivel e Instrumentos con nivel hasta `Avanzado/Profesional`), **Deportes** (`Principiante`, `Intermedio`, `Avanzado`) y **Cultura y expresión** (sin nivel).
+- **Descubrimiento bidireccional por cercanía y afinidad (`get_discovery_feed`)**: filtrado por radio en km o «Toda España», disciplinas y nivel, mostrando solo perfiles que encajan con tu «Qué busco» y que también buscan lo que ofreces en «Mi perfil», respetando bloqueos bidireccionales.
 - **Experiencia posterior al Straik en 5 etapas**:
-  1. *Tetris de palabras privadas* (poliominós 3–7) → desbloquea **Foto favorita**.
+  1. *Piezas y palabras* (poliominós 3–7) → desbloquea **Foto favorita**.
   2. *Asociación de imágenes y palabras* (catálogo histórico + palabras en español) → desbloquea **Foto de logro personal**.
   3. *El impostor* (10 figuras reconocibles + 2 de 7 palabras) → desbloquea **Obra cultural favorita**.
   4. *Primera elección compartida* (2 de 3 juegos + desempate) → desbloquea **Propuesta de plan del Straik**.

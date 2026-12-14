@@ -1,11 +1,4 @@
-import React, {
-  useState,
-  useEffect,
-  useMemo,
-  useRef,
-  useCallback,
-} from 'react';
-import { Session } from '@supabase/supabase-js';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Compass,
   Sliders,
@@ -21,111 +14,90 @@ import {
   fetchOwnPrivateProfileData,
   getErrorMessage,
   normalizeUserProfile,
-  normalizeDiscoveryFeedRow,
-  isDiscoveryProfileReady,
-  buildMatchRecord,
   calculateHaversineDistanceKm,
-  getPrimaryImageUrl,
 } from './lib/profileUtils';
 import {
-  DisciplineLevelSearch,
-  DisciplineSelection,
-  InstrumentType,
-  GenreType,
-  SwipeDirection,
   CitySpain,
   UserProfile,
-  DiscoveryFeedRpcRow,
   DiscoveryFeedItem,
-  SupabaseMatchRow,
   MatchRecord,
   SnackbarState,
-  UserBlockRow,
-  PresencePayload,
 } from './types/models';
+import { useAuthSession } from './hooks/useAuthSession';
 import { useProfileEditor } from './hooks/useProfileEditor';
+import { useDiscoveryFeed } from './hooks/useDiscoveryFeed';
+import { useMatchesAndPresence } from './hooks/useMatchesAndPresence';
 import { SwipeCard } from './components/SwipeCard';
+import { ModalDialog } from './components/ModalDialog';
 import { MatchCelebrationModal } from './components/MatchCelebrationModal';
 import { BrandLogo } from './components/BrandLogo';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { LoginView, CookieDecision } from './components/views/LoginView';
+import { LoginView } from './components/views/LoginView';
 import { ExploreView } from './components/views/ExploreView';
 import { MatchesView } from './components/views/MatchesView';
 import { ProfileEditorView } from './components/views/ProfileEditorView';
 
 type MainSection = 'explore' | 'matches' | 'profile';
 
-const COOKIE_CONSENT_STORAGE_KEY = 'straikfail_cookie_consent';
-const DEFAULT_RADIUS_KM = 200;
-const DISCOVERY_BATCH_LIMIT = 10;
+const SECTION_PATH_MAP: Record<MainSection, string> = {
+  explore: '/explore',
+  matches: '/matches',
+  profile: '/profile',
+};
+
+function readSectionFromPathname(pathname: string): MainSection {
+  const normalized = pathname.replace(/\/+$/, '').toLowerCase();
+  if (normalized === '/matches' || normalized === '/straiks') {
+    return 'matches';
+  }
+  if (normalized === '/profile' || normalized === '/perfil') {
+    return 'profile';
+  }
+  return 'explore';
+}
+
+function hasPendingAuthUrlParams(): boolean {
+  if (typeof window === 'undefined') return false;
+  const search = window.location.search || '';
+  const hash = window.location.hash || '';
+  return (
+    /(?:^|[?&])(code|token_hash|type)=/i.test(search) ||
+    /(access_token|refresh_token|type=recovery|error_description)/i.test(hash)
+  );
+}
 
 export default function App() {
-  // Estado de Autenticación Real en Supabase (Auth Guard Estricto)
-  const [session, setSession] = useState<Session | null>(null);
-  const [authInitializing, setAuthInitializing] = useState<boolean>(true);
-  const [activeSection, setActiveSection] = useState<MainSection>('explore');
-  const [authSubmitting, setAuthSubmitting] = useState<boolean>(false);
+  const [activeSection, setActiveSection] = useState<MainSection>(() =>
+    typeof window !== 'undefined'
+      ? readSectionFromPathname(window.location.pathname)
+      : 'explore'
+  );
+  const [snackbar, setSnackbar] = useState<SnackbarState | null>(null);
+  const snackbarTimerRef = useRef<number | null>(null);
 
-  // Política de Cookies (persistida en localStorage)
-  const [showCookieBanner, setShowCookieBanner] = useState<boolean>(false);
-
-  // Datos reales desde Supabase
+  // Datos de perfil y catálogo municipal desde Supabase
   const [currentProfile, setCurrentProfile] = useState<UserProfile | null>(
     null
   );
   const [loadingProfile, setLoadingProfile] = useState<boolean>(false);
   const [citiesCatalog, setCitiesCatalog] = useState<CitySpain[]>([]);
 
-  // Estado de /explore y filtros dinámicos (Disciplinas, Nivel, Instrumentos y Géneros)
-  const [radiusKm, setRadiusKm] = useState<number>(DEFAULT_RADIUS_KM);
-  const [committedRadiusKm, setCommittedRadiusKm] =
-    useState<number>(DEFAULT_RADIUS_KM);
-  const [isAllSpain, setIsAllSpain] = useState<boolean>(false);
-  const [filterDisciplines, setFilterDisciplines] = useState<
-    DisciplineSelection[]
-  >([]);
-  const [filterLevel, setFilterLevel] = useState<DisciplineLevelSearch | null>(
-    null
-  );
-  const [filterInstruments, setFilterInstruments] = useState<InstrumentType[]>(
-    []
-  );
-  const [filterGenres, setFilterGenres] = useState<GenreType[]>([]);
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false);
-  const [discoveryFeed, setDiscoveryFeed] = useState<DiscoveryFeedItem[]>([]);
-  const [loadingFeed, setLoadingFeed] = useState<boolean>(false);
-
-  // Estado de Straiks, Presencia Online y Experiencia de 5 Etapas
-  const [matches, setMatches] = useState<MatchRecord[]>([]);
-  const [loadingMatches, setLoadingMatches] = useState<boolean>(false);
-  const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
-  const [mobileExperienceOpen, setMobileExperienceOpen] =
-    useState<boolean>(false);
-  const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(
-    () => new Set()
-  );
-
-  // Modales y SnackBars
+  // Modales locales de inspección / vista previa
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState<boolean>(false);
   const [inspectedPartnerProfile, setInspectedPartnerProfile] =
     useState<DiscoveryFeedItem | null>(null);
-  const [celebratedMatch, setCelebratedMatch] = useState<MatchRecord | null>(
-    null
+  const partnerProfileReqSeqRef = useRef<number>(0);
+
+  // Refs de coordinación entre hooks desacoplados
+  const resetDownstreamSessionRef = useRef<() => void>(() => {});
+  const onMutualMatchCreatedRef = useRef<(matchObj: MatchRecord) => void>(
+    () => {}
   );
-  const [isDeleteAccountModalOpen, setIsDeleteAccountModalOpen] =
-    useState<boolean>(false);
-  const [deletingAccount, setDeletingAccount] = useState<boolean>(false);
-  const [matchToBlock, setMatchToBlock] = useState<MatchRecord | null>(null);
-  const [blockingUser, setBlockingUser] = useState<boolean>(false);
-  const [snackbar, setSnackbar] = useState<SnackbarState | null>(null);
-
-  const celebratedMatchIdsRef = useRef<Set<string>>(new Set());
-  const blockedUserIdsRef = useRef<Set<string>>(new Set());
-  const preloadedImageUrlsRef = useRef<Set<string>>(new Set());
-  const snackbarTimerRef = useRef<number | null>(null);
-
-  const currentUserId = session?.user?.id ?? null;
+  const onUserBlockedRef = useRef<
+    (blockedId: string, targetMatchId: string) => void
+  >(() => {});
+  const onRealtimeUserBlockedRef = useRef<(otherId: string) => void>(() => {});
 
   const showSnackbar = useCallback(
     (message: string, type: 'info' | 'error' = 'info') => {
@@ -149,28 +121,15 @@ export default function App() {
     };
   }, []);
 
-  // 1. Verificar decisión previa de Política de Cookies
-  useEffect(() => {
-    try {
-      const decision = window.localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY);
-      if (!decision) {
-        setShowCookieBanner(true);
-      }
-    } catch {
-      setShowCookieBanner(true);
-    }
-  }, []);
+  // 1. Sesión Supabase, autenticación, recuperación, cookies y borrado de cuenta
+  const auth = useAuthSession({
+    onShowSnackbar: showSnackbar,
+    onSessionCleared: useCallback(() => {
+      resetDownstreamSessionRef.current();
+    }, []),
+  });
 
-  const handleCookieDecision = useCallback((decision: CookieDecision) => {
-    try {
-      window.localStorage.setItem(COOKIE_CONSENT_STORAGE_KEY, decision);
-    } catch {
-      // Ignorar restricciones de navegador en modo incógnito
-    }
-    setShowCookieBanner(false);
-  }, []);
-
-  // 3. Cargar catálogo `cities_spain` y perfil del usuario autenticado (público + campos privados vía RPC)
+  // 2. Cargar catálogo `cities_spain` y perfil del usuario autenticado (público + campos privados vía RPC)
   const fetchCitiesAndProfile = useCallback(
     async (userId: string): Promise<boolean> => {
       setLoadingProfile(true);
@@ -235,688 +194,160 @@ export default function App() {
     [showSnackbar]
   );
 
+  useEffect(() => {
+    if (auth.currentUserId) {
+      void fetchCitiesAndProfile(auth.currentUserId);
+    }
+  }, [auth.currentUserId, fetchCitiesAndProfile]);
+
+  // 3. Editor de perfil
   const profileEditor = useProfileEditor({
-    currentUserId,
+    currentUserId: auth.currentUserId,
     currentProfile,
+    defaultDisplayName: auth.defaultDisplayName,
     citiesCatalog,
     onUpdateCitiesCatalog: setCitiesCatalog,
     onRefreshProfile: fetchCitiesAndProfile,
     onShowSnackbar: showSnackbar,
   });
 
-  const { resetEditorSessionState } = profileEditor;
+  // 4. Feed de descubrimiento, swipes y bloqueos bidireccionales
+  const discovery = useDiscoveryFeed({
+    currentUserId: auth.currentUserId,
+    currentProfile,
+    isProfileSectionActive: activeSection === 'profile',
+    onShowSnackbar: showSnackbar,
+    onMutualMatchCreated: useCallback((matchObj: MatchRecord) => {
+      onMutualMatchCreatedRef.current(matchObj);
+    }, []),
+    onUserBlocked: useCallback((blockedId: string, targetMatchId: string) => {
+      onUserBlockedRef.current(blockedId, targetMatchId);
+    }, []),
+  });
 
-  const resetLocalSessionState = useCallback(() => {
-    celebratedMatchIdsRef.current.clear();
-    blockedUserIdsRef.current.clear();
-    preloadedImageUrlsRef.current.clear();
-    resetEditorSessionState();
+  // 5. Straiks, presencia online y suscripciones Realtime (matches + user_blocks)
+  const matchesState = useMatchesAndPresence({
+    currentUserId: auth.currentUserId,
+    blockedUserIdsRef: discovery.blockedUserIdsRef,
+    fetchBidirectionalBlockedIds: discovery.fetchBidirectionalBlockedIds,
+    onShowSnackbar: showSnackbar,
+    onRealtimeUserBlocked: useCallback((otherId: string) => {
+      onRealtimeUserBlockedRef.current(otherId);
+    }, []),
+  });
+
+  // Conectar callbacks de coordinación entre hooks
+  onMutualMatchCreatedRef.current = matchesState.registerMutualMatchIfNew;
+  onUserBlockedRef.current = (blockedId: string, targetMatchId: string) => {
+    matchesState.purgeBlockedUserFromMatches(blockedId, targetMatchId);
+    setInspectedPartnerProfile((prev) =>
+      prev?.id === blockedId ? null : prev
+    );
+    setActiveSection('matches');
+  };
+  onRealtimeUserBlockedRef.current = (otherId: string) => {
+    discovery.purgeBlockedUserFromDiscovery(otherId);
+    setInspectedPartnerProfile((prev) =>
+      prev?.id === otherId ? null : prev
+    );
+  };
+  resetDownstreamSessionRef.current = () => {
+    partnerProfileReqSeqRef.current += 1;
+    profileEditor.resetEditorSessionState();
+    discovery.resetDiscoverySessionState();
+    matchesState.resetMatchesSessionState();
     setCurrentProfile(null);
-    setDiscoveryFeed([]);
-    setMatches([]);
-    setOnlineUserIds(new Set());
-    setSelectedMatchId(null);
-    setMobileExperienceOpen(false);
     setIsPreviewModalOpen(false);
-    setMatchToBlock(null);
-    setCelebratedMatch(null);
     setInspectedPartnerProfile(null);
-    setFilterDisciplines([]);
-    setFilterLevel(null);
-    setFilterInstruments([]);
-    setFilterGenres([]);
     setActiveSection('explore');
-  }, [resetEditorSessionState]);
+  };
 
-  // 2. Verificar sesión real en Supabase (getSession + onAuthStateChange)
+  const { setMobileExperienceOpen } = matchesState;
+
+  // Sincronización de rutas SPA (/explore, /matches, /profile) con el historial del navegador
   useEffect(() => {
-    let isActive = true;
-
-    const initSession = async () => {
-      try {
-        const {
-          data: { session: activeSession },
-          error,
-        } = await supabase.auth.getSession();
-        if (!isActive) return;
-        if (error) {
-          showSnackbar(error.message, 'error');
-        }
-        setSession(activeSession);
-      } catch (err: unknown) {
-        if (isActive) {
-          showSnackbar(
-            `Error al verificar la sesión: ${getErrorMessage(err)}`,
-            'error'
-          );
-        }
-      } finally {
-        if (isActive) {
-          setAuthInitializing(false);
-        }
+    if (typeof window === 'undefined') return;
+    const handlePopState = () => {
+      const nextSection = readSectionFromPathname(window.location.pathname);
+      setActiveSection(nextSection);
+      if (nextSection !== 'matches') {
+        setMobileExperienceOpen(false);
       }
     };
-
-    initSession();
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      if (!isActive) return;
-      setSession(newSession);
-      if (!newSession) {
-        resetLocalSessionState();
-      }
-    });
-
-    return () => {
-      isActive = false;
-      subscription.unsubscribe();
-    };
-  }, [showSnackbar, resetLocalSessionState]);
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [setMobileExperienceOpen]);
 
   useEffect(() => {
-    if (currentUserId) {
-      fetchCitiesAndProfile(currentUserId);
-    }
-  }, [currentUserId, fetchCitiesAndProfile]);
-
-  // Indicadores de preparación del perfil para descubrimiento (modo radio por municipio o modo nacional "Toda España")
-  const hasDiscoveryDisciplines = isDiscoveryProfileReady(currentProfile, {
-    allowWithoutCity: true,
-  });
-  const hasProfileCity = Boolean(currentProfile?.city_id);
-  const hasValidDiscoveryProfile = isDiscoveryProfileReady(currentProfile, {
-    allowWithoutCity: isAllSpain,
-  });
-
-  // Manejadores de filtros en la vista Explorar
-  const handleChangeFilterDisciplines = useCallback(
-    (next: DisciplineSelection[]) => {
-      setFilterDisciplines(next);
-    },
-    []
-  );
-
-  const handleChangeFilterLevel = useCallback(
-    (level: DisciplineLevelSearch | null) => {
-      setFilterLevel(level);
-    },
-    []
-  );
-
-  const handleApplyProfileSeekingFilters = useCallback(() => {
-    const savedSeeking = currentProfile?.seeking_disciplines ?? [];
-    if (savedSeeking.length === 0) return;
-    setFilterDisciplines(savedSeeking);
-    showSnackbar(
-      `Aplicadas tus ${savedSeeking.length} preferencias de "Qué busco".`
-    );
-  }, [currentProfile?.seeking_disciplines, showSnackbar]);
-
-  const handleToggleFilterInstrument = useCallback(
-    (instrument: InstrumentType) => {
-      setFilterInstruments((prev) =>
-        prev.includes(instrument)
-          ? prev.filter((item) => item !== instrument)
-          : [...prev, instrument]
-      );
-    },
-    []
-  );
-
-  const handleToggleFilterGenre = useCallback((genre: GenreType) => {
-    setFilterGenres((prev) =>
-      prev.includes(genre)
-        ? prev.filter((item) => item !== genre)
-        : [...prev, genre]
-    );
-  }, []);
-
-  const handleClearDiscoveryFilters = useCallback(() => {
-    setFilterDisciplines([]);
-    setFilterLevel(null);
-    setFilterInstruments([]);
-    setFilterGenres([]);
-  }, []);
-
-  const activeDiscoveryFilterCount =
-    filterDisciplines.length +
-    (filterLevel && filterLevel !== 'Cualquiera' ? 1 : 0) +
-    filterInstruments.length +
-    filterGenres.length;
-
-  // Consulta bidireccional de usuarios bloqueados sobre la tabla unificada `public.user_blocks`
-  const fetchBidirectionalBlockedIds = useCallback(
-    async (uid: string): Promise<Set<string>> => {
-      try {
-        const { data, error } = await supabase
-          .from('user_blocks')
-          .select('blocker_id, blocked_id')
-          .or(`blocker_id.eq.${uid},blocked_id.eq.${uid}`);
-
-        if (error) {
-          showSnackbar(
-            `Error al sincronizar lista de bloqueos: ${error.message}`,
-            'error'
-          );
-          return new Set<string>(blockedUserIdsRef.current);
-        }
-
-        const freshBlockedSet = new Set<string>();
-        if (Array.isArray(data)) {
-          (data as UserBlockRow[]).forEach((row) => {
-            const otherId =
-              row.blocker_id === uid ? row.blocked_id : row.blocker_id;
-            if (otherId) freshBlockedSet.add(otherId);
-          });
-        }
-
-        blockedUserIdsRef.current = freshBlockedSet;
-        return freshBlockedSet;
-      } catch (err: unknown) {
-        showSnackbar(
-          `Error de red al sincronizar bloqueos: ${getErrorMessage(err)}`,
-          'error'
-        );
-        return new Set<string>(blockedUserIdsRef.current);
-      }
-    },
-    [showSnackbar]
-  );
-
-  // 4. Llamada real al RPC `get_discovery_feed` en Supabase con búsqueda nacional explícita (`p_all_spain`)
-  const fetchDiscoveryFeed = useCallback(
-    async (
-      radius: number,
-      allSpain: boolean = isAllSpain,
-      instrumentsFilter: readonly InstrumentType[] = filterInstruments,
-      genresFilter: readonly GenreType[] = filterGenres,
-      disciplinesFilter: readonly DisciplineSelection[] = filterDisciplines,
-      levelFilter: DisciplineLevelSearch | null = filterLevel
-    ) => {
-      if (!currentUserId || !hasValidDiscoveryProfile) {
-        setDiscoveryFeed([]);
-        return;
-      }
-
-      const cleanLevelFilter =
-        levelFilter && levelFilter !== 'Cualquiera' ? levelFilter : null;
-
-      setLoadingFeed(true);
-      try {
-        const [blockedIds, rpcResponse] = await Promise.all([
-          fetchBidirectionalBlockedIds(currentUserId),
-          supabase.rpc('get_discovery_feed', {
-            p_radius_km: allSpain ? null : radius,
-            p_limit: DISCOVERY_BATCH_LIMIT,
-            p_instruments:
-              instrumentsFilter.length > 0 ? instrumentsFilter : null,
-            p_genres: genresFilter.length > 0 ? genresFilter : null,
-            p_disciplines:
-              disciplinesFilter.length > 0 ? disciplinesFilter : null,
-            p_level: cleanLevelFilter,
-            p_all_spain: allSpain,
-          }),
-        ]);
-
-        const { data, error } = rpcResponse;
-
-        if (error) {
-          showSnackbar(
-            `Error al cargar perfiles cercanos: ${error.message}`,
-            'error'
-          );
-          return;
-        }
-
-        const rows = (data as DiscoveryFeedRpcRow[] | null) ?? [];
-        const normalizedItems = rows
-          .map(normalizeDiscoveryFeedRow)
-          .filter((candidate) => !blockedIds.has(candidate.id));
-
-        setDiscoveryFeed(normalizedItems);
-      } catch (err: unknown) {
-        showSnackbar(
-          `Error de red al cargar perfiles cercanos: ${getErrorMessage(err)}`,
-          'error'
-        );
-      } finally {
-        setLoadingFeed(false);
-      }
-    },
-    [
-      currentUserId,
-      hasValidDiscoveryProfile,
-      isAllSpain,
-      filterInstruments,
-      filterGenres,
-      filterDisciplines,
-      filterLevel,
-      fetchBidirectionalBlockedIds,
-      showSnackbar,
-    ]
-  );
-
-  useEffect(() => {
-    if (currentUserId && hasValidDiscoveryProfile) {
-      fetchDiscoveryFeed(
-        committedRadiusKm,
-        isAllSpain,
-        filterInstruments,
-        filterGenres,
-        filterDisciplines,
-        filterLevel
-      );
-    }
-  }, [
-    currentUserId,
-    hasValidDiscoveryProfile,
-    currentProfile?.city_id,
-    currentProfile?.instruments.length,
-    currentProfile?.disciplines_profile?.length,
-    currentProfile?.seeking_disciplines?.length,
-    committedRadiusKm,
-    isAllSpain,
-    filterInstruments,
-    filterGenres,
-    filterDisciplines,
-    filterLevel,
-    fetchDiscoveryFeed,
-  ]);
-
-  // Precarga en caché de la imagen principal de los siguientes 2 perfiles de la pila evitando instancias redundantes
-  useEffect(() => {
-    const nextTwo = discoveryFeed.slice(1, 3);
-    nextTwo.forEach((candidate) => {
-      const primaryImageUrl = getPrimaryImageUrl(candidate.media_urls);
-      if (
-        !primaryImageUrl ||
-        preloadedImageUrlsRef.current.has(primaryImageUrl)
-      ) {
-        return;
-      }
-      preloadedImageUrlsRef.current.add(primaryImageUrl);
-      const img = new Image();
-      img.decoding = 'async';
-      img.onerror = () => {
-        preloadedImageUrlsRef.current.delete(primaryImageUrl);
-      };
-      img.src = primaryImageUrl;
-    });
-  }, [discoveryFeed]);
-
-  // 5. Cargar lista de Straiks reales desde la tabla `matches` excluyendo bloqueos bidireccionales
-  const fetchMatches = useCallback(async () => {
-    if (!currentUserId) return;
-
-    setLoadingMatches(true);
-    try {
-      const [blockedIds, matchesResponse] = await Promise.all([
-        fetchBidirectionalBlockedIds(currentUserId),
-        supabase
-          .from('matches')
-          .select('id, user1_id, user2_id, created_at')
-          .or(`user1_id.eq.${currentUserId},user2_id.eq.${currentUserId}`)
-          .order('created_at', { ascending: false }),
-      ]);
-
-      const { data: matchRows, error } = matchesResponse;
-
-      if (error) {
-        showSnackbar(`Error al cargar Straiks: ${error.message}`, 'error');
-        return;
-      }
-
-      const allRows = (matchRows as SupabaseMatchRow[] | null) ?? [];
-      const rows = allRows.filter((r) => {
-        const partnerId =
-          r.user1_id === currentUserId ? r.user2_id : r.user1_id;
-        return !blockedIds.has(partnerId);
-      });
-
-      if (rows.length === 0) {
-        setMatches([]);
-        setSelectedMatchId(null);
-        return;
-      }
-
-      const partnerIds = rows.map((r) =>
-        r.user1_id === currentUserId ? r.user2_id : r.user1_id
-      );
-
-      const { data: profilesData, error: profilesError } = await supabase
-        .from('profiles')
-        .select(PROFILE_PUBLIC_SELECT)
-        .in('id', partnerIds);
-
-      if (profilesError) {
-        showSnackbar(
-          `Error al cargar perfiles de Straiks: ${profilesError.message}`,
-          'error'
-        );
-        return;
-      }
-
-      const profileById = new Map<string, UserProfile>();
-      ((profilesData as unknown as UserProfile[] | null) ?? []).forEach((p) => {
-        if (!blockedIds.has(p.id)) {
-          profileById.set(p.id, normalizeUserProfile(p));
-        }
-      });
-
-      const seenMatchIds = new Set<string>();
-      const hydrated: MatchRecord[] = [];
-      rows.forEach((row) => {
-        if (seenMatchIds.has(row.id)) return;
-        const partnerId =
-          row.user1_id === currentUserId ? row.user2_id : row.user1_id;
-        if (blockedIds.has(partnerId)) return;
-        const partnerProfile = profileById.get(partnerId);
-        if (!partnerProfile) return;
-        seenMatchIds.add(row.id);
-        hydrated.push(buildMatchRecord(row, partnerProfile));
-      });
-
-      hydrated.forEach((m) => {
-        celebratedMatchIdsRef.current.add(m.id);
-      });
-
-      setMatches(hydrated);
-      setSelectedMatchId((prev) =>
-        prev && hydrated.some((m) => m.id === prev)
-          ? prev
-          : hydrated[0]?.id || null
-      );
-    } catch (err: unknown) {
-      showSnackbar(
-        `Error de red al obtener Straiks: ${getErrorMessage(err)}`,
-        'error'
-      );
-    } finally {
-      setLoadingMatches(false);
-    }
-  }, [currentUserId, fetchBidirectionalBlockedIds, showSnackbar]);
-
-  useEffect(() => {
-    if (currentUserId) {
-      fetchMatches();
-    }
-  }, [currentUserId, fetchMatches]);
-
-  // Presencia en tiempo real (Supabase Realtime Presence) para mostrar usuarios activos (punto verde)
-  useEffect(() => {
-    if (!currentUserId) {
-      setOnlineUserIds(new Set());
+    if (
+      typeof window === 'undefined' ||
+      auth.authInitializing ||
+      !auth.session
+    ) {
       return;
     }
-
-    let isActive = true;
-    const presenceChannel = supabase.channel('online-users', {
-      config: {
-        presence: {
-          key: currentUserId,
-        },
-      },
-    });
-
-    const syncOnlineUsers = () => {
-      if (!isActive) return;
-      const presenceState = presenceChannel.presenceState<PresencePayload>();
-      const activeIds = new Set<string>();
-
-      Object.entries(presenceState).forEach(([presenceKey, entries]) => {
-        if (presenceKey) {
-          activeIds.add(presenceKey);
-        }
-        if (Array.isArray(entries)) {
-          entries.forEach((entry) => {
-            if (entry?.user_id) {
-              activeIds.add(entry.user_id);
-            }
-          });
-        }
-      });
-
-      setOnlineUserIds(activeIds);
-    };
-
-    presenceChannel
-      .on('presence', { event: 'sync' }, syncOnlineUsers)
-      .on('presence', { event: 'join' }, syncOnlineUsers)
-      .on('presence', { event: 'leave' }, syncOnlineUsers)
-      .subscribe(async (status) => {
-        if (status === 'SUBSCRIBED' && isActive) {
-          await presenceChannel.track({
-            user_id: currentUserId,
-            online_at: new Date().toISOString(),
-          });
-        }
-      });
-
-    return () => {
-      isActive = false;
-      void presenceChannel.untrack();
-      supabase.removeChannel(presenceChannel);
-    };
-  }, [currentUserId]);
-
-  // Suscripción Realtime a cambios en la tabla `matches` (única fuente para celebrar nuevos straiks sin duplicados)
-  useEffect(() => {
-    if (!currentUserId) return;
-    let isActive = true;
-
-    const channel = supabase
-      .channel(`realtime-matches-${currentUserId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'matches',
-        },
-        async (payload) => {
-          if (!isActive) return;
-
-          if (payload.eventType === 'DELETE') {
-            const deletedId = (payload.old as { id?: string } | null)?.id;
-            if (!deletedId) return;
-
-            setMatches((prev) => prev.filter((m) => m.id !== deletedId));
-            setSelectedMatchId((curr) => (curr === deletedId ? null : curr));
-            setCelebratedMatch((curr) =>
-              curr?.id === deletedId ? null : curr
-            );
-            return;
-          }
-
-          if (payload.eventType !== 'INSERT') return;
-
-          const newRow = payload.new as SupabaseMatchRow;
-          if (
-            newRow.user1_id !== currentUserId &&
-            newRow.user2_id !== currentUserId
-          ) {
-            return;
-          }
-
-          // Marcar sincrónicamente antes de cualquier await para garantizar celebración única por match.id
-          if (celebratedMatchIdsRef.current.has(newRow.id)) return;
-          celebratedMatchIdsRef.current.add(newRow.id);
-
-          const partnerId =
-            newRow.user1_id === currentUserId
-              ? newRow.user2_id
-              : newRow.user1_id;
-
-          if (blockedUserIdsRef.current.has(partnerId)) return;
-
-          const blockedIds = await fetchBidirectionalBlockedIds(currentUserId);
-          if (!isActive || blockedIds.has(partnerId)) return;
-
-          try {
-            const { data: partnerProfile } = await supabase
-              .from('profiles')
-              .select(PROFILE_PUBLIC_SELECT)
-              .eq('id', partnerId)
-              .maybeSingle();
-
-            if (!isActive) return;
-
-            if (partnerProfile) {
-              const normalizedPartner = normalizeUserProfile(
-                partnerProfile as unknown as UserProfile
-              );
-              const matchObj = buildMatchRecord(newRow, normalizedPartner);
-              setMatches((prev) =>
-                prev.some((m) => m.id === matchObj.id)
-                  ? prev
-                  : [matchObj, ...prev]
-              );
-              setCelebratedMatch((curr) =>
-                curr?.id === matchObj.id ? curr : matchObj
-              );
-            } else {
-              fetchMatches();
-            }
-          } catch {
-            if (isActive) {
-              fetchMatches();
-            }
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      isActive = false;
-      supabase.removeChannel(channel);
-    };
-  }, [currentUserId, fetchBidirectionalBlockedIds, fetchMatches]);
-
-  // ============================================================================
-  // MANEJADORES DE AUTENTICACIÓN REAL (/login)
-  // ============================================================================
-  const handleEmailSignIn = useCallback(
-    async (email: string, password: string) => {
-      if (!email.trim() || !password) {
-        showSnackbar('Introduce tu correo electrónico y contraseña.', 'error');
-        return;
-      }
-
-      setAuthSubmitting(true);
-      try {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-        if (error) {
-          showSnackbar(error.message, 'error');
-        }
-      } catch (err: unknown) {
-        showSnackbar(
-          `Error de red al iniciar sesión: ${getErrorMessage(err)}`,
-          'error'
-        );
-      } finally {
-        setAuthSubmitting(false);
-      }
-    },
-    [showSnackbar]
-  );
-
-  const handleEmailSignUp = useCallback(
-    async (rawName: string, rawEmail: string, password: string) => {
-      const name = rawName.trim();
-      const email = rawEmail.trim();
-      if (!name || !email || password.length < 6) {
-        showSnackbar(
-          'Completa Nombre, Correo electrónico y una contraseña de al menos 6 caracteres.',
-          'error'
-        );
-        return;
-      }
-
-      setAuthSubmitting(true);
-      try {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: { full_name: name },
-          },
-        });
-        if (error) {
-          showSnackbar(error.message, 'error');
-        } else if (data.user && !data.session) {
-          showSnackbar(
-            'Cuenta creada. Revisa tu correo electrónico para confirmar tu cuenta.'
-          );
-        } else {
-          showSnackbar('Cuenta creada correctamente.');
-        }
-      } catch (err: unknown) {
-        showSnackbar(
-          `Error de red al crear la cuenta: ${getErrorMessage(err)}`,
-          'error'
-        );
-      } finally {
-        setAuthSubmitting(false);
-      }
-    },
-    [showSnackbar]
-  );
-
-  const handleOAuthLogin = useCallback(
-    async (provider: 'google') => {
-      setAuthSubmitting(true);
-      try {
-        const { error } = await supabase.auth.signInWithOAuth({
-          provider,
-          options: {
-            redirectTo: window.location.origin,
-          },
-        });
-        if (error) {
-          showSnackbar(error.message, 'error');
-        }
-      } catch (err: unknown) {
-        showSnackbar(
-          `Error al iniciar OAuth con ${provider}: ${getErrorMessage(err)}`,
-          'error'
-        );
-      } finally {
-        setAuthSubmitting(false);
-      }
-    },
-    [showSnackbar]
-  );
-
-  const handleSignOut = useCallback(async () => {
-    try {
-      const { error } = await supabase.auth.signOut();
-      if (error) {
-        showSnackbar(`Error al cerrar sesión: ${error.message}`, 'error');
-      }
-    } catch (err: unknown) {
-      showSnackbar(
-        `Error de red al cerrar sesión: ${getErrorMessage(err)}`,
-        'error'
-      );
+    if (hasPendingAuthUrlParams()) return;
+    const targetPath = SECTION_PATH_MAP[activeSection];
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({ section: activeSection }, '', targetPath);
     }
-  }, [showSnackbar]);
+  }, [activeSection, auth.authInitializing, auth.session]);
 
-  // ============================================================================
-  // MANEJADORES DE EXPLORAR, STRAIKS Y CUENTA
-  // ============================================================================
+  // Apertura del perfil de un compañero desde un Straik con cálculo preciso de distancia
   const handleOpenPartnerProfile = useCallback(
-    (partner: MatchRecord['partner']) => {
-      const myCity = currentProfile?.city_id
+    async (partner: MatchRecord['partner']) => {
+      const requestSeq = ++partnerProfileReqSeqRef.current;
+
+      let myCity = currentProfile?.city_id
         ? citiesCatalog.find((c) => c.id === currentProfile.city_id)
         : undefined;
-      const theirCity = partner.city_id
+      let theirCity = partner.city_id
         ? citiesCatalog.find((c) => c.id === partner.city_id)
         : undefined;
+
+      const missingIds: number[] = [];
+      if (currentProfile?.city_id && !myCity) {
+        missingIds.push(currentProfile.city_id);
+      }
+      if (
+        partner.city_id &&
+        !theirCity &&
+        !missingIds.includes(partner.city_id)
+      ) {
+        missingIds.push(partner.city_id);
+      }
+
+      if (missingIds.length > 0) {
+        try {
+          const { data: fetchedCities } = await supabase
+            .from('cities_spain')
+            .select('id, name, province, latitude, longitude')
+            .in('id', missingIds);
+
+          const resolvedCities = (fetchedCities as CitySpain[] | null) ?? [];
+          if (resolvedCities.length > 0) {
+            if (currentProfile?.city_id && !myCity) {
+              myCity = resolvedCities.find(
+                (c) => c.id === currentProfile.city_id
+              );
+            }
+            if (partner.city_id && !theirCity) {
+              theirCity = resolvedCities.find((c) => c.id === partner.city_id);
+            }
+            setCitiesCatalog((prev) => {
+              const existingIds = new Set(prev.map((c) => c.id));
+              const additions = resolvedCities.filter(
+                (c) => !existingIds.has(c.id)
+              );
+              return additions.length > 0 ? [...prev, ...additions] : prev;
+            });
+          }
+        } catch {
+          // Si falla la consulta puntual de coordenadas, mostramos el perfil con distancia nula
+        }
+      }
+
+      if (requestSeq !== partnerProfileReqSeqRef.current) return;
 
       const distanceKm =
         myCity && theirCity
@@ -929,7 +360,7 @@ export default function App() {
         bio: partner.bio,
         level: partner.level,
         city_id: partner.city_id,
-        city_name: partner.city_name,
+        city_name: partner.city_name ?? theirCity?.name ?? null,
         province: theirCity?.province ?? null,
         instruments: partner.instruments,
         genres: partner.genres,
@@ -942,284 +373,10 @@ export default function App() {
     [currentProfile?.city_id, citiesCatalog]
   );
 
-  const handleSwipe = useCallback(
-    async (candidate: DiscoveryFeedItem, direction: SwipeDirection) => {
-      if (!currentUserId) return;
-
-      let remainingCount = 0;
-      setDiscoveryFeed((prev) => {
-        const next = prev.filter((item) => item.id !== candidate.id);
-        remainingCount = next.length;
-        return next;
-      });
-
-      try {
-        const { error } = await supabase.from('swipes').upsert(
-          {
-            swiper_id: currentUserId,
-            swiped_id: candidate.id,
-            direction,
-          },
-          { onConflict: 'swiper_id,swiped_id' }
-        );
-
-        if (error) {
-          setDiscoveryFeed((prev) =>
-            prev.some((item) => item.id === candidate.id)
-              ? prev
-              : [candidate, ...prev]
-          );
-          showSnackbar(`Error al registrar swipe: ${error.message}`, 'error');
-          return;
-        }
-
-        if (remainingCount <= 1) {
-          fetchDiscoveryFeed(
-            committedRadiusKm,
-            isAllSpain,
-            filterInstruments,
-            filterGenres,
-            filterDisciplines,
-            filterLevel
-          );
-        }
-      } catch (err: unknown) {
-        setDiscoveryFeed((prev) =>
-          prev.some((item) => item.id === candidate.id)
-            ? prev
-            : [candidate, ...prev]
-        );
-        showSnackbar(
-          `Error de red al guardar swipe: ${getErrorMessage(err)}`,
-          'error'
-        );
-      }
-    },
-    [
-      currentUserId,
-      committedRadiusKm,
-      isAllSpain,
-      filterInstruments,
-      filterGenres,
-      filterDisciplines,
-      filterLevel,
-      fetchDiscoveryFeed,
-      showSnackbar,
-    ]
-  );
-
-  const handleUnmatch = useCallback(
-    async (matchId: string) => {
-      try {
-        const { error } = await supabase
-          .from('matches')
-          .delete()
-          .eq('id', matchId);
-
-        if (error) {
-          showSnackbar(`Error al deshacer Straik: ${error.message}`, 'error');
-          return;
-        }
-
-        const nextSelectedMatchId =
-          matches.find((m) => m.id !== matchId)?.id ?? null;
-
-        setMobileExperienceOpen(false);
-        setMatches((prev) => prev.filter((m) => m.id !== matchId));
-        setSelectedMatchId((curr) =>
-          curr === matchId ? nextSelectedMatchId : curr
-        );
-        setCelebratedMatch((prev) => (prev?.id === matchId ? null : prev));
-
-        await fetchMatches();
-        showSnackbar('Straik eliminado correctamente.');
-      } catch (err: unknown) {
-        showSnackbar(
-          `Error de red al deshacer Straik: ${getErrorMessage(err)}`,
-          'error'
-        );
-      }
-    },
-    [matches, fetchMatches, showSnackbar]
-  );
-
-  const handleRequestBlockUser = useCallback((match: MatchRecord) => {
-    setMatchToBlock(match);
-  }, []);
-
-  const handleConfirmBlockUser = async () => {
-    if (!currentUserId || !matchToBlock) return;
-
-    const targetMatch = matchToBlock;
-    const blockedId = targetMatch.partner.id;
-    setBlockingUser(true);
-
-    try {
-      const { error: userBlockError } = await supabase
-        .from('user_blocks')
-        .upsert(
-          {
-            blocker_id: currentUserId,
-            blocked_id: blockedId,
-          },
-          { onConflict: 'blocker_id,blocked_id', ignoreDuplicates: true }
-        );
-
-      if (userBlockError) {
-        showSnackbar(
-          `Error al bloquear usuario: ${userBlockError.message}`,
-          'error'
-        );
-        return;
-      }
-
-      const { error: deleteError } = await supabase
-        .from('matches')
-        .delete()
-        .eq('id', targetMatch.id);
-
-      blockedUserIdsRef.current.add(blockedId);
-
-      const nextSelectedMatchId =
-        matches.find(
-          (m) => m.id !== targetMatch.id && m.partner.id !== blockedId
-        )?.id ?? null;
-
-      setMatchToBlock(null);
-      setMobileExperienceOpen(false);
-      setActiveSection('matches');
-      setMatches((prev) =>
-        prev.filter(
-          (m) => m.id !== targetMatch.id && m.partner.id !== blockedId
-        )
-      );
-      setSelectedMatchId((curr) =>
-        curr === targetMatch.id ? nextSelectedMatchId : curr
-      );
-      setDiscoveryFeed((prev) => prev.filter((item) => item.id !== blockedId));
-      setInspectedPartnerProfile((prev) =>
-        prev?.id === blockedId ? null : prev
-      );
-      setCelebratedMatch((prev) =>
-        prev?.id === targetMatch.id || prev?.partner.id === blockedId
-          ? null
-          : prev
-      );
-
-      if (deleteError) {
-        showSnackbar(
-          `Usuario bloqueado, pero no se pudo eliminar el Straik: ${deleteError.message}`,
-          'error'
-        );
-        return;
-      }
-
-      showSnackbar(
-        `Has bloqueado a ${targetMatch.partner.full_name}. El Straik y su experiencia han sido eliminados.`
-      );
-    } catch (err: unknown) {
-      showSnackbar(
-        `Error de red al bloquear usuario: ${getErrorMessage(err)}`,
-        'error'
-      );
-    } finally {
-      setBlockingUser(false);
-    }
-  };
-
-  const handleDeleteOwnAccount = async () => {
-    setDeletingAccount(true);
-    try {
-      // Limpieza best-effort en Storage mediante la API oficial antes de eliminar el usuario
-      // (en instancias modernas de Supabase, DELETE directo sobre storage.objects está protegido).
-      if (currentUserId) {
-        try {
-          const { data: listedFiles } = await supabase.storage
-            .from('profile-media')
-            .list(currentUserId, { limit: 1000 });
-          const objectPaths = (listedFiles ?? [])
-            .filter((entry) => entry.name && !entry.name.endsWith('/'))
-            .map((entry) => `${currentUserId}/${entry.name}`);
-          if (objectPaths.length > 0) {
-            await supabase.storage.from('profile-media').remove(objectPaths);
-          }
-        } catch {
-          // No bloquear el derecho de eliminación de cuenta si falla la limpieza auxiliar
-        }
-      }
-
-      const { error } = await supabase.rpc('delete_own_account');
-      if (error) {
-        showSnackbar(`Error al eliminar cuenta: ${error.message}`, 'error');
-        return;
-      }
-
-      resetLocalSessionState();
-      setIsDeleteAccountModalOpen(false);
-      setSession(null);
-
-      try {
-        await supabase.auth.signOut();
-      } catch {
-        // Sesión ya cerrada o token revocado al eliminar la cuenta
-      }
-
-      showSnackbar('Tu cuenta ha sido eliminada definitivamente.');
-    } catch (err: unknown) {
-      showSnackbar(
-        `Error de red al eliminar cuenta: ${getErrorMessage(err)}`,
-        'error'
-      );
-    } finally {
-      setDeletingAccount(false);
-    }
-  };
-
-  // Cerrar modales de vista previa o confirmación con la tecla Escape
-  useEffect(() => {
-    if (
-      !isPreviewModalOpen &&
-      !inspectedPartnerProfile &&
-      !matchToBlock &&
-      !isDeleteAccountModalOpen
-    ) {
-      return;
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      if (isPreviewModalOpen) {
-        setIsPreviewModalOpen(false);
-      } else if (inspectedPartnerProfile) {
-        setInspectedPartnerProfile(null);
-      } else if (matchToBlock && !blockingUser) {
-        setMatchToBlock(null);
-      } else if (isDeleteAccountModalOpen && !deletingAccount) {
-        setIsDeleteAccountModalOpen(false);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    isPreviewModalOpen,
-    inspectedPartnerProfile,
-    matchToBlock,
-    blockingUser,
-    isDeleteAccountModalOpen,
-    deletingAccount,
-  ]);
-
-  // Straik activo seleccionado en la experiencia compartida de 5 etapas
-  const activeMatch = useMemo<MatchRecord | undefined>(
-    () => matches.find((m) => m.id === selectedMatchId) || matches[0],
-    [matches, selectedMatchId]
-  );
-
   // ============================================================================
   // PANTALLA DE CARGA INICIAL DE SESIÓN
   // ============================================================================
-  if (authInitializing) {
+  if (auth.authInitializing) {
     return (
       <div className="min-h-screen bg-[#0F0F13] text-white flex items-center justify-center">
         <Loader2 className="w-8 h-8 text-[#00E5FF] animate-spin" />
@@ -1230,16 +387,17 @@ export default function App() {
   // ============================================================================
   // AUTH GUARD ESTRICTO: SI NO HAY SESIÓN EN SUPABASE, MOSTRAR EXCLUSIVAMENTE LOGIN
   // ============================================================================
-  if (!session) {
+  if (!auth.session) {
     return (
       <LoginView
-        authSubmitting={authSubmitting}
-        showCookieBanner={showCookieBanner}
+        authSubmitting={auth.authSubmitting}
+        showCookieBanner={auth.showCookieBanner}
         snackbar={snackbar}
-        onEmailSignIn={handleEmailSignIn}
-        onEmailSignUp={handleEmailSignUp}
-        onOAuthLogin={handleOAuthLogin}
-        onCookieDecision={handleCookieDecision}
+        onEmailSignIn={auth.handleEmailSignIn}
+        onEmailSignUp={auth.handleEmailSignUp}
+        onRequestPasswordReset={auth.handlePasswordResetRequest}
+        onOAuthLogin={auth.handleOAuthLogin}
+        onCookieDecision={auth.handleCookieDecision}
       />
     );
   }
@@ -1248,7 +406,7 @@ export default function App() {
   // ESTRUCTURA PRINCIPAL POST-LOGIN (SOLO ACCESIBLE CON SESIÓN REAL EN SUPABASE)
   // ============================================================================
   const isMobileExperienceActive =
-    activeSection === 'matches' && mobileExperienceOpen;
+    activeSection === 'matches' && matchesState.mobileExperienceOpen;
 
   return (
     <div
@@ -1288,7 +446,7 @@ export default function App() {
             type="button"
             onClick={() => {
               setActiveSection('matches');
-              setMobileExperienceOpen(false);
+              matchesState.setMobileExperienceOpen(false);
             }}
             className={`py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b-2 ${
               activeSection === 'matches'
@@ -1315,7 +473,7 @@ export default function App() {
           <PWAInstallButton />
           <button
             type="button"
-            onClick={handleSignOut}
+            onClick={auth.handleSignOut}
             className="min-h-[38px] px-4 py-1.5 rounded-full bg-[#1A1A24] border border-[#2A2A35] hover:border-[#00E5FF] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5 text-[#00E5FF]" />
@@ -1338,83 +496,88 @@ export default function App() {
           </div>
         ) : activeSection === 'explore' ? (
           <ExploreView
-            hasDiscoveryDisciplines={hasDiscoveryDisciplines}
-            hasProfileCity={hasProfileCity}
-            isAllSpain={isAllSpain}
-            radiusKm={radiusKm}
-            committedRadiusKm={committedRadiusKm}
-            filterDisciplines={filterDisciplines}
-            filterLevel={filterLevel}
-            filterInstruments={filterInstruments}
-            filterGenres={filterGenres}
-            activeDiscoveryFilterCount={activeDiscoveryFilterCount}
+            hasDiscoveryDisciplines={discovery.hasDiscoveryDisciplines}
+            missingOwnDisciplines={
+              discovery.discoveryReadiness.missingOwnDisciplines
+            }
+            missingSeekingDisciplines={
+              discovery.discoveryReadiness.missingSeekingDisciplines
+            }
+            hasProfileCity={discovery.hasProfileCity}
+            isAllSpain={discovery.isAllSpain}
+            radiusKm={discovery.radiusKm}
+            committedRadiusKm={discovery.committedRadiusKm}
+            filterDisciplines={discovery.filterDisciplines}
+            activeDiscoveryFilterCount={discovery.activeDiscoveryFilterCount}
             profileSeekingCount={
               currentProfile?.seeking_disciplines?.length ?? 0
             }
-            mobileFiltersOpen={mobileFiltersOpen}
-            loadingFeed={loadingFeed}
-            discoveryFeed={discoveryFeed}
+            mobileFiltersOpen={discovery.mobileFiltersOpen}
+            loadingFeed={discovery.loadingFeed}
+            discoveryFeed={discovery.discoveryFeed}
             onOpenProfileEditor={() => setActiveSection('profile')}
             onRadiusChange={(nextVal) => {
-              setRadiusKm(nextVal);
-              if (isAllSpain) {
-                setIsAllSpain(false);
+              discovery.setRadiusKm(nextVal);
+              if (discovery.isAllSpain) {
+                discovery.setIsAllSpain(false);
               }
             }}
             onCommitRadius={() => {
-              setIsAllSpain(false);
-              setCommittedRadiusKm(radiusKm);
+              discovery.setIsAllSpain(false);
+              discovery.setCommittedRadiusKm(discovery.radiusKm);
             }}
-            onToggleAllSpain={() => setIsAllSpain((prev) => !prev)}
-            onEnableAllSpain={() => setIsAllSpain(true)}
-            onSetMobileFiltersOpen={setMobileFiltersOpen}
-            onChangeFilterDisciplines={handleChangeFilterDisciplines}
-            onChangeFilterLevel={handleChangeFilterLevel}
-            onToggleFilterInstrument={handleToggleFilterInstrument}
-            onToggleFilterGenre={handleToggleFilterGenre}
-            onClearDiscoveryFilters={handleClearDiscoveryFilters}
-            onApplyProfileSeekingFilters={handleApplyProfileSeekingFilters}
+            onToggleAllSpain={() => discovery.setIsAllSpain((prev) => !prev)}
+            onEnableAllSpain={() => discovery.setIsAllSpain(true)}
+            onSetMobileFiltersOpen={discovery.setMobileFiltersOpen}
+            onChangeFilterDisciplines={discovery.handleChangeFilterDisciplines}
+            onClearDiscoveryFilters={discovery.handleClearDiscoveryFilters}
+            onApplyProfileSeekingFilters={
+              discovery.handleApplyProfileSeekingFilters
+            }
             onRefreshFeed={() =>
-              fetchDiscoveryFeed(
-                committedRadiusKm,
-                isAllSpain,
-                filterInstruments,
-                filterGenres,
-                filterDisciplines,
-                filterLevel
+              void discovery.fetchDiscoveryFeed(
+                discovery.committedRadiusKm,
+                discovery.isAllSpain,
+                discovery.filterDisciplines
               )
             }
-            onSwipe={handleSwipe}
+            onSwipe={discovery.handleSwipe}
           />
         ) : activeSection === 'matches' ? (
           <MatchesView
-            matches={matches}
-            loadingMatches={loadingMatches}
-            activeMatch={activeMatch}
-            currentUserId={currentUserId}
+            matches={matchesState.matches}
+            loadingMatches={matchesState.loadingMatches}
+            activeMatch={matchesState.activeMatch}
+            currentUserId={auth.currentUserId}
             currentProfile={currentProfile}
-            onlineUserIds={onlineUserIds}
-            mobileExperienceOpen={mobileExperienceOpen}
+            onlineUserIds={matchesState.onlineUserIds}
+            mobileExperienceOpen={matchesState.mobileExperienceOpen}
             onSelectMatch={(matchId) => {
-              setSelectedMatchId(matchId);
-              setMobileExperienceOpen(true);
+              matchesState.setSelectedMatchId(matchId);
+              matchesState.setMobileExperienceOpen(true);
             }}
-            onBackMobile={() => setMobileExperienceOpen(false)}
-            onRefreshMatches={fetchMatches}
+            onBackMobile={() => matchesState.setMobileExperienceOpen(false)}
+            onRefreshMatches={matchesState.fetchMatches}
             onOpenExplore={() => setActiveSection('explore')}
             onOpenPartnerProfile={handleOpenPartnerProfile}
             onOpenProfileEditor={() => setActiveSection('profile')}
-            onUnmatch={handleUnmatch}
-            onRequestBlockUser={handleRequestBlockUser}
+            onUnmatch={matchesState.handleUnmatch}
+            onRequestBlockUser={discovery.handleRequestBlockUser}
             onShowSnackbar={showSnackbar}
           />
         ) : (
           <ProfileEditorView
             editor={profileEditor}
             currentProfile={currentProfile}
+            blockedUsers={discovery.blockedUsers}
+            loadingBlockedUsers={discovery.loadingBlockedUsers}
+            unblockingUserId={discovery.unblockingUserId}
+            onUnblockUser={discovery.handleUnblockUser}
             onOpenPreview={() => setIsPreviewModalOpen(true)}
-            onSignOut={handleSignOut}
-            onOpenDeleteAccountModal={() => setIsDeleteAccountModalOpen(true)}
+            onSignOut={auth.handleSignOut}
+            onOpenDeleteAccountModal={() =>
+              auth.setIsDeleteAccountModalOpen(true)
+            }
           />
         )}
       </main>
@@ -1439,7 +602,7 @@ export default function App() {
           type="button"
           onClick={() => {
             setActiveSection('matches');
-            setMobileExperienceOpen(false);
+            matchesState.setMobileExperienceOpen(false);
           }}
           className={`h-full flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
             activeSection === 'matches' ? 'text-[#00E5FF]' : 'text-[#8B8B99]'
@@ -1461,80 +624,90 @@ export default function App() {
       </nav>
 
       {/* MODAL DE VISTA PREVIA DEL PERFIL PROPIO */}
-      {isPreviewModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setIsPreviewModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-[440px] h-[620px] flex flex-col gap-3"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex-1 min-h-0">
-              <SwipeCard profile={profileEditor.previewProfileItem} isPreview />
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsPreviewModalOpen(false)}
-              className="min-h-[44px] w-full rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-sm cursor-pointer"
-            >
-              Cerrar vista previa
-            </button>
-          </div>
+      <ModalDialog
+        isOpen={isPreviewModalOpen}
+        onClose={() => setIsPreviewModalOpen(false)}
+        titleId="preview-profile-modal-title"
+        contentClassName="w-full max-w-[440px] h-[min(620px,calc(100dvh-2rem))] flex flex-col gap-3"
+      >
+        <h3 id="preview-profile-modal-title" className="sr-only">
+          Vista previa de tu perfil
+        </h3>
+        <div className="flex-1 min-h-0">
+          <SwipeCard profile={profileEditor.previewProfileItem} isPreview />
         </div>
-      )}
+        <button
+          type="button"
+          onClick={() => setIsPreviewModalOpen(false)}
+          className="min-h-[44px] w-full rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-sm cursor-pointer shrink-0"
+        >
+          Cerrar vista previa
+        </button>
+      </ModalDialog>
 
       {/* MODAL PARA VER EL PERFIL DEL USUARIO DESDE UN STRAIK (SOLO LECTURA) */}
-      {inspectedPartnerProfile && (
-        <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setInspectedPartnerProfile(null)}
-        >
-          <div
-            className="w-full max-w-[440px] h-[620px] flex flex-col gap-3"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <ModalDialog
+        isOpen={Boolean(inspectedPartnerProfile)}
+        onClose={() => setInspectedPartnerProfile(null)}
+        titleId="partner-profile-modal-title"
+        contentClassName="w-full max-w-[440px] h-[min(620px,calc(100dvh-2rem))] flex flex-col gap-3"
+      >
+        {inspectedPartnerProfile && (
+          <>
+            <h3 id="partner-profile-modal-title" className="sr-only">
+              Perfil de {inspectedPartnerProfile.full_name}
+            </h3>
             <div className="flex-1 min-h-0">
               <SwipeCard profile={inspectedPartnerProfile} isPreview />
             </div>
             <button
               type="button"
               onClick={() => setInspectedPartnerProfile(null)}
-              className="min-h-[44px] w-full rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-sm cursor-pointer"
+              className="min-h-[44px] w-full rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-sm cursor-pointer shrink-0"
             >
               Cerrar perfil
             </button>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </ModalDialog>
 
       {/* MODAL DE CELEBRACIÓN ÉPICA DE NUEVO STRAIK (VISUAL + WEB AUDIO API CHORD) */}
       <MatchCelebrationModal
-        match={celebratedMatch}
+        match={matchesState.celebratedMatch}
         currentProfile={currentProfile}
         onStartExperience={(matchedRecord) => {
-          setCelebratedMatch(null);
-          setSelectedMatchId(matchedRecord.id);
-          setMobileExperienceOpen(true);
+          matchesState.setCelebratedMatch(null);
+          matchesState.setSelectedMatchId(matchedRecord.id);
+          matchesState.setMobileExperienceOpen(true);
           setActiveSection('matches');
         }}
-        onKeepExploring={() => setCelebratedMatch(null)}
+        onKeepExploring={() => matchesState.setCelebratedMatch(null)}
       />
 
       {/* MODAL DE CONFIRMACIÓN PARA BLOQUEAR USUARIO DESDE EL STRAIK */}
-      {matchToBlock && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-[#1A1A24] border border-red-500/60 rounded-[16px] p-6 space-y-4 shadow-2xl">
+      <ModalDialog
+        isOpen={Boolean(discovery.matchToBlock)}
+        onClose={() => discovery.setMatchToBlock(null)}
+        titleId="block-user-modal-title"
+        closeDisabled={discovery.blockingUser}
+        closeOnBackdropClick={false}
+        contentClassName="w-full max-w-md"
+      >
+        {discovery.matchToBlock && (
+          <div className="w-full bg-[#1A1A24] border border-red-500/60 rounded-[16px] p-6 space-y-4 shadow-2xl">
             <div className="flex items-center gap-3 text-red-400">
               <div className="w-10 h-10 rounded-full bg-red-500/10 border border-red-500/30 flex items-center justify-center shrink-0">
                 <Ban className="w-5 h-5 text-red-400" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-white">
-                  ¿Bloquear a {matchToBlock.partner.full_name}?
+                <h3
+                  id="block-user-modal-title"
+                  className="text-base font-bold text-white"
+                >
+                  ¿Bloquear a {discovery.matchToBlock.partner.full_name}?
                 </h3>
                 <p className="text-[11px] text-red-400 font-medium">
-                  Acción de restricción permanente
+                  Restricción inmediata (reversible desde Perfil)
                 </p>
               </div>
             </div>
@@ -1544,62 +717,146 @@ export default function App() {
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
-                disabled={blockingUser}
-                onClick={() => setMatchToBlock(null)}
+                disabled={discovery.blockingUser}
+                onClick={() => discovery.setMatchToBlock(null)}
                 className="min-h-[42px] px-5 py-2 rounded-full bg-[#0F0F13] border border-[#2A2A35] hover:border-[#8B8B99] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
               >
                 Cancelar
               </button>
               <button
                 type="button"
-                disabled={blockingUser}
-                onClick={handleConfirmBlockUser}
+                disabled={discovery.blockingUser}
+                onClick={discovery.handleConfirmBlockUser}
                 className="min-h-[42px] px-5 py-2 rounded-full bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer shadow-[0_0_16px_rgba(220,38,38,0.4)] disabled:opacity-50"
               >
                 <Ban className="w-3.5 h-3.5 shrink-0" />
                 <span>
-                  {blockingUser ? 'Bloqueando...' : 'Confirmar bloqueo'}
+                  {discovery.blockingUser
+                    ? 'Bloqueando...'
+                    : 'Confirmar bloqueo'}
                 </span>
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalDialog>
 
-      {/* MODAL DE CONFIRMACIÓN PARA ELIMINAR CUENTA DEFINITIVAMENTE */}
-      {isDeleteAccountModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-[#1A1A24] border border-[#FF007F] rounded-[16px] p-6 space-y-4">
-            <div className="flex items-center gap-3 text-[#FF007F]">
-              <AlertTriangle className="w-6 h-6 shrink-0" />
-              <h3 className="text-base font-bold text-white">
-                ¿Eliminar mi cuenta definitivamente?
-              </h3>
-            </div>
+      {/* MODAL PARA ESTABLECER NUEVA CONTRASEÑA TRAS ENLACE DE RECUPERACIÓN */}
+      <ModalDialog
+        isOpen={auth.isPasswordRecoveryOpen}
+        onClose={auth.handleClosePasswordRecovery}
+        titleId="password-recovery-modal-title"
+        closeDisabled={auth.updatingPassword}
+        closeOnBackdropClick={false}
+        contentClassName="w-full max-w-md"
+      >
+        <form
+          onSubmit={auth.handleCompletePasswordRecovery}
+          className="w-full bg-[#1A1A24] border border-[#00E5FF]/60 rounded-[16px] p-6 space-y-4 shadow-2xl"
+        >
+          <div className="space-y-1">
+            <h3
+              id="password-recovery-modal-title"
+              className="text-base font-bold text-white"
+            >
+              Restablecer contraseña
+            </h3>
             <p className="text-xs text-[#8B8B99] leading-relaxed">
-              Esta acción eliminará permanentemente tu cuenta, perfil, archivos multimedia, swipes, Straiks y experiencias compartidas. No se puede deshacer.
+              Introduce tu nueva contraseña para completar la recuperación de tu cuenta.
             </p>
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                disabled={deletingAccount}
-                onClick={() => setIsDeleteAccountModalOpen(false)}
-                className="min-h-[42px] px-5 py-2 rounded-full bg-[#0F0F13] border border-[#2A2A35] text-white text-xs font-semibold cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={deletingAccount}
-                onClick={handleDeleteOwnAccount}
-                className="min-h-[42px] px-5 py-2 rounded-full bg-[#FF007F] text-white text-xs font-bold cursor-pointer shadow-[0_0_16px_rgba(255,0,127,0.4)] disabled:opacity-50"
-              >
-                {deletingAccount ? 'Eliminando...' : 'Sí, eliminar cuenta'}
-              </button>
+          </div>
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs text-[#8B8B99] mb-1">
+                Nueva contraseña
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={auth.newPassword}
+                onChange={(e) => auth.setNewPassword(e.target.value)}
+                placeholder="Mínimo 6 caracteres"
+                className="w-full bg-transparent border-0 border-b border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none py-2 text-sm text-white transition-colors"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-[#8B8B99] mb-1">
+                Confirmar contraseña
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={auth.confirmNewPassword}
+                onChange={(e) => auth.setConfirmNewPassword(e.target.value)}
+                placeholder="Repite la nueva contraseña"
+                className="w-full bg-transparent border-0 border-b border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none py-2 text-sm text-white transition-colors"
+              />
             </div>
           </div>
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <button
+              type="button"
+              disabled={auth.updatingPassword}
+              onClick={auth.handleClosePasswordRecovery}
+              className="min-h-[42px] px-5 py-2 rounded-full bg-[#0F0F13] border border-[#2A2A35] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={auth.updatingPassword}
+              className="min-h-[42px] px-5 py-2 rounded-full bg-[#00E5FF] text-[#0F0F13] text-xs font-bold cursor-pointer shadow-[0_0_16px_rgba(0,229,255,0.35)] disabled:opacity-50"
+            >
+              {auth.updatingPassword ? 'Guardando...' : 'Actualizar contraseña'}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* MODAL DE CONFIRMACIÓN PARA ELIMINAR CUENTA DEFINITIVAMENTE */}
+      <ModalDialog
+        isOpen={auth.isDeleteAccountModalOpen}
+        onClose={() => auth.setIsDeleteAccountModalOpen(false)}
+        titleId="delete-account-modal-title"
+        closeDisabled={auth.deletingAccount}
+        closeOnBackdropClick={false}
+        contentClassName="w-full max-w-md"
+      >
+        <div className="w-full bg-[#1A1A24] border border-[#FF007F] rounded-[16px] p-6 space-y-4">
+          <div className="flex items-center gap-3 text-[#FF007F]">
+            <AlertTriangle className="w-6 h-6 shrink-0" />
+            <h3
+              id="delete-account-modal-title"
+              className="text-base font-bold text-white"
+            >
+              ¿Eliminar mi cuenta definitivamente?
+            </h3>
+          </div>
+          <p className="text-xs text-[#8B8B99] leading-relaxed">
+            Esta acción eliminará permanentemente tu cuenta, perfil, archivos multimedia, swipes, Straiks y experiencias compartidas. No se puede deshacer.
+          </p>
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <button
+              type="button"
+              disabled={auth.deletingAccount}
+              onClick={() => auth.setIsDeleteAccountModalOpen(false)}
+              className="min-h-[42px] px-5 py-2 rounded-full bg-[#0F0F13] border border-[#2A2A35] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={auth.deletingAccount}
+              onClick={auth.handleDeleteOwnAccount}
+              className="min-h-[42px] px-5 py-2 rounded-full bg-[#FF007F] text-white text-xs font-bold cursor-pointer shadow-[0_0_16px_rgba(255,0,127,0.4)] disabled:opacity-50"
+            >
+              {auth.deletingAccount ? 'Eliminando...' : 'Sí, eliminar cuenta'}
+            </button>
+          </div>
         </div>
-      )}
+      </ModalDialog>
 
       {/* SNACKBAR FLOTANTE */}
       {snackbar && (

@@ -198,7 +198,7 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
           ? 'none'
           : 'transform 180ms cubic-bezier(0.16, 1, 0.3, 1)',
       }}
-      className={`relative flex flex-col w-full h-full bg-[#1A1A24] rounded-[16px] border border-[#2A2A35] overflow-hidden select-none ${
+      className={`relative flex flex-col w-full h-full bg-[#1A1A24] rounded-[16px] border border-[#2A2A35] overflow-hidden select-none touch-pan-y ${
         !isPreview ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
     >
@@ -374,7 +374,7 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
         </div>
 
         <div className="space-y-3 pt-2.5 border-t border-[#2A2A35]">
-          {/* Disciplinas propias (con nivel por disciplina o etiqueta sin nivel como "Solo quedar") + respaldo legacy */}
+          {/* Disciplinas propias (con nivel si aplica o sin nivel en ramas como Estilos musicales / Cultura y expresión) + respaldo legacy */}
           <div>
             <p className="text-xs font-medium text-[#8B8B99] mb-1.5">
               {hasStructuredDisciplines ? 'Disciplinas' : 'Instrumentos'}
@@ -441,8 +441,8 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
             </div>
           )}
 
-          {/* Géneros musicales (se muestran si el perfil los tiene o si es un perfil musical legacy) */}
-          {(hasGenres || (!hasStructuredDisciplines && hasLegacyInstruments)) && (
+          {/* Géneros musicales legacy (solo como respaldo si el perfil aún no tiene disciplinas estructuradas) */}
+          {!hasStructuredDisciplines && (hasGenres || hasLegacyInstruments) && (
             <div>
               <p className="text-xs font-medium text-[#8B8B99] mb-1.5">
                 Géneros musicales

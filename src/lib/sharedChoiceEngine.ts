@@ -32,8 +32,8 @@ export const SHARED_CHOICE_GAMES: readonly SharedChoiceGameDefinition[] = [
     id: 'private_word_tetris',
     stageNumber: 1,
     code: 'JUEGO 01',
-    title: 'Tetris de palabras privadas',
-    shortTitle: 'Tetris privado',
+    title: 'Piezas y palabras',
+    shortTitle: 'Piezas y palabras',
     description:
       'Poliominós cooperativos con vuestro vocabulario secreto sobre el tablero compartido.',
     accentHex: '#00E5FF',
@@ -71,8 +71,7 @@ export type SharedChoicePhase = 'pick_two' | 'tiebreak_one' | 'resolved';
 export type SharedChoiceResolutionMode =
   | 'unique_overlap'
   | 'tiebreak_unanimous'
-  | 'tiebreak_random'
-  | 'manual_close';
+  | 'tiebreak_random';
 
 export interface SharedChoiceGameState {
   stageNumber: 4 | 5;
@@ -234,20 +233,6 @@ export function resolvePhase2Tiebreak(
   };
 }
 
-/**
- * Selección reproducible cuando un jugador resuelve manualmente sin esperar al compañero.
- */
-export function resolveSinglePlayerPairFallback(
-  seed: string,
-  stageNumber: 4 | 5,
-  pair: readonly [SharedChoiceGameId, SharedChoiceGameId]
-): SharedChoiceGameId {
-  const canonicalPair = canonicalizeGamePair(pair[0], pair[1]);
-  const hashInput = `straikfail:shared-choice-solo:v1:${seed}:stage-${stageNumber}:${canonicalPair[0]}:${canonicalPair[1]}`;
-  const roll = mulberry32Next(hashFnv1a32(hashInput));
-  return canonicalPair[roll < 0.5 ? 0 : 1];
-}
-
 export function buildSharedChoiceSummary(
   stageNumber: 4 | 5,
   resolutionMode: SharedChoiceResolutionMode,
@@ -268,9 +253,5 @@ export function buildSharedChoiceSummary(
     return `${stageLabel} resuelta por unanimidad en el desempate: ambos elegisteis «${gameTitle}» entre las dos opciones empatadas.`;
   }
 
-  if (resolutionMode === 'tiebreak_random') {
-    return `${stageLabel} resuelta por sorteo reproducible de desempate: como elegisteis opciones distintas en la segunda ronda, el sistema seleccionó «${gameTitle}».`;
-  }
-
-  return `${stageLabel} cerrada sin bloqueo. Juego asignado: «${gameTitle}».`;
+  return `${stageLabel} resuelta por desempate aleatorio: como elegisteis opciones distintas en la segunda ronda, el sistema seleccionó «${gameTitle}».`;
 }

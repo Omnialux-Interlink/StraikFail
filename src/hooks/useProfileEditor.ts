@@ -42,6 +42,7 @@ const MEDIA_BUCKET_NAME = 'profile-media';
 export interface UseProfileEditorParams {
   currentUserId: string | null;
   currentProfile: UserProfile | null;
+  defaultDisplayName?: string;
   citiesCatalog: CitySpain[];
   onUpdateCitiesCatalog: React.Dispatch<React.SetStateAction<CitySpain[]>>;
   onRefreshProfile: (userId: string) => Promise<boolean>;
@@ -51,6 +52,7 @@ export interface UseProfileEditorParams {
 export function useProfileEditor({
   currentUserId,
   currentProfile,
+  defaultDisplayName = '',
   citiesCatalog,
   onUpdateCitiesCatalog,
   onRefreshProfile,
@@ -79,7 +81,6 @@ export function useProfileEditor({
   const [draftSeekingDisciplines, setDraftSeekingDisciplines] = useState<
     DisciplineSelection[]
   >([]);
-  const [draftGenres, setDraftGenres] = useState<GenreType[]>([]);
   const [draftMedia, setDraftMedia] = useState<MediaItem[]>([]);
 
   // Información permanente del perfil desbloqueable tras etapas 1, 2 y 3 de cada Straik
@@ -163,15 +164,16 @@ export function useProfileEditor({
   useEffect(() => {
     if (!currentProfile) {
       syncedProfileIdRef.current = null;
-      isProfileDirtyRef.current = false;
+      if (isProfileDirtyRef.current || savingProfile) {
+        return;
+      }
       stagedUploadsRef.current.clear();
       setHasUnsavedProfileChanges(false);
-      setDraftName('');
+      setDraftName(defaultDisplayName.trim());
       setDraftBio('');
       setDraftCityId(null);
       setDraftOwnDisciplines([]);
       setDraftSeekingDisciplines([]);
-      setDraftGenres([]);
       setDraftMedia([]);
       setDraftFavoritePhotoUrl('');
       setDraftProudPhotoUrl('');
@@ -208,18 +210,21 @@ export function useProfileEditor({
     const hydratedOwnDisciplines =
       currentProfile.disciplines_profile &&
       currentProfile.disciplines_profile.length > 0
-        ? currentProfile.disciplines_profile
+        ? normalizeDisciplineSelections(
+            currentProfile.disciplines_profile,
+            'profile'
+          )
         : buildLegacyDisciplinesFromInstruments(
             currentProfile.instruments,
-            currentProfile.level
+            currentProfile.level,
+            currentProfile.genres
           );
-    setDraftOwnDisciplines(hydratedOwnDisciplines);
-    setDraftSeekingDisciplines(currentProfile.seeking_disciplines ?? []);
-    setDraftGenres(
-      hasSelectedMusicDiscipline(hydratedOwnDisciplines)
-        ? currentProfile.genres
-        : []
+    const hydratedSeekingDisciplines = normalizeDisciplineSelections(
+      currentProfile.seeking_disciplines ?? [],
+      'seeking'
     );
+    setDraftOwnDisciplines(hydratedOwnDisciplines);
+    setDraftSeekingDisciplines(hydratedSeekingDisciplines);
     setDraftMedia(currentProfile.media_urls);
     setDraftFavoritePhotoUrl(currentProfile.favorite_photo_url || '');
     setDraftProudPhotoUrl(currentProfile.proud_photo_url || '');
@@ -251,13 +256,14 @@ export function useProfileEditor({
     }
   }, [
     currentProfile,
+    defaultDisplayName,
     citiesCatalog,
     savingProfile,
     uploadingMedia,
     uploadingUnlockableSlot,
   ]);
 
-  // Derivación unificada de instrumentos, nivel general y disponibilidad musical desde `draftOwnDisciplines`
+  // Derivación unificada de instrumentos, géneros compatibles y nivel general desde `draftOwnDisciplines`
   const derivedDraftLegacyMusic = useMemo(
     () => deriveLegacyMusicFieldsFromDisciplines(draftOwnDisciplines),
     [draftOwnDisciplines]
@@ -267,18 +273,15 @@ export function useProfileEditor({
     [draftOwnDisciplines]
   );
   const effectiveDraftGenres = useMemo<GenreType[]>(
-    () => (hasDraftMusicDiscipline ? draftGenres : []),
-    [hasDraftMusicDiscipline, draftGenres]
+    () => (hasDraftMusicDiscipline ? derivedDraftLegacyMusic.genres : []),
+    [hasDraftMusicDiscipline, derivedDraftLegacyMusic.genres]
   );
 
-  // Edición unificada: `CategorySelector` es la única fuente de verdad para disciplinas, instrumentos y niveles
+  // Edición unificada: `CategorySelector` es la única fuente de verdad para disciplinas, estilos musicales, instrumentos y niveles
   const handleChangeDraftOwnDisciplines = useCallback(
     (nextOwn: DisciplineSelection[]) => {
       markProfileDirty();
-      setDraftOwnDisciplines(nextOwn);
-      if (!hasSelectedMusicDiscipline(nextOwn)) {
-        setDraftGenres([]);
-      }
+      setDraftOwnDisciplines(normalizeDisciplineSelections(nextOwn, 'profile'));
     },
     [markProfileDirty]
   );
@@ -286,7 +289,9 @@ export function useProfileEditor({
   const handleChangeDraftSeekingDisciplines = useCallback(
     (nextSeeking: DisciplineSelection[]) => {
       markProfileDirty();
-      setDraftSeekingDisciplines(nextSeeking);
+      setDraftSeekingDisciplines(
+        normalizeDisciplineSelections(nextSeeking, 'seeking')
+      );
     },
     [markProfileDirty]
   );
@@ -655,16 +660,21 @@ export function useProfileEditor({
     const hydratedOwn =
       currentProfile.disciplines_profile &&
       currentProfile.disciplines_profile.length > 0
-        ? currentProfile.disciplines_profile
+        ? normalizeDisciplineSelections(
+            currentProfile.disciplines_profile,
+            'profile'
+          )
         : buildLegacyDisciplinesFromInstruments(
             currentProfile.instruments,
-            currentProfile.level
+            currentProfile.level,
+            currentProfile.genres
           );
-    setDraftOwnDisciplines(hydratedOwn);
-    setDraftSeekingDisciplines(currentProfile.seeking_disciplines ?? []);
-    setDraftGenres(
-      hasSelectedMusicDiscipline(hydratedOwn) ? currentProfile.genres : []
+    const hydratedSeeking = normalizeDisciplineSelections(
+      currentProfile.seeking_disciplines ?? [],
+      'seeking'
     );
+    setDraftOwnDisciplines(hydratedOwn);
+    setDraftSeekingDisciplines(hydratedSeeking);
     setDraftMedia(currentProfile.media_urls);
     setDraftFavoritePhotoUrl(currentProfile.favorite_photo_url || '');
     setDraftProudPhotoUrl(currentProfile.proud_photo_url || '');
@@ -732,7 +742,7 @@ export function useProfileEditor({
         const coherentGenres: GenreType[] = hasSelectedMusicDiscipline(
           normalizedOwnDisciplines
         )
-          ? draftGenres
+          ? derivedLegacyMusic.genres
           : [];
 
         const normalizedFavoritePhoto = draftFavoritePhotoUrl.trim() || null;
@@ -842,6 +852,8 @@ export function useProfileEditor({
         }
 
         stagedUploadsRef.current.clear();
+        setDraftOwnDisciplines(normalizedOwnDisciplines);
+        setDraftSeekingDisciplines(normalizedSeekingDisciplines);
         const refreshed = await onRefreshProfile(currentUserId);
         if (refreshed) {
           isProfileDirtyRef.current = false;
@@ -867,7 +879,6 @@ export function useProfileEditor({
       draftCityId,
       draftOwnDisciplines,
       draftSeekingDisciplines,
-      draftGenres,
       draftMedia,
       draftFavoritePhotoUrl,
       draftProudPhotoUrl,
@@ -1059,8 +1070,6 @@ export function useProfileEditor({
     hasUnsavedProfileChanges,
     draftOwnDisciplines,
     draftSeekingDisciplines,
-    draftGenres,
-    setDraftGenres,
     draftMedia,
     draftFavoritePhotoUrl,
     setDraftFavoritePhotoUrl,

@@ -292,7 +292,210 @@ describe('Soporte de Supabase Vault, rotación de claves y verificación de segu
       /supabase\.from\(['"]profiles['"]\)\.upsert\(/
     );
   });
+
+  it('corrige la firma is_straik_stage_completed(jsonb, integer/smallint), repara complete_straik_stage e implementa abandono consensuado en 20260505', () => {
+    const STAGE_FIX_MIGRATION_PATH = path.join(
+      ROOT_DIR,
+      'supabase/migrations/20260505_fix_stage_completion_and_mutual_forfeit.sql'
+    );
+    expect(fs.existsSync(STAGE_FIX_MIGRATION_PATH)).toBe(true);
+    const STAGE_FIX_SQL = fs.readFileSync(STAGE_FIX_MIGRATION_PATH, 'utf8');
+
+    for (const content of [SCHEMA_SQL, STAGE_FIX_SQL]) {
+      // Ambas sobrecargas SMALLINT e INT definidas y concedidas a authenticated
+      expect(content).toMatch(
+        /CREATE OR REPLACE FUNCTION public\.is_straik_stage_completed\(\s*p_stage_results JSONB,\s*p_stage SMALLINT\s*\)/i
+      );
+      expect(content).toMatch(
+        /CREATE OR REPLACE FUNCTION public\.is_straik_stage_completed\(\s*p_stage_results JSONB,\s*p_stage INT\s*\)/i
+      );
+      expect(content).toMatch(
+        /GRANT EXECUTE ON FUNCTION public\.is_straik_stage_completed\(JSONB, SMALLINT\) TO authenticated/i
+      );
+      expect(content).toMatch(
+        /GRANT EXECUTE ON FUNCTION public\.is_straik_stage_completed\(JSONB, INT\) TO authenticated/i
+      );
+      // Ninguna llamada interna a is_straik_stage_completed con literal entero sin ::smallint
+      expect(content).not.toMatch(
+        /is_straik_stage_completed\([^,]+,\s*[1-5]\s*\)/i
+      );
+      // Reconoce victoria, derrota real y abandono consensuado
+      expect(content).toMatch(/IN \('won', 'lost', 'abandoned'\)/i);
+      // complete_straik_stage restaurada con resolution_type y unlocked_rewards
+      expect(content).toMatch(/IF p_outcome NOT IN \('won', 'lost'\)/i);
+      expect(content).toMatch(/'resolution_type',\s*v_resolution_type/i);
+      // Nueva RPC autoritativa de abandono consensuado entre 2 jugadores
+      expect(content).toMatch(
+        /CREATE OR REPLACE FUNCTION public\.request_straik_stage_forfeit\(\s*p_match_id UUID,\s*p_stage_number SMALLINT,\s*p_cancel BOOLEAN DEFAULT FALSE\s*\)/i
+      );
+      expect(content).toMatch(
+        /GRANT EXECUTE ON FUNCTION public\.request_straik_stage_forfeit\(UUID, SMALLINT, BOOLEAN\) TO authenticated/i
+      );
+      expect(content).toMatch(/'forfeit_requested_by'/);
+      expect(content).toMatch(/'abandoned_by'/);
+    }
+
+    expect(STAGE_FIX_SQL).toMatch(/NOTIFY pgrst, 'reload schema'/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/request_straik_stage_forfeit/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/get_straik_unlocked_profile_rewards/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(
+      /is_straik_stage_completed\(v_exp\.stage_results,\s*1\)/i
+    );
+  });
+
+  it('aplica compatibilidad bidireccional en get_discovery_feed, niveles/Todos de la nueva taxonomía y «Piezas y palabras» en 20260503', () => {
+    const BIDIR_MIGRATION_PATH = path.join(
+      ROOT_DIR,
+      'supabase/migrations/20260503_bidirectional_discovery_and_categories.sql'
+    );
+    expect(fs.existsSync(BIDIR_MIGRATION_PATH)).toBe(true);
+    const BIDIR_MIGRATION_SQL = fs.readFileSync(BIDIR_MIGRATION_PATH, 'utf8');
+
+    for (const content of [SCHEMA_SQL, BIDIR_MIGRATION_SQL]) {
+      // Compatibilidad de niveles con Avanzado/Profesional y Todos en Estilos musicales
+      expect(content).toContain("'Avanzado/Profesional'");
+      expect(content).toContain("'musica-estilo-todos'");
+      expect(content).toContain("'musica-percusion'");
+      expect(content).toContain("'musica-voz'");
+      expect(content).toContain("'musica-saxofon'");
+      expect(content).toContain("'musica-otros'");
+      // Sin IDs musicales obsoletos en profile_matches_discipline_criterion
+      expect(content).not.toContain('musica-acustica-jam');
+      expect(content).not.toContain('musica-sintetizadores');
+      expect(content).not.toContain('musica-dj-');
+      // Ambas direcciones en get_discovery_feed
+      expect(content).toMatch(
+        /FROM jsonb_array_elements\(v_user_seeking\) AS user_seek_crit/i
+      );
+      expect(content).toMatch(
+        /FROM jsonb_array_elements\(p\.seeking_disciplines\) AS cand_seek_crit/i
+      );
+      // Privacidad estricta: seeking_disciplines NO aparece en RETURNS TABLE
+      const feedFnMatch = content.match(
+        /CREATE OR REPLACE FUNCTION public\.get_discovery_feed\([\s\S]*?RETURNS TABLE\s*\(([\s\S]*?)\)\s*LANGUAGE plpgsql/i
+      );
+      expect(feedFnMatch).not.toBeNull();
+      expect(feedFnMatch?.[1] ?? '').not.toMatch(/seeking_disciplines/i);
+      // Nuevo nombre del primer juego en resolve_shared_choice_stage
+      expect(content).toMatch(
+        /WHEN 'private_word_tetris' THEN 'Piezas y palabras'/i
+      );
+      expect(content).not.toContain('Tetris de palabras privadas');
+    }
+
+    expect(BIDIR_MIGRATION_SQL).toMatch(/NOTIFY pgrst, 'reload schema'/i);
+  });
+
+  it('mantiene «Piezas y palabras» en 20260505 y añade public.get_own_blocked_users() seguro en 20260506 sin debilitar RLS de profiles', () => {
+    const STAGE_FIX_MIGRATION_SQL = fs.readFileSync(
+      path.join(
+        ROOT_DIR,
+        'supabase/migrations/20260505_fix_stage_completion_and_mutual_forfeit.sql'
+      ),
+      'utf8'
+    );
+    const AUDIT_MIGRATION_PATH = path.join(
+      ROOT_DIR,
+      'supabase/migrations/20260506_audit_fixes_and_blocked_users_rpc.sql'
+    );
+    expect(fs.existsSync(AUDIT_MIGRATION_PATH)).toBe(true);
+    const AUDIT_MIGRATION_SQL = fs.readFileSync(AUDIT_MIGRATION_PATH, 'utf8');
+
+    // 20260505 no debe revertir los cambios de nomenclatura introducidos en 20260503
+    expect(STAGE_FIX_MIGRATION_SQL).toMatch(
+      /WHEN 'private_word_tetris' THEN 'Piezas y palabras'/i
+    );
+    expect(STAGE_FIX_MIGRATION_SQL).not.toContain('Tetris de palabras privadas');
+    expect(STAGE_FIX_MIGRATION_SQL).not.toContain('sorteo reproducible');
+    expect(STAGE_FIX_MIGRATION_SQL).toContain('selección aleatoria');
+
+    // 20260506 y supabase_schema.sql definen y aseguran public.get_own_blocked_users()
+    for (const content of [SCHEMA_SQL, AUDIT_MIGRATION_SQL]) {
+      expect(content).toMatch(
+        /CREATE OR REPLACE FUNCTION public\.get_own_blocked_users\(\)/i
+      );
+      expect(content).toMatch(/WHERE ub\.blocker_id = v_uid/i);
+      expect(content).toMatch(
+        /REVOKE ALL ON FUNCTION public\.get_own_blocked_users\(\) FROM PUBLIC, anon/i
+      );
+      expect(content).toMatch(
+        /GRANT EXECUTE ON FUNCTION public\.get_own_blocked_users\(\) TO authenticated/i
+      );
+    }
+
+    expect(AUDIT_MIGRATION_SQL).toMatch(/NOTIFY pgrst, 'reload schema'/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/public\.get_own_blocked_users\(\)/i);
+  });
+
+  it('implementa idempotencia atómica en save_straik_stage_secret, resolución asíncrona Etapas 2/3, validación estricta de victoria y limpieza en 20260507', () => {
+    const AUTH_MIGRATION_PATH = path.join(
+      ROOT_DIR,
+      'supabase/migrations/20260507_server_authority_and_async_resolution.sql'
+    );
+    expect(fs.existsSync(AUTH_MIGRATION_PATH)).toBe(true);
+    const AUTH_MIGRATION_SQL = fs.readFileSync(AUTH_MIGRATION_PATH, 'utf8');
+
+    for (const content of [SCHEMA_SQL, AUTH_MIGRATION_SQL]) {
+      // 1. Idempotencia y sincronización atómica en save_straik_stage_secret
+      expect(content).toMatch(/v_existing_decrypted\s*=\s*p_secret_payload/i);
+      expect(content).toMatch(/jsonb_set\([^)]*'\{namedBy\}'/i);
+      expect(content).toMatch(/jsonb_set\([^)]*'\{phase1SubmittedBy\}'/i);
+      expect(content).toMatch(/jsonb_set\([^)]*'\{phase2SubmittedBy\}'/i);
+
+      // 2. RPCs de resolución asíncrona Etapas 2 y 3 con permisos solo para authenticated
+      expect(content).toMatch(
+        /CREATE OR REPLACE FUNCTION public\.resolve_association_round\(\s*p_match_id UUID\s*\)/i
+      );
+      expect(content).toMatch(
+        /CREATE OR REPLACE FUNCTION public\.resolve_impostor_turn\(\s*p_match_id UUID\s*\)/i
+      );
+      expect(content).toMatch(
+        /REVOKE ALL ON FUNCTION public\.resolve_association_round\(UUID\) FROM PUBLIC, anon/i
+      );
+      expect(content).toMatch(
+        /GRANT EXECUTE ON FUNCTION public\.resolve_association_round\(UUID\) TO authenticated/i
+      );
+      expect(content).toMatch(
+        /REVOKE ALL ON FUNCTION public\.resolve_impostor_turn\(UUID\) FROM PUBLIC, anon/i
+      );
+      expect(content).toMatch(
+        /GRANT EXECUTE ON FUNCTION public\.resolve_impostor_turn\(UUID\) TO authenticated/i
+      );
+
+      // 3. Validación estricta de victoria en complete_straik_stage (Etapas 1, 2 y 3)
+      expect(content).toMatch(/v_existing_game\s*->\s*'board'\s*->\s*'targetCells'/i);
+      expect(content).toMatch(/v_unique_covered_count\s*<>\s*v_target_cell_count/i);
+      expect(content).toMatch(/IF v_real_hits_count < 3 THEN/i);
+      expect(content).toMatch(/IF v_real_hits_count < 1 THEN/i);
+
+      // 4. Alineación legacy y limpieza de RPCs redundantes + NOTIFY pgrst
+      expect(content).not.toMatch(
+        /ELSIF v_crit_id = 'musica-saxofon'\s+AND 'Otro'::public\.instrument_type = ANY\(p_profile_instruments\)/i
+      );
+      expect(content).not.toMatch(
+        /CREATE OR REPLACE FUNCTION public\.get_own_external_contacts\(/i
+      );
+      expect(content).not.toMatch(
+        /CREATE OR REPLACE FUNCTION public\.get_straik_unlocked_contacts\(/i
+      );
+      expect(content).toMatch(
+        /DROP FUNCTION IF EXISTS public\.get_own_external_contacts\(\)/i
+      );
+      expect(content).toMatch(
+        /DROP FUNCTION IF EXISTS public\.get_straik_unlocked_contacts\(UUID\)/i
+      );
+      expect(content).toMatch(/NOTIFY pgrst, 'reload schema';\s*$/i);
+    }
+
+    // 5. verify_security.sql cubre idempotencia, resolución asíncrona y rechazo de victoria falsa
+    expect(VERIFY_SECURITY_SQL).toMatch(/resolve_association_round\(v_match_id\)/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/resolve_impostor_turn\(v_match_id\)/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/complete_straik_stage\(/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/get_own_external_contacts\(\)/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/get_straik_unlocked_contacts\(uuid\)/i);
+  });
 });
+
 
 
 

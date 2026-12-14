@@ -10,6 +10,9 @@ import {
   markStraikPlanReady,
   normalizeStraikExperience,
   patchStraikStageResult,
+  requestStraikStageForfeit,
+  resolveAssociationRoundOnServer,
+  resolveImpostorTurnOnServer,
   resolveSharedChoiceStage,
   savePrivateStageSecret,
   saveStraikPlanProposal,
@@ -25,7 +28,6 @@ import {
   createInitialAssociationGameState,
   ensurePrivatePlayerState,
 } from '../lib/imageWordAssociationEngine';
-import { getImpostorCharacterById } from '../data/impostorCharactersCatalog';
 import { formatAssociationWord } from '../data/associationWordsCatalog';
 import {
   ImpostorGameState,
@@ -111,6 +113,16 @@ export function useStraikExperience({
   const autoRevealGuardRef = useRef<Set<string>>(new Set());
   const stage2PrivateSyncKeyRef = useRef<string>('');
   const stage3PrivateSyncKeyRef = useRef<string>('');
+  // Bloqueo síncrono para evitar disparos duplicados por doble clic rápido antes de que React re-renderice `submitting`
+  const inFlightActionRef = useRef<boolean>(false);
+  const onShowSnackbarRef = useRef(onShowSnackbar);
+  onShowSnackbarRef.current = onShowSnackbar;
+  const notifySnackbar = useCallback(
+    (message: string, type?: 'info' | 'error') => {
+      onShowSnackbarRef.current(message, type);
+    },
+    []
+  );
 
   const matchId = match.id;
   const partnerId = match.partner.id;
@@ -176,7 +188,7 @@ export function useStraikExperience({
             }
           } catch (planErr) {
             if (isActive) {
-              onShowSnackbar(
+              notifySnackbar(
                 getErrorMessage(
                   planErr,
                   'No se pudieron cargar los planes desbloqueados.'
@@ -206,7 +218,7 @@ export function useStraikExperience({
         }
       } catch (err) {
         if (isActive) {
-          onShowSnackbar(
+          notifySnackbar(
             getErrorMessage(
               err,
               'No se pudo cargar la experiencia compartida de este Straik.'
@@ -298,7 +310,7 @@ export function useStraikExperience({
     currentUserId,
     partnerId,
     hydrateDraftsFromSecrets,
-    onShowSnackbar,
+    notifySnackbar,
   ]);
 
   // Helper para leer o inicializar el estado compartido de las Etapas 4 y 5
@@ -338,13 +350,15 @@ export function useStraikExperience({
         const nextPhase = nextStageResult?.shared_choice_state?.phase;
 
         if (nextStageResult?.revealed) {
+          autoRevealGuardRef.current.add(`${matchId}:${stageNum}:p1`);
+          autoRevealGuardRef.current.add(`${matchId}:${stageNum}:p2`);
           if (stageNum === 4) {
             const plans = await fetchRevealedStraikPlans(
               matchId,
               ownPlanProposal
             );
             setRevealedPlans(plans);
-            onShowSnackbar(
+            notifySnackbar(
               '¡Etapa 4 resuelta! Propuestas de plan personalizadas desbloqueadas.'
             );
           } else {
@@ -354,19 +368,20 @@ export function useStraikExperience({
             } catch {
               // Se reintentará mediante el efecto reactivo de recompensas
             }
-            onShowSnackbar(
+            notifySnackbar(
               '¡Etapa 5 completada! Experiencia cerrada y contactos externos desbloqueados.'
             );
           }
         } else if (prevPhase !== 'tiebreak_one' && nextPhase === 'tiebreak_one') {
-          onShowSnackbar(
+          autoRevealGuardRef.current.add(`${matchId}:${stageNum}:p1`);
+          notifySnackbar(
             '¡Elegisteis exactamente el mismo par! Escoged 1 de esos 2 juegos para desempatar.'
           );
         }
 
         return saved;
       } catch (err) {
-        onShowSnackbar(
+        notifySnackbar(
           getErrorMessage(
             err,
             'No se pudo resolver la votación compartida en servidor.'
@@ -376,7 +391,7 @@ export function useStraikExperience({
         return exp;
       }
     },
-    [getSharedChoiceStateFor, matchId, onShowSnackbar, ownPlanProposal]
+    [getSharedChoiceStateFor, matchId, notifySnackbar, ownPlanProposal]
   );
 
   // Sincronizar planes revelados cuando la Etapa 4 pasa a estar resuelta (localmente o por Realtime)
@@ -392,7 +407,7 @@ export function useStraikExperience({
       })
       .catch((err) => {
         if (isActive) {
-          onShowSnackbar(
+          notifySnackbar(
             getErrorMessage(
               err,
               'No se pudieron sincronizar los planes revelados.'
@@ -404,7 +419,7 @@ export function useStraikExperience({
     return () => {
       isActive = false;
     };
-  }, [isStage4Revealed, matchId, ownPlanProposal, onShowSnackbar]);
+  }, [isStage4Revealed, matchId, ownPlanProposal, notifySnackbar]);
 
   // Sincronizar recompensas progresivas del perfil del compañero (Etapas 1, 2, 3 y 5) exclusivamente vía RPC segura
   const unlockedProfileRewardSignature = useMemo(() => {
@@ -430,7 +445,7 @@ export function useStraikExperience({
       })
       .catch((err) => {
         if (isActive) {
-          onShowSnackbar(
+          notifySnackbar(
             getErrorMessage(
               err,
               'No se pudieron cargar los desbloqueos del perfil del compañero.'
@@ -442,13 +457,21 @@ export function useStraikExperience({
     return () => {
       isActive = false;
     };
-  }, [unlockedProfileRewardSignature, matchId, onShowSnackbar]);
+  }, [unlockedProfileRewardSignature, matchId, notifySnackbar]);
 
   // Guardar la propuesta personalizada de plan estrictamente para `(match_id, currentUserId)`
   const handleSaveStraikPlan = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const cleaned = planDraftText.trim();
     if (!experience || savingPlan) return;
+    if (experience.stage_results['4']?.revealed) {
+      setEditingPlanInline(false);
+      onShowSnackbar(
+        'La Etapa 4 ya ha sido revelada; tu propuesta de plan quedó bloqueada.',
+        'error'
+      );
+      return;
+    }
     if (cleaned.length < 4) {
       onShowSnackbar(
         'Escribe una propuesta breve de al menos 4 caracteres para este Straik.',
@@ -540,10 +563,9 @@ export function useStraikExperience({
       const secretPayload: Stage1PrivateSecret = {
         kind: 'stage1',
         pieceNames,
-        linesCleared: 0,
-        boardCompleted: false,
       };
 
+      // `save_straik_stage_secret(..., true)` sincroniza atómicamente `submitted_by`, `namedBy` y `phase = 'playing'`
       const record = await savePrivateStageSecret(
         matchId,
         1,
@@ -610,7 +632,8 @@ export function useStraikExperience({
     score: number;
     finalGameState: WordTetrisGameState;
   }) => {
-    if (!experience || submitting) return;
+    if (!experience || submitting || inFlightActionRef.current) return;
+    inFlightActionRef.current = true;
     setSubmitting(true);
     try {
       const persisted = await completeStraikStage(matchId, 1, {
@@ -639,6 +662,7 @@ export function useStraikExperience({
         'error'
       );
     } finally {
+      inFlightActionRef.current = false;
       setSubmitting(false);
     }
   };
@@ -651,14 +675,8 @@ export function useStraikExperience({
       nextPrivate: AssociationPrivatePlayerState,
       isLocked: boolean
     ): Promise<StraikPrivateSecretRecord> => {
-      const associationsMap: Record<string, string> = {};
-      nextPrivate.playedClues.forEach((item) => {
-        associationsMap[`r${item.roundNumber}:${item.targetPhotoId}`] =
-          item.chosenWord;
-      });
       const payload: Stage2PrivateSecret = {
         kind: 'stage2',
-        associations: associationsMap,
         playerState: nextPrivate,
       };
       const record = await savePrivateStageSecret(
@@ -687,6 +705,56 @@ export function useStraikExperience({
     return persisted;
   };
 
+  const resolveStage2RoundServerSide = useCallback(async (): Promise<StraikExperienceRow> => {
+    const resolved = await resolveAssociationRoundOnServer(matchId);
+    setExperience(resolved);
+
+    const updatedStage = resolved.stage_results['2'];
+    if (updatedStage?.revealed) {
+      try {
+        const rewards = await fetchStraikUnlockedPartnerRewards(matchId);
+        setUnlockedPartnerRewards(rewards);
+      } catch {
+        // Se reintentará mediante el efecto reactivo
+      }
+
+      notifySnackbar(
+        updatedStage.outcome === 'won'
+          ? '¡Etapa 2 completada! Foto de logro personal desbloqueada y Etapa 3 habilitada.'
+          : 'Etapa 2 registrada. Foto de logro personal desbloqueada y Etapa 3 lista sin bloqueo.'
+      );
+    }
+
+    return resolved;
+  }, [matchId, notifySnackbar]);
+
+  // Fallback idempotente: resuelve en servidor cualquier estado residual `'confirm_reveal'` en Etapa 2
+  useEffect(() => {
+    if (!experience || experience.current_stage !== 2) return;
+    const stage2Result = experience.stage_results['2'];
+    if (stage2Result.revealed) return;
+
+    const assoc = stage2Result.association_state;
+    if (!assoc || assoc.turnStep !== 'confirm_reveal' || !assoc.guessedPhotoId) {
+      return;
+    }
+
+    const guardKey = `${matchId}:stage2:r${assoc.roundNumber}`;
+    if (autoRevealGuardRef.current.has(guardKey)) return;
+    autoRevealGuardRef.current.add(guardKey);
+
+    void resolveStage2RoundServerSide().catch((err) => {
+      autoRevealGuardRef.current.delete(guardKey);
+      notifySnackbar(
+        getErrorMessage(
+          err,
+          'No se pudo resolver en servidor la ronda pendiente de la Etapa 2.'
+        ),
+        'error'
+      );
+    });
+  }, [experience, matchId, resolveStage2RoundServerSide, notifySnackbar]);
+
   const handleStage2PublishClue = async (
     nextGameState: ImageWordAssociationGameState,
     nextPrivateState: AssociationPrivatePlayerState
@@ -712,36 +780,50 @@ export function useStraikExperience({
   const handleStage2SubmitGuess = async (
     nextGameState: ImageWordAssociationGameState
   ) => {
-    if (!experience || submitting) return;
+    if (!experience || submitting || inFlightActionRef.current) return;
+    inFlightActionRef.current = true;
     setSubmitting(true);
+    const guardKey = `${matchId}:stage2:r${nextGameState.roundNumber}`;
+    autoRevealGuardRef.current.add(guardKey);
     try {
       await persistStage2SharedState(nextGameState);
-      onShowSnackbar(
-        'Fotografía seleccionada. Revelando el resultado de la ronda...'
-      );
+      const resolved = await resolveStage2RoundServerSide();
+
+      const updatedStage = resolved.stage_results['2'];
+      if (!updatedStage?.revealed) {
+        const completed = updatedStage?.association_state?.completedRounds || [];
+        const latest = completed[completed.length - 1];
+        onShowSnackbar(
+          latest?.isHit
+            ? `¡Acierto en la Ronda ${latest.roundNumber}!`
+            : 'Ronda resuelta. Revisa la fotografía señalada para continuar.'
+        );
+      }
     } catch (err) {
+      autoRevealGuardRef.current.delete(guardKey);
       onShowSnackbar(
-        getErrorMessage(err, 'No se pudo registrar tu elección de fotografía.'),
+        getErrorMessage(err, 'No se pudo registrar y resolver tu elección de fotografía.'),
         'error'
       );
     } finally {
+      inFlightActionRef.current = false;
       setSubmitting(false);
     }
   };
 
-  const handleStage2ResolveRound = async (
-    nextGameState: ImageWordAssociationGameState
-  ) => {
-    if (!experience || submitting) return;
+  const handleStage2ResolveRound = async () => {
+    if (!experience || submitting || inFlightActionRef.current) return;
+    inFlightActionRef.current = true;
     setSubmitting(true);
     try {
-      await persistStage2SharedState(nextGameState);
+      await resolveStage2RoundServerSide();
     } catch (err) {
       onShowSnackbar(
-        getErrorMessage(err, 'No se pudo actualizar el resultado de la ronda.'),
+        getErrorMessage(err, 'No se pudo resolver la ronda en servidor.'),
         'error'
       );
     } finally {
+      inFlightActionRef.current = false;
       setSubmitting(false);
     }
   };
@@ -774,7 +856,8 @@ export function useStraikExperience({
     score: number;
     finalGameState: ImageWordAssociationGameState;
   }) => {
-    if (!experience || submitting) return;
+    if (!experience || submitting || inFlightActionRef.current) return;
+    inFlightActionRef.current = true;
     setSubmitting(true);
     try {
       if (stage2PrivateState) {
@@ -807,6 +890,7 @@ export function useStraikExperience({
         'error'
       );
     } finally {
+      inFlightActionRef.current = false;
       setSubmitting(false);
     }
   };
@@ -819,21 +903,8 @@ export function useStraikExperience({
       nextPrivate: ImpostorPrivatePlayerState,
       isLocked: boolean
     ): Promise<StraikPrivateSecretRecord> => {
-      const ownTurn = nextPrivate.turns['1'] || nextPrivate.turns['2'];
-      const charName = ownTurn
-        ? getImpostorCharacterById(ownTurn.secretCharacterId)?.name ||
-          ownTurn.secretCharacterId
-        : '';
-      const clueSummary = ownTurn?.chosenWords
-        ? ownTurn.chosenWords.map((w) => formatAssociationWord(w)).join(' + ')
-        : '';
-
       const payload: Stage3PrivateSecret = {
         kind: 'stage3',
-        assignedRole: 'impostor',
-        secretCharacter: charName,
-        privateClue: clueSummary,
-        suspectedImpostor: 'partner',
         playerState: nextPrivate,
       };
 
@@ -863,6 +934,56 @@ export function useStraikExperience({
     return persisted;
   };
 
+  const resolveStage3TurnServerSide = useCallback(async (): Promise<StraikExperienceRow> => {
+    const resolved = await resolveImpostorTurnOnServer(matchId);
+    setExperience(resolved);
+
+    const updatedStage = resolved.stage_results['3'];
+    if (updatedStage?.revealed) {
+      try {
+        const rewards = await fetchStraikUnlockedPartnerRewards(matchId);
+        setUnlockedPartnerRewards(rewards);
+      } catch {
+        // Se reintentará mediante el efecto reactivo
+      }
+
+      notifySnackbar(
+        updatedStage.outcome === 'won'
+          ? '¡Etapa 3 completada! Obra cultural favorita desbloqueada y Etapa 4 lista.'
+          : 'Etapa 3 registrada. Obra cultural favorita desbloqueada y Etapa 4 habilitada sin bloqueo.'
+      );
+    }
+
+    return resolved;
+  }, [matchId, notifySnackbar]);
+
+  // Fallback idempotente: resuelve en servidor cualquier estado residual `'confirm_reveal'` en Etapa 3
+  useEffect(() => {
+    if (!experience || experience.current_stage !== 3) return;
+    const stage3Result = experience.stage_results['3'];
+    if (stage3Result.revealed) return;
+
+    const imp = stage3Result.impostor_state;
+    if (!imp || imp.turnStep !== 'confirm_reveal' || !imp.guessedCharacterId) {
+      return;
+    }
+
+    const guardKey = `${matchId}:stage3:t${imp.turnNumber}`;
+    if (autoRevealGuardRef.current.has(guardKey)) return;
+    autoRevealGuardRef.current.add(guardKey);
+
+    void resolveStage3TurnServerSide().catch((err) => {
+      autoRevealGuardRef.current.delete(guardKey);
+      notifySnackbar(
+        getErrorMessage(
+          err,
+          'No se pudo resolver en servidor el turno pendiente de la Etapa 3.'
+        ),
+        'error'
+      );
+    });
+  }, [experience, matchId, resolveStage3TurnServerSide, notifySnackbar]);
+
   const handleStage3PublishWords = async (
     nextGameState: ImpostorGameState,
     nextPrivateState: ImpostorPrivatePlayerState
@@ -889,32 +1010,50 @@ export function useStraikExperience({
   const handleStage3SubmitAccusation = async (
     nextGameState: ImpostorGameState
   ) => {
-    if (!experience || submitting) return;
+    if (!experience || submitting || inFlightActionRef.current) return;
+    inFlightActionRef.current = true;
     setSubmitting(true);
+    const guardKey = `${matchId}:stage3:t${nextGameState.turnNumber}`;
+    autoRevealGuardRef.current.add(guardKey);
     try {
       await persistStage3SharedState(nextGameState);
-      onShowSnackbar('Acusación enviada. Revelando al personaje secreto...');
+      const resolved = await resolveStage3TurnServerSide();
+
+      const updatedStage = resolved.stage_results['3'];
+      if (!updatedStage?.revealed) {
+        const completed = updatedStage?.impostor_state?.completedTurns || [];
+        const latest = completed[completed.length - 1];
+        onShowSnackbar(
+          latest?.isHit
+            ? '¡Asesino desenmascarado! Listos para cambiar papeles en el Turno 2.'
+            : 'El asesino logró escapar en este turno. Cambiad papeles para el Turno 2.'
+        );
+      }
     } catch (err) {
+      autoRevealGuardRef.current.delete(guardKey);
       onShowSnackbar(
-        getErrorMessage(err, 'No se pudo enviar tu acusación.'),
+        getErrorMessage(err, 'No se pudo enviar y resolver tu acusación.'),
         'error'
       );
     } finally {
+      inFlightActionRef.current = false;
       setSubmitting(false);
     }
   };
 
-  const handleStage3ResolveTurn = async (nextGameState: ImpostorGameState) => {
-    if (!experience || submitting) return;
+  const handleStage3ResolveTurn = async () => {
+    if (!experience || submitting || inFlightActionRef.current) return;
+    inFlightActionRef.current = true;
     setSubmitting(true);
     try {
-      await persistStage3SharedState(nextGameState);
+      await resolveStage3TurnServerSide();
     } catch (err) {
       onShowSnackbar(
-        getErrorMessage(err, 'No se pudo resolver el turno actual.'),
+        getErrorMessage(err, 'No se pudo resolver el turno actual en servidor.'),
         'error'
       );
     } finally {
+      inFlightActionRef.current = false;
       setSubmitting(false);
     }
   };
@@ -946,7 +1085,8 @@ export function useStraikExperience({
     score: number;
     finalGameState: ImpostorGameState;
   }) => {
-    if (!experience || submitting) return;
+    if (!experience || submitting || inFlightActionRef.current) return;
+    inFlightActionRef.current = true;
     setSubmitting(true);
     try {
       if (stage3PrivateState) {
@@ -979,6 +1119,60 @@ export function useStraikExperience({
         'error'
       );
     } finally {
+      inFlightActionRef.current = false;
+      setSubmitting(false);
+    }
+  };
+
+  // ============================================================================
+  // CIERRE CONSENSUADO POR ABANDONO (ETAPAS 1, 2 Y 3)
+  // ============================================================================
+  const handleRequestStageForfeit = async (
+    stageNum: 1 | 2 | 3,
+    cancel = false
+  ) => {
+    if (!experience || submitting || inFlightActionRef.current) return;
+    inFlightActionRef.current = true;
+    setSubmitting(true);
+    try {
+      const persisted = await requestStraikStageForfeit(
+        matchId,
+        stageNum,
+        cancel
+      );
+      setExperience(persisted);
+
+      const stageKey = `${stageNum}` as '1' | '2' | '3';
+      const updatedStage = persisted.stage_results[stageKey];
+
+      if (updatedStage?.revealed) {
+        try {
+          const rewards = await fetchStraikUnlockedPartnerRewards(matchId);
+          setUnlockedPartnerRewards(rewards);
+        } catch {
+          // Se reintentará mediante el efecto reactivo
+        }
+
+        onShowSnackbar(
+          `Etapa ${stageNum} cerrada por acuerdo mutuo de abandono. Recompensa desbloqueada y paso listo a la Etapa ${stageNum + 1}.`
+        );
+      } else if (cancel) {
+        onShowSnackbar('Solicitud de cierre por abandono retirada.');
+      } else {
+        onShowSnackbar(
+          `Has propuesto cerrar la Etapa ${stageNum} por abandono. Esperando confirmación de ${match.partner.full_name}.`
+        );
+      }
+    } catch (err) {
+      onShowSnackbar(
+        getErrorMessage(
+          err,
+          `No se pudo gestionar la solicitud de abandono en la Etapa ${stageNum}.`
+        ),
+        'error'
+      );
+    } finally {
+      inFlightActionRef.current = false;
       setSubmitting(false);
     }
   };
@@ -1006,6 +1200,7 @@ export function useStraikExperience({
               selectedPair: pair,
             };
 
+      // `save_straik_stage_secret(..., true)` actualiza atómicamente `submitted_by` y `phase1SubmittedBy` en servidor
       const record = await savePrivateStageSecret(
         matchId,
         stageNum,
@@ -1016,40 +1211,11 @@ export function useStraikExperience({
       setOwnSecrets((prev) => ({ ...prev, [stageNum]: record }));
 
       const stageKey = `${stageNum}` as '4' | '5';
-      const currentResult = experience.stage_results[stageKey];
-      const currentChoiceState = getSharedChoiceStateFor(experience, stageNum);
+      const saved = await resolveSharedChoiceOnServer(experience, stageNum);
+      const updatedStage = saved.stage_results[stageKey];
+      const updatedPhase = updatedStage?.shared_choice_state?.phase;
 
-      const nextPhase1Submitted = {
-        ...currentChoiceState.phase1SubmittedBy,
-        [currentUserId]: true,
-      };
-      const nextChoiceState: SharedChoiceGameState = {
-        ...currentChoiceState,
-        phase: 'pick_two',
-        phase1SubmittedBy: nextPhase1Submitted,
-      };
-
-      const persisted = await patchStraikStageResult(matchId, stageNum, {
-        ...currentResult,
-        submitted_by: {
-          ...currentResult.submitted_by,
-          [currentUserId]: true,
-        },
-        shared_choice_state: nextChoiceState,
-      });
-      setExperience(persisted);
-
-      const persistedPhase1 =
-        persisted.stage_results[stageKey]?.shared_choice_state
-          ?.phase1SubmittedBy ?? nextPhase1Submitted;
-      const bothReady =
-        Boolean(persistedPhase1[match.user1_id]) &&
-        Boolean(persistedPhase1[match.user2_id]);
-
-      if (bothReady) {
-        autoRevealGuardRef.current.add(`${matchId}:${stageNum}:p1`);
-        await resolveSharedChoiceOnServer(persisted, stageNum);
-      } else {
+      if (!updatedStage?.revealed && updatedPhase !== 'tiebreak_one') {
         onShowSnackbar(
           `Tus 2 juegos secretos de la Etapa ${stageNum} están bloqueados. Esperando a ${match.partner.full_name}.`
         );
@@ -1093,6 +1259,7 @@ export function useStraikExperience({
               tiebreakPick: pick,
             };
 
+      // `save_straik_stage_secret(..., true)` actualiza atómicamente `phase2SubmittedBy` en servidor
       const record = await savePrivateStageSecret(
         matchId,
         stageNum,
@@ -1103,36 +1270,9 @@ export function useStraikExperience({
       setOwnSecrets((prev) => ({ ...prev, [stageNum]: record }));
 
       const stageKey = `${stageNum}` as '4' | '5';
-      const currentResult = experience.stage_results[stageKey];
-      const currentChoiceState = getSharedChoiceStateFor(experience, stageNum);
+      const saved = await resolveSharedChoiceOnServer(experience, stageNum);
 
-      const nextPhase2Submitted = {
-        ...currentChoiceState.phase2SubmittedBy,
-        [currentUserId]: true,
-      };
-
-      const nextChoiceState: SharedChoiceGameState = {
-        ...currentChoiceState,
-        phase2SubmittedBy: nextPhase2Submitted,
-      };
-
-      const persisted = await patchStraikStageResult(matchId, stageNum, {
-        ...currentResult,
-        shared_choice_state: nextChoiceState,
-      });
-      setExperience(persisted);
-
-      const persistedPhase2 =
-        persisted.stage_results[stageKey]?.shared_choice_state
-          ?.phase2SubmittedBy ?? nextPhase2Submitted;
-      const bothReady =
-        Boolean(persistedPhase2[match.user1_id]) &&
-        Boolean(persistedPhase2[match.user2_id]);
-
-      if (bothReady) {
-        autoRevealGuardRef.current.add(`${matchId}:${stageNum}:p2`);
-        await resolveSharedChoiceOnServer(persisted, stageNum);
-      } else {
+      if (!saved.stage_results[stageKey]?.revealed) {
         onShowSnackbar(
           `Tu voto de desempate en la Etapa ${stageNum} quedó bloqueado en secreto. Esperando a ${match.partner.full_name}.`
         );
@@ -1147,9 +1287,10 @@ export function useStraikExperience({
     }
   };
 
-  // Avanzar a la siguiente etapa (permitido tanto tras victoria como tras derrota)
+  // Avanzar a la siguiente etapa (permitido tras victoria, derrota real o abandono consensuado)
   const handleAdvanceToNextStage = async (fromStage: StraikStageNumber) => {
-    if (!experience || submitting) return;
+    if (!experience || submitting || inFlightActionRef.current) return;
+    inFlightActionRef.current = true;
     setSubmitting(true);
     try {
       const isFinalStage = fromStage === 5;
@@ -1168,6 +1309,7 @@ export function useStraikExperience({
         'error'
       );
     } finally {
+      inFlightActionRef.current = false;
       setSubmitting(false);
     }
   };
@@ -1268,7 +1410,7 @@ export function useStraikExperience({
     setStage2PrivateState(ensuredStage2Private.state);
     void persistStage2PrivatePlayerState(ensuredStage2Private.state, false).catch(
       (err) => {
-        onShowSnackbar(
+        notifySnackbar(
           getErrorMessage(
             err,
             'No se pudo sincronizar tu mano secreta de Etapa 2.'
@@ -1284,7 +1426,7 @@ export function useStraikExperience({
     viewedStage,
     matchId,
     persistStage2PrivatePlayerState,
-    onShowSnackbar,
+    notifySnackbar,
   ]);
 
   const stage3GameState = useMemo<ImpostorGameState | null>(() => {
@@ -1338,7 +1480,7 @@ export function useStraikExperience({
     setStage3PrivateState(ensuredStage3Private.state);
     void persistStage3PrivatePlayerState(ensuredStage3Private.state, false).catch(
       (err) => {
-        onShowSnackbar(
+        notifySnackbar(
           getErrorMessage(
             err,
             'No se pudo sincronizar tu asignación secreta de Etapa 3.'
@@ -1354,7 +1496,7 @@ export function useStraikExperience({
     viewedStage,
     matchId,
     persistStage3PrivatePlayerState,
-    onShowSnackbar,
+    notifySnackbar,
   ]);
 
   const totalScore = useMemo(() => {
@@ -1380,6 +1522,15 @@ export function useStraikExperience({
       (num) =>
         experience.stage_results[`${num}` as `${StraikStageNumber}`]
           ?.outcome === 'lost'
+    ).length;
+  }, [experience]);
+
+  const abandonedCount = useMemo(() => {
+    if (!experience) return 0;
+    return STRAIK_STAGE_NUMBERS.filter(
+      (num) =>
+        experience.stage_results[`${num}` as `${StraikStageNumber}`]
+          ?.outcome === 'abandoned'
     ).length;
   }, [experience]);
 
@@ -1427,6 +1578,7 @@ export function useStraikExperience({
     totalScore,
     winsCount,
     lossesCount,
+    abandonedCount,
     unlockedMilestonesCount,
     needsPreGamePlanSetup,
     getSharedChoiceStateFor,
@@ -1444,6 +1596,7 @@ export function useStraikExperience({
     handleStage3ResolveTurn,
     handleStage3StartTurn2,
     handleStage3FinishGame,
+    handleRequestStageForfeit,
     handleSharedChoicePhase1Submit,
     handleSharedChoicePhase2Submit,
     handleAdvanceToNextStage,

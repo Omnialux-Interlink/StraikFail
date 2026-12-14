@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -9,8 +11,11 @@ import {
 import { LoginView } from '../components/views/LoginView';
 import { ExploreView } from '../components/views/ExploreView';
 import { ProfileEditorView } from '../components/views/ProfileEditorView';
+import { MatchCelebrationModal } from '../components/MatchCelebrationModal';
+import { STRAIK_STAGES } from '../lib/straikExperienceUtils';
+import { SHARED_CHOICE_GAMES } from '../lib/sharedChoiceEngine';
 import { useProfileEditor } from '../hooks/useProfileEditor';
-import { DiscoveryFeedItem, UserProfile } from '../types/models';
+import { DiscoveryFeedItem, MatchRecord, UserProfile } from '../types/models';
 
 type ProfileEditorReturn = ReturnType<typeof useProfileEditor>;
 
@@ -124,14 +129,13 @@ describe('Flujos interactivos de LoginView, ExploreView y ProfileEditorView', ()
 
     const baseProps = {
       hasDiscoveryDisciplines: false,
+      missingOwnDisciplines: true,
+      missingSeekingDisciplines: true,
       hasProfileCity: false,
       isAllSpain: false,
       radiusKm: 200,
       committedRadiusKm: 200,
       filterDisciplines: [],
-      filterLevel: null,
-      filterInstruments: [],
-      filterGenres: [],
       activeDiscoveryFilterCount: 0,
       profileSeekingCount: 0,
       mobileFiltersOpen: false,
@@ -144,9 +148,6 @@ describe('Flujos interactivos de LoginView, ExploreView y ProfileEditorView', ()
       onEnableAllSpain: vi.fn(),
       onSetMobileFiltersOpen: vi.fn(),
       onChangeFilterDisciplines: vi.fn(),
-      onChangeFilterLevel: vi.fn(),
-      onToggleFilterInstrument: vi.fn(),
-      onToggleFilterGenre: vi.fn(),
       onClearDiscoveryFilters: vi.fn(),
       onApplyProfileSeekingFilters: vi.fn(),
       onRefreshFeed: vi.fn(),
@@ -154,6 +155,10 @@ describe('Flujos interactivos de LoginView, ExploreView y ProfileEditorView', ()
     };
 
     const { rerender } = render(<ExploreView {...baseProps} />);
+    expect(
+      screen.getByText(/configura al menos una disciplina en "Mi perfil" y otra en "Qué busco"/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Solo quedar/i)).not.toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('button', { name: 'Configurar mi perfil' })
     );
@@ -184,6 +189,11 @@ describe('Flujos interactivos de LoginView, ExploreView y ProfileEditorView', ()
     );
 
     expect(screen.getByText('Carlos')).toBeTruthy();
+    expect(
+      screen.queryByText(/Géneros e instrumentos musicales/i)
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Nivel general/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Categorías y disciplinas/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Toda España/i }));
     expect(onToggleAllSpain).toHaveBeenCalledTimes(1);
 
@@ -223,7 +233,6 @@ describe('Flujos interactivos de LoginView, ExploreView y ProfileEditorView', ()
       setDraftOwnDisciplines: vi.fn(),
       draftSeekingDisciplines: [],
       setDraftSeekingDisciplines: vi.fn(),
-      draftGenres: [],
       draftMedia: [],
       draftFavoritePhotoUrl: '',
       setDraftFavoritePhotoUrl: vi.fn(),
@@ -307,4 +316,257 @@ describe('Flujos interactivos de LoginView, ExploreView y ProfileEditorView', ()
     expect(setCitySearchQuery).toHaveBeenCalledWith('');
     expect(setDraftCityId).toHaveBeenCalledWith(null);
   });
+
+  it('MatchCelebrationModal muestra "Jugad, colaborad y conoceos." y el primer juego se llama "Piezas y palabras"', () => {
+    const match: MatchRecord = {
+      id: 'match-1',
+      user1_id: 'u-1',
+      user2_id: 'u-2',
+      created_at: new Date().toISOString(),
+      partner: {
+        id: 'u-2',
+        full_name: 'Sofía',
+        bio: 'Violinista',
+        level: 'Avanzado',
+        city_id: 10,
+        city_name: 'Madrid',
+        instruments: ['Otro'],
+        genres: [],
+        media_urls: [],
+        disciplines_profile: [
+          {
+            id: 'musica-violin',
+            label: 'Violín',
+            icon: '🎻',
+            level: 'Avanzado/Profesional',
+          },
+        ],
+        distance_km: 3,
+      },
+    };
+
+    render(
+      <MatchCelebrationModal
+        match={match}
+        currentProfile={{
+          id: 'u-1',
+          full_name: 'Marta',
+          bio: '',
+          level: null,
+          city_id: 10,
+          instruments: [],
+          genres: [],
+          media_urls: [],
+        }}
+        onStartExperience={vi.fn()}
+        onKeepExploring={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.getByText('Jugad, colaborad y conoceos.')
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/habéis conectado en StraikFail/i)).not.toBeInTheDocument();
+
+    expect(STRAIK_STAGES[0].title).toBe('Piezas y palabras');
+    expect(STRAIK_STAGES[0].shortTitle).toBe('Piezas y palabras');
+    expect(STRAIK_STAGES[0].privacyRule).toBe(
+      'Tus nombres secretos permanecerán ocultos hasta que completéis esta etapa.'
+    );
+    expect(SHARED_CHOICE_GAMES[0].title).toBe('Piezas y palabras');
+    expect(SHARED_CHOICE_GAMES[0].shortTitle).toBe('Piezas y palabras');
+
+    // Ninguna mención técnica a AES-256 ni al nombre antiguo Tetris privado en la interfaz visible
+    const uiFilesToAudit = [
+      'src/components/MatchCelebrationModal.tsx',
+      'src/components/StraikExperienceContainer.tsx',
+      'src/components/games/PrivateWordTetrisGame.tsx',
+      'src/components/games/ImageWordAssociationGame.tsx',
+      'src/components/games/ImpostorGame.tsx',
+      'src/components/games/SharedChoiceStage.tsx',
+      'src/lib/straikExperienceUtils.ts',
+      'src/lib/sharedChoiceEngine.ts',
+    ];
+    for (const relPath of uiFilesToAudit) {
+      const content = fs.readFileSync(path.join(process.cwd(), relPath), 'utf8');
+      expect(content).not.toMatch(/AES-256/i);
+      expect(content).not.toMatch(/Tetris privado|Tetris de palabras privadas/i);
+    }
+  });
+
+  it('LoginView soporta el flujo completo de recuperación de contraseña y retorno a inicio de sesión', () => {
+    const onRequestPasswordReset = vi.fn().mockResolvedValue(true);
+
+    render(
+      <LoginView
+        authSubmitting={false}
+        showCookieBanner={false}
+        snackbar={null}
+        onEmailSignIn={vi.fn().mockResolvedValue(undefined)}
+        onEmailSignUp={vi.fn().mockResolvedValue(undefined)}
+        onRequestPasswordReset={onRequestPasswordReset}
+        onOAuthLogin={vi.fn().mockResolvedValue(undefined)}
+        onCookieDecision={vi.fn()}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /¿Has olvidado tu contraseña\?/i })
+    );
+    expect(
+      screen.getByRole('button', { name: /Enviar enlace de recuperación/i })
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText('tu@correo.com'), {
+      target: { value: 'recuperar@example.com' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Enviar enlace de recuperación/i })
+    );
+    expect(onRequestPasswordReset).toHaveBeenCalledWith('recuperar@example.com');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Volver a iniciar sesión/i })
+    );
+    expect(
+      screen.getByRole('button', { name: /¿Has olvidado tu contraseña\?/i })
+    ).toBeInTheDocument();
+  });
+
+  it('ProfileEditorView muestra usuarios bloqueados y permite desbloquear con estado de carga', () => {
+    const onUnblockUser = vi.fn();
+
+    const mockEditor = {
+      draftName: 'Marta',
+      setDraftName: vi.fn(),
+      draftBio: 'Productora musical',
+      setDraftBio: vi.fn(),
+      draftCityId: 10,
+      setDraftCityId: vi.fn(),
+      citySearchQuery: 'Madrid (Madrid)',
+      setCitySearchQuery: vi.fn(),
+      showCityDropdown: false,
+      setShowCityDropdown: vi.fn(),
+      searchingCities: false,
+      filteredCities: [],
+      showCustomCityForm: false,
+      setShowCustomCityForm: vi.fn(),
+      customCityName: '',
+      setCustomCityName: vi.fn(),
+      customCityProvince: 'Madrid',
+      setCustomCityProvince: vi.fn(),
+      creatingCustomCity: false,
+      draftOwnDisciplines: [],
+      setDraftOwnDisciplines: vi.fn(),
+      draftSeekingDisciplines: [],
+      setDraftSeekingDisciplines: vi.fn(),
+      draftMedia: [],
+      draftFavoritePhotoUrl: '',
+      setDraftFavoritePhotoUrl: vi.fn(),
+      draftProudPhotoUrl: '',
+      setDraftProudPhotoUrl: vi.fn(),
+      draftProudPhotoCaption: '',
+      setDraftProudPhotoCaption: vi.fn(),
+      draftCulturalCategory: 'Música',
+      setDraftCulturalCategory: vi.fn(),
+      draftCulturalTitle: '',
+      setDraftCulturalTitle: vi.fn(),
+      draftCulturalNote: '',
+      setDraftCulturalNote: vi.fn(),
+      draftContactInstagram: '',
+      setDraftContactInstagram: vi.fn(),
+      draftContactWhatsapp: '',
+      setDraftContactWhatsapp: vi.fn(),
+      draftContactTelegram: '',
+      setDraftContactTelegram: vi.fn(),
+      draftContactOtherLabel: '',
+      setDraftContactOtherLabel: vi.fn(),
+      draftContactOtherValue: '',
+      setDraftContactOtherValue: vi.fn(),
+      uploadingFavoritePhoto: false,
+      uploadingProudPhoto: false,
+      uploadingMedia: false,
+      savingProfile: false,
+      hasSelectedOwnMusic: false,
+      previewProfileItem: {
+        id: 'u-1',
+        full_name: 'Marta',
+        bio: '',
+        level: null,
+        city_id: 10,
+        city_name: 'Madrid',
+        instruments: [],
+        genres: [],
+        media_urls: [],
+        disciplines_profile: [],
+        distance_km: 0,
+      },
+      markProfileDirty: vi.fn(),
+      toggleDraftGenre: vi.fn(),
+      handleFileUpload: vi.fn(),
+      handleUnlockablePhotoUpload: vi.fn(),
+      handleClearUnlockablePhoto: vi.fn(),
+      handleRemoveMedia: vi.fn(),
+      handleCreateCustomCity: vi.fn(),
+      handleSaveProfile: vi.fn((e: React.FormEvent<HTMLFormElement>) =>
+        e.preventDefault()
+      ),
+      handleDiscardDraftChanges: vi.fn(),
+      resetDraftState: vi.fn(),
+    } as unknown as ProfileEditorReturn;
+
+    const currentProfile: UserProfile = {
+      id: 'u-1',
+      full_name: 'Marta',
+      bio: 'Productora musical',
+      level: null,
+      city_id: 10,
+      instruments: [],
+      genres: [],
+      media_urls: [],
+    };
+
+    const { rerender } = render(
+      <ProfileEditorView
+        editor={mockEditor}
+        currentProfile={currentProfile}
+        blockedUsers={[]}
+        loadingBlockedUsers={false}
+        unblockingUserId={null}
+        onUnblockUser={onUnblockUser}
+        onOpenPreview={vi.fn()}
+        onSignOut={vi.fn()}
+        onOpenDeleteAccountModal={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.getByText(/No tienes ningún usuario bloqueado/i)
+    ).toBeInTheDocument();
+
+    rerender(
+      <ProfileEditorView
+        editor={mockEditor}
+        currentProfile={currentProfile}
+        blockedUsers={[
+          {
+            blocked_id: 'blocked-1',
+            full_name: 'Diego',
+            created_at: new Date().toISOString(),
+          },
+        ]}
+        loadingBlockedUsers={false}
+        unblockingUserId={null}
+        onUnblockUser={onUnblockUser}
+        onOpenPreview={vi.fn()}
+        onSignOut={vi.fn()}
+        onOpenDeleteAccountModal={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Diego')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Desbloquear$/i }));
+    expect(onUnblockUser).toHaveBeenCalledWith('blocked-1');
+  });
 });
+

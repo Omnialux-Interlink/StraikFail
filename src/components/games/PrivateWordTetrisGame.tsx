@@ -25,6 +25,7 @@ import {
   resolveSmartAnchorPlacement,
   rotateCells,
 } from '../../lib/wordTetrisEngine';
+import { MutualForfeitControl } from './MutualForfeitControl';
 
 interface PrivateWordTetrisGameProps {
   gameState: WordTetrisGameState;
@@ -32,6 +33,7 @@ interface PrivateWordTetrisGameProps {
   partnerId: string;
   partnerName: string;
   ownPieceNames: Record<string, string>;
+  forfeitRequestedBy?: Record<string, boolean>;
   submitting: boolean;
   onSavePrivateNames: (
     pieceNames: Record<string, string>,
@@ -44,6 +46,7 @@ interface PrivateWordTetrisGameProps {
     score: number;
     finalGameState: WordTetrisGameState;
   }) => Promise<void>;
+  onRequestForfeit: (cancel?: boolean) => Promise<void>;
 }
 
 const EXAMPLE_PLACEHOLDERS = [
@@ -120,10 +123,12 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
   partnerId,
   partnerName,
   ownPieceNames,
+  forfeitRequestedBy,
   submitting,
   onSavePrivateNames,
   onUpdateGameState,
   onFinishGame,
+  onRequestForfeit,
 }) => {
   const pieces = useMemo(
     () => resolveMatchPolyominoes(gameState.pieceIds),
@@ -532,24 +537,6 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
     setHoveredPlacement(resolved);
   };
 
-  const handleConcedeDefeat = async () => {
-    if (submitting) return;
-    const reason =
-      'Partida cerrada como derrota conjunta. Vuestros vocabularios se revelan y podéis avanzar a la Etapa 2 sin bloqueo.';
-    const finalGameState: WordTetrisGameState = {
-      ...gameState,
-      phase: 'finished',
-      outcome: 'lost',
-      finishReason: reason,
-    };
-    await onFinishGame({
-      outcome: 'lost',
-      summary: reason,
-      score: filledTargetCells * 10,
-      finalGameState,
-    });
-  };
-
   // ============================================================================
   // RENDER FASE 1: ASIGNACIÓN DE NOMBRES PRIVADOS (`naming`)
   // ============================================================================
@@ -666,7 +653,7 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <p className="text-[11px] text-[#8B8B99]">
-                Tus palabras se guardan cifradas con AES-256 en servidor hasta cerrar la Etapa 1.
+                Tus nombres secretos permanecerán ocultos hasta que completéis esta etapa.
               </p>
 
               <button
@@ -1061,16 +1048,17 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
             </div>
           )}
 
-          {/* Opción no bloqueante para cerrar en derrota */}
+          {/* Cierre consensuado por abandono (requiere confirmación de ambos participantes) */}
           <div className="flex justify-end">
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={handleConcedeDefeat}
-              className="min-h-[38px] px-4 py-1.5 rounded-full bg-[#0F0F13] border border-[#FF007F]/50 text-[#FF007F] hover:bg-[#FF007F] hover:text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-            >
-              Cerrar partida como derrota y avanzar
-            </button>
+            <MutualForfeitControl
+              stageNumber={1}
+              currentUserId={currentUserId}
+              partnerId={partnerId}
+              partnerName={partnerName}
+              forfeitRequestedBy={forfeitRequestedBy}
+              submitting={submitting}
+              onRequestForfeit={onRequestForfeit}
+            />
           </div>
         </div>
       </div>

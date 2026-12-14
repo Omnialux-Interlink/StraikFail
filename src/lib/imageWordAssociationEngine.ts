@@ -57,7 +57,7 @@ export interface ImageWordAssociationGameState {
   guessedPhotoId: string | null;
   completedRounds: AssociationCompletedRound[];
   hitsCount: number;
-  outcome: 'pending' | 'won' | 'lost';
+  outcome: 'pending' | 'won' | 'lost' | 'abandoned';
   finishReason: string | null;
 }
 

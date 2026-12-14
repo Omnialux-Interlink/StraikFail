@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
+  GridCoord,
   createInitialWordTetrisGameState,
   getLegalPlacementsForPiece,
-  isOrthogonallyConnected,
   resolveMatchPolyominoes,
   validateBoardSolvability,
 } from '../lib/wordTetrisEngine';
@@ -28,12 +28,14 @@ import {
   getDisjointImpostorWordPool,
 } from '../lib/impostorGameEngine';
 import {
+  SHARED_CHOICE_GAMES,
+  buildSharedChoiceSummary,
   resolvePhase1Pairs,
   resolvePhase2Tiebreak,
 } from '../lib/sharedChoiceEngine';
 
 describe('Motores de minijuegos de StraikFail', () => {
-  describe('Etapa 1: Tetris de palabras privadas', () => {
+  describe('Etapa 1: Piezas y palabras', () => {
     it('genera un tablero determinista, conexo y resoluble con 3 poliominós', () => {
       const stateA = createInitialWordTetrisGameState(
         'match-seed-001',
@@ -49,7 +51,30 @@ describe('Motores de minijuegos de StraikFail', () => {
       expect(stateA.pieceIds).toHaveLength(3);
       expect(stateA.pieceIds).toEqual(stateB.pieceIds);
       expect(stateA.board.targetCells).toEqual(stateB.board.targetCells);
-      expect(isOrthogonallyConnected(stateA.board.targetCells)).toBe(true);
+
+      // Comprueba que las celdas del tablero forman una única componente conexa ortogonal
+      const cellSet = new Set(
+        stateA.board.targetCells.map(([r, c]: GridCoord) => `${r},${c}`)
+      );
+      const visited = new Set<string>();
+      const queue: GridCoord[] = [stateA.board.targetCells[0]];
+      visited.add(`${queue[0][0]},${queue[0][1]}`);
+      while (queue.length > 0) {
+        const [r, c] = queue.shift()!;
+        for (const [dr, dc] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ] as const) {
+          const key = `${r + dr},${c + dc}`;
+          if (cellSet.has(key) && !visited.has(key)) {
+            visited.add(key);
+            queue.push([r + dr, c + dc]);
+          }
+        }
+      }
+      expect(visited.size).toBe(cellSet.size);
       expect(stateA.phase).toBe('naming');
       expect(stateA.outcome).toBe('pending');
 
@@ -216,6 +241,11 @@ describe('Motores de minijuegos de StraikFail', () => {
       expect(tiebreakA.resolutionMode).toBe('tiebreak_random');
       expect(tiebreakA.winningGameId).toBe(tiebreakB.winningGameId);
       expect(phase1.tiedPair).toContain(tiebreakA.winningGameId);
+
+      expect(SHARED_CHOICE_GAMES[0].title).toBe('Piezas y palabras');
+      expect(
+        buildSharedChoiceSummary(4, 'unique_overlap', 'private_word_tetris')
+      ).toContain('Piezas y palabras');
     });
   });
 });

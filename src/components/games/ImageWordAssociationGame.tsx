@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Camera,
@@ -32,18 +32,19 @@ import {
   advanceToNextAssociationRound,
   applyClueSelection,
   applyPhotoGuess,
-  applyRoundResolution,
-  computeAssociationScore,
   computeTargetCommitment,
   consumeClueWordInPrivateState,
   resolveVisiblePhotos,
 } from '../../lib/imageWordAssociationEngine';
+import { MutualForfeitControl } from './MutualForfeitControl';
 
 interface ImageWordAssociationGameProps {
   gameState: ImageWordAssociationGameState;
   privateState: AssociationPrivatePlayerState;
   currentUserId: string;
+  partnerId: string;
   partnerName: string;
+  forfeitRequestedBy?: Record<string, boolean>;
   submitting: boolean;
   onPublishClue: (
     nextGameState: ImageWordAssociationGameState,
@@ -52,18 +53,11 @@ interface ImageWordAssociationGameProps {
   onSubmitGuess: (
     nextGameState: ImageWordAssociationGameState
   ) => Promise<void>;
-  onResolveRound: (
-    nextGameState: ImageWordAssociationGameState
-  ) => Promise<void>;
+  onResolveRound: () => Promise<void>;
   onAdvanceRound: (
     nextGameState: ImageWordAssociationGameState
   ) => Promise<void>;
-  onFinishGame: (params: {
-    outcome: 'won' | 'lost';
-    summary: string;
-    score: number;
-    finalGameState: ImageWordAssociationGameState;
-  }) => Promise<void>;
+  onRequestForfeit: (cancel?: boolean) => Promise<void>;
 }
 
 interface HistoricalPhotoCardProps {
@@ -199,19 +193,20 @@ export const ImageWordAssociationGame: React.FC<
   gameState,
   privateState,
   currentUserId,
+  partnerId,
   partnerName,
+  forfeitRequestedBy,
   submitting,
   onPublishClue,
   onSubmitGuess,
   onResolveRound,
   onAdvanceRound,
-  onFinishGame,
+  onRequestForfeit,
 }) => {
   const [selectedWord, setSelectedWord] = useState<string>('');
   const [selectedPhotoId, setSelectedPhotoId] = useState<string>('');
   const [creditsPhoto, setCreditsPhoto] =
     useState<HistoricalPhotoEntry | null>(null);
-  const autoResolveGuardRef = useRef<string | null>(null);
 
   const visiblePhotos = useMemo(
     () => resolveVisiblePhotos(gameState.visiblePhotoIds),
@@ -235,56 +230,6 @@ export const ImageWordAssociationGame: React.FC<
     setSelectedWord('');
     setSelectedPhotoId('');
   }, [gameState.roundNumber, gameState.turnStep]);
-
-  // Revelación automática instantánea por el emisor cuando el compañero envía su elección en vivo
-  useEffect(() => {
-    if (
-      gameState.turnStep !== 'confirm_reveal' ||
-      !isClueGiver ||
-      !privateTargetAssignment ||
-      !gameState.guessedPhotoId ||
-      submitting
-    ) {
-      return;
-    }
-
-    const guardKey = `${gameState.roundNumber}:${gameState.guessedPhotoId}`;
-    if (autoResolveGuardRef.current === guardKey) {
-      return;
-    }
-    autoResolveGuardRef.current = guardKey;
-
-    const resolvedState = applyRoundResolution(
-      gameState,
-      privateTargetAssignment.targetPhotoId
-    );
-
-    if (resolvedState.turnStep === 'finished') {
-      const outcome: 'won' | 'lost' =
-        resolvedState.outcome === 'won' ? 'won' : 'lost';
-      const score = computeAssociationScore(
-        resolvedState.hitsCount,
-        resolvedState.completedRounds.length
-      );
-      void onFinishGame({
-        outcome,
-        summary:
-          resolvedState.finishReason ||
-          `Rondas completadas: ${resolvedState.hitsCount} de ${resolvedState.totalRounds} aciertos.`,
-        score,
-        finalGameState: resolvedState,
-      });
-    } else {
-      void onResolveRound(resolvedState);
-    }
-  }, [
-    gameState,
-    isClueGiver,
-    privateTargetAssignment,
-    submitting,
-    onFinishGame,
-    onResolveRound,
-  ]);
 
   const handleConfirmClue = async () => {
     if (
@@ -334,63 +279,17 @@ export const ImageWordAssociationGame: React.FC<
   };
 
   const handleManualResolveRound = async () => {
-    if (
-      !isClueGiver ||
-      gameState.turnStep !== 'confirm_reveal' ||
-      !privateTargetAssignment ||
-      submitting
-    ) {
+    if (gameState.turnStep !== 'confirm_reveal' || submitting) {
       return;
     }
 
-    const resolvedState = applyRoundResolution(
-      gameState,
-      privateTargetAssignment.targetPhotoId
-    );
-
-    if (resolvedState.turnStep === 'finished') {
-      const outcome: 'won' | 'lost' =
-        resolvedState.outcome === 'won' ? 'won' : 'lost';
-      const score = computeAssociationScore(
-        resolvedState.hitsCount,
-        resolvedState.completedRounds.length
-      );
-      await onFinishGame({
-        outcome,
-        summary:
-          resolvedState.finishReason ||
-          `Rondas completadas: ${resolvedState.hitsCount} de ${resolvedState.totalRounds} aciertos.`,
-        score,
-        finalGameState: resolvedState,
-      });
-    } else {
-      await onResolveRound(resolvedState);
-    }
+    await onResolveRound();
   };
 
   const handleStartNextRound = async () => {
     if (gameState.turnStep !== 'round_summary' || submitting) return;
     const nextState = advanceToNextAssociationRound(gameState);
     await onAdvanceRound(nextState);
-  };
-
-  const handleConcedeDefeat = async () => {
-    if (submitting) return;
-    const finalGameState: ImageWordAssociationGameState = {
-      ...gameState,
-      turnStep: 'finished',
-      outcome: 'lost',
-      finishReason: `Partida cerrada anticipadamente tras ${gameState.completedRounds.length} de ${gameState.totalRounds} rondas (${gameState.hitsCount} aciertos). Podéis avanzar a la Etapa 3 sin bloqueo.`,
-    };
-    await onFinishGame({
-      outcome: 'lost',
-      summary: finalGameState.finishReason || 'Partida cerrada como derrota.',
-      score: computeAssociationScore(
-        gameState.hitsCount,
-        gameState.completedRounds.length
-      ),
-      finalGameState,
-    });
   };
 
   const lastCompletedRound =
@@ -748,21 +647,17 @@ export const ImageWordAssociationGame: React.FC<
                 : 'Elección enviada · Revelando la fotografía señalada'}
             </h4>
             <p className="text-xs text-[#8B8B99]">
-              {isClueGiver
-                ? 'Verificando tu objetivo privado y actualizando la mesa con una nueva fotografía histórica...'
-                : `Tu elección quedó registrada. Se revelará automáticamente en cuanto ${partnerName} sincronice esta ronda.`}
+              Verificando el objetivo secreto en servidor y actualizando la mesa con una nueva fotografía histórica...
             </p>
           </div>
-          {isClueGiver && (
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={handleManualResolveRound}
-              className="min-h-[42px] px-5 py-2 rounded-full bg-[#00E5FF] text-[#0F0F13] font-extrabold text-xs cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
-            >
-              Revelar resultado ahora
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={handleManualResolveRound}
+            className="min-h-[42px] px-5 py-2 rounded-full bg-[#00E5FF] text-[#0F0F13] font-extrabold text-xs cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+          >
+            Revelar resultado ahora
+          </button>
         </div>
       ) : null}
 
@@ -871,30 +766,19 @@ export const ImageWordAssociationGame: React.FC<
         <div className="flex items-center gap-2 text-[11px] text-[#8B8B99]">
           <ShieldCheck className="w-4 h-4 text-[#00E5FF] shrink-0" />
           <span>
-            Tus palabras no elegidas y tu foto asignada permanecen cifradas en servidor con AES-256 hasta resolverse la ronda.
+            Tus palabras no elegidas y tu foto asignada permanecerán ocultas hasta que se resuelva la ronda.
           </span>
         </div>
 
-        <button
-          type="button"
-          disabled={
-            submitting ||
-            (gameState.completedRounds.length === 0 &&
-              (!gameState.publishedClueWord ||
-                gameState.turnStep === 'choose_clue'))
-          }
-          onClick={handleConcedeDefeat}
-          title={
-            gameState.completedRounds.length === 0 &&
-            (!gameState.publishedClueWord ||
-              gameState.turnStep === 'choose_clue')
-              ? 'Jugad al menos una pista antes de poder cerrar la etapa'
-              : undefined
-          }
-          className="min-h-[40px] px-4 py-2 rounded-full bg-[#0F0F13] border border-[#FF007F]/50 text-[#FF007F] hover:bg-[#FF007F] hover:text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
-        >
-          Cerrar partida y pasar a Etapa 3
-        </button>
+        <MutualForfeitControl
+          stageNumber={2}
+          currentUserId={currentUserId}
+          partnerId={partnerId}
+          partnerName={partnerName}
+          forfeitRequestedBy={forfeitRequestedBy}
+          submitting={submitting}
+          onRequestForfeit={onRequestForfeit}
+        />
       </div>
 
       {/* MODAL LIGERO DE CRÉDITOS, AUTORÍA Y LICENCIA DE LA FOTOGRAFÍA */}

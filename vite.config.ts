@@ -24,10 +24,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'StraikFail — Conecta por música, deporte, arte y planes',
+          name: 'StraikFail — Música, Deportes y Cultura y expresión',
           short_name: 'StraikFail',
           description:
-            'Conecta con personas afines cerca de tu municipio en música, deporte, arte, actividades o planes para quedar a través de una experiencia compartida de 5 etapas.',
+            'Conecta con personas mutuamente compatibles cerca de tu municipio en Música, Deportes y Cultura y expresión a través de una experiencia compartida de 5 etapas.',
           theme_color: '#0F0F13',
           background_color: '#0F0F13',
           display: 'standalone',
@@ -105,7 +105,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),

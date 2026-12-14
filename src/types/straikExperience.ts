@@ -16,7 +16,9 @@ export type StraikStageNumber = 1 | 2 | 3 | 4 | 5;
 
 export type StraikExperienceStatus = 'active' | 'completed';
 
-export type StraikStageOutcome = 'pending' | 'won' | 'lost';
+export type StraikStageOutcome = 'pending' | 'won' | 'lost' | 'abandoned';
+
+export type StraikStageResolutionType = 'completed' | 'defeat' | 'abandoned';
 
 export type StraikStageId =
   | 'private_word_tetris'
@@ -46,60 +48,9 @@ export interface StraikReward {
   unlocked_at: string;
 }
 
-export interface TetrisPieceTemplate {
-  id: string;
-  shape: 'I' | 'O' | 'T' | 'L' | 'Z';
-  colorHex: string;
-  promptHint: string;
-  targetColumn: number;
-}
-
-export interface AssociationCardTemplate {
-  id: string;
-  title: string;
-  visualTag: string;
-  palette: [string, string];
-  wordOptions: string[];
-}
-
-export interface ImpostorRoundTemplate {
-  topic: string;
-  innocentRole: string;
-  impostorRole: string;
-  cluePrompts: string[];
-  suspectOptions: string[];
-}
-
-export interface SharedChoiceOption {
-  id: string;
-  title: string;
-  description: string;
-  vibeTag: string;
-}
-
-export interface SharedChoiceStageConfig {
-  prompt: string;
-  options: SharedChoiceOption[];
-}
-
 export interface StraikDeterministicConfig {
   seed: string;
   version: number;
-  stage1: {
-    pieces: TetrisPieceTemplate[];
-    targetLines: number;
-  };
-  stage2: {
-    cards: AssociationCardTemplate[];
-    minMatchesToWin: number;
-  };
-  stage3: {
-    round: ImpostorRoundTemplate;
-    /** Índice determinista (0 = user1_id, 1 = user2_id) sin exponer la identidad en claro antes de revelar */
-    impostorSlotParity: 0 | 1;
-  };
-  stage4: SharedChoiceStageConfig;
-  stage5: SharedChoiceStageConfig;
 }
 
 /**
@@ -109,23 +60,16 @@ export interface StraikDeterministicConfig {
 export interface Stage1PrivateSecret {
   kind: 'stage1';
   pieceNames: Record<string, string>;
-  linesCleared: number;
-  boardCompleted: boolean;
 }
 
 export interface Stage2PrivateSecret {
   kind: 'stage2';
-  associations: Record<string, string>;
   /** Estado privado del jugador en la Etapa 2 (3 palabras secretas disjuntas y fotos asignadas en secreto) */
   playerState?: AssociationPrivatePlayerState;
 }
 
 export interface Stage3PrivateSecret {
   kind: 'stage3';
-  assignedRole: 'innocent' | 'impostor';
-  secretCharacter: string;
-  privateClue: string;
-  suspectedImpostor: 'partner' | 'self' | 'none';
   /** Estado privado de Etapa 3 (personaje secreto que quiere matar al otro + 7 palabras aleatorias del turno) */
   playerState?: ImpostorPrivatePlayerState;
 }
@@ -135,8 +79,6 @@ export interface Stage4PrivateSecret {
   phase?: 1 | 2;
   selectedPair?: [SharedChoiceGameId, SharedChoiceGameId];
   tiebreakPick?: SharedChoiceGameId;
-  selectedOptionId?: string;
-  privateNote?: string;
 }
 
 export interface Stage5PrivateSecret {
@@ -144,8 +86,6 @@ export interface Stage5PrivateSecret {
   phase?: 1 | 2;
   selectedPair?: [SharedChoiceGameId, SharedChoiceGameId];
   tiebreakPick?: SharedChoiceGameId;
-  selectedOptionId?: string;
-  privateNote?: string;
 }
 
 export type StraikPrivateSecretPayload =
@@ -173,8 +113,14 @@ export interface StraikPrivateSecretRecord {
 export interface StraikStageResult {
   stage: StraikStageNumber;
   outcome: StraikStageOutcome;
+  /** Distingue victoria/etapa superada ('completed'), derrota real ('defeat') y abandono consensuado ('abandoned') */
+  resolution_type?: StraikStageResolutionType;
   /** Mapa user_id -> true cuando el jugador bloqueó su envío privado (sin revelar su contenido) */
   submitted_by: Record<string, boolean>;
+  /** Mapa user_id -> true con las solicitudes de cierre anticipado por abandono mutuo (requiere ambos jugadores) */
+  forfeit_requested_by?: Record<string, boolean>;
+  /** Lista de user_id que confirmaron el cierre consensuado por abandono */
+  abandoned_by?: string[];
   revealed: boolean;
   score: number;
   summary: string | null;

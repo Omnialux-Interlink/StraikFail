@@ -62,7 +62,7 @@ export interface WordTetrisGameState {
   assignedPieceId: string | null;
   placements: WordTetrisPlacement[];
   turnHistory: WordTetrisTurnLog[];
-  outcome: 'pending' | 'won' | 'lost';
+  outcome: 'pending' | 'won' | 'lost' | 'abandoned';
   finishReason: string | null;
 }
 
@@ -334,37 +334,6 @@ export function normalizeCells(cells: readonly GridCoord[]): GridCoord[] {
   return cells
     .map(([r, c]) => [r - minR, c - minC] as GridCoord)
     .sort((a, b) => (a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]));
-}
-
-/**
- * Comprueba que todos los cuadrados de un poliominó están conectados ortogonalmente por sus lados.
- */
-export function isOrthogonallyConnected(cells: readonly GridCoord[]): boolean {
-  if (cells.length === 0) return false;
-  const set = new Set(cells.map(([r, c]) => coordKey(r, c)));
-  const visited = new Set<string>();
-  const queue: GridCoord[] = [cells[0]];
-  visited.add(coordKey(cells[0][0], cells[0][1]));
-
-  const dirs: readonly GridCoord[] = [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-  ];
-
-  while (queue.length > 0) {
-    const [r, c] = queue.shift()!;
-    for (const [dr, dc] of dirs) {
-      const key = coordKey(r + dr, c + dc);
-      if (set.has(key) && !visited.has(key)) {
-        visited.add(key);
-        queue.push([r + dr, c + dc]);
-      }
-    }
-  }
-
-  return visited.size === set.size;
 }
 
 export function rotateCells(

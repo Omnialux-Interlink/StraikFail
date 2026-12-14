@@ -162,6 +162,7 @@ export const StraikExperienceContainer: React.FC<
     totalScore,
     winsCount,
     lossesCount,
+    abandonedCount,
     unlockedMilestonesCount,
     needsPreGamePlanSetup,
     getSharedChoiceStateFor,
@@ -173,12 +174,11 @@ export const StraikExperienceContainer: React.FC<
     handleStage2SubmitGuess,
     handleStage2ResolveRound,
     handleStage2AdvanceRound,
-    handleStage2FinishGame,
     handleStage3PublishWords,
     handleStage3SubmitAccusation,
     handleStage3ResolveTurn,
     handleStage3StartTurn2,
-    handleStage3FinishGame,
+    handleRequestStageForfeit,
     handleSharedChoicePhase1Submit,
     handleSharedChoicePhase2Submit,
     handleAdvanceToNextStage,
@@ -234,20 +234,26 @@ export const StraikExperienceContainer: React.FC<
             className={`rounded-2xl border p-5 space-y-3 ${
               activeStageResult.outcome === 'won'
                 ? 'bg-[#00E5FF]/8 border-[#00E5FF]/50'
-                : 'bg-[#FF007F]/8 border-[#FF007F]/45'
+                : activeStageResult.outcome === 'abandoned'
+                  ? 'bg-amber-500/10 border-amber-400/50'
+                  : 'bg-[#FF007F]/8 border-[#FF007F]/45'
             }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 {activeStageResult.outcome === 'won' ? (
                   <Trophy className="w-5 h-5 text-[#00E5FF]" />
+                ) : activeStageResult.outcome === 'abandoned' ? (
+                  <Flag className="w-5 h-5 text-amber-300" />
                 ) : (
                   <Flag className="w-5 h-5 text-[#FF007F]" />
                 )}
                 <span className="text-sm font-bold text-white">
                   {activeStageResult.outcome === 'won'
                     ? `Etapa ${viewedStage} superada`
-                    : `Etapa ${viewedStage} cerrada (derrota sin bloqueo)`}
+                    : activeStageResult.outcome === 'abandoned'
+                      ? `Etapa ${viewedStage} cerrada por abandono consensuado`
+                      : `Etapa ${viewedStage} cerrada (derrota sin bloqueo)`}
                 </span>
               </div>
               <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-full bg-[#0F0F13] border border-[#2A2A35] text-[#00E5FF]">
@@ -404,11 +410,8 @@ export const StraikExperienceContainer: React.FC<
                               }
                             )
                           ) : (
-                            <p className="text-xs text-[#D1D1DC]">
-                              Personaje asignado:{' '}
-                              <strong className="text-white">
-                                {payload.secretCharacter || '—'}
-                              </strong>
+                            <p className="text-[11px] text-[#8B8B99]">
+                              Asignación secreta registrada en el historial de la partida.
                             </p>
                           )}
                         </div>
@@ -446,7 +449,7 @@ export const StraikExperienceContainer: React.FC<
                             </>
                           ) : (
                             <p className="text-white font-semibold">
-                              {payload.selectedOptionId || 'Elección registrada'}
+                              Elección registrada
                             </p>
                           )}
                         </div>
@@ -484,8 +487,7 @@ export const StraikExperienceContainer: React.FC<
                         {
                           unique_overlap: 'Coincidencia única (2 de 3)',
                           tiebreak_unanimous: 'Desempate unánime',
-                          tiebreak_random: 'Desempate aleatorio reproducible',
-                          manual_close: 'Resolución directa',
+                          tiebreak_random: 'Desempate aleatorio',
                         } as Record<SharedChoiceResolutionMode, string>
                       )[activeStageResult.shared_choice_state.resolutionMode]}
                     </span>
@@ -533,7 +535,7 @@ export const StraikExperienceContainer: React.FC<
       </div>
     );
 
-    // ETAPA 1: TETRIS DE PALABRAS PRIVADAS
+    // ETAPA 1: PIEZAS Y PALABRAS
     if (viewedStage === 1 && stage1GameState) {
       return (
         <Suspense fallback={stageLoadingFallback}>
@@ -543,10 +545,12 @@ export const StraikExperienceContainer: React.FC<
             partnerId={partnerId}
             partnerName={match.partner.full_name}
             ownPieceNames={stage1PieceNames}
+            forfeitRequestedBy={experience.stage_results['1'].forfeit_requested_by}
             submitting={submitting}
             onSavePrivateNames={handleStage1SavePrivateNames}
             onUpdateGameState={handleStage1UpdateGameState}
             onFinishGame={handleStage1FinishGame}
+            onRequestForfeit={(cancel) => handleRequestStageForfeit(1, cancel)}
           />
         </Suspense>
       );
@@ -560,13 +564,15 @@ export const StraikExperienceContainer: React.FC<
             gameState={stage2GameState}
             privateState={ensuredStage2Private.state}
             currentUserId={currentUserId}
+            partnerId={partnerId}
             partnerName={match.partner.full_name}
+            forfeitRequestedBy={experience.stage_results['2'].forfeit_requested_by}
             submitting={submitting}
             onPublishClue={handleStage2PublishClue}
             onSubmitGuess={handleStage2SubmitGuess}
             onResolveRound={handleStage2ResolveRound}
             onAdvanceRound={handleStage2AdvanceRound}
-            onFinishGame={handleStage2FinishGame}
+            onRequestForfeit={(cancel) => handleRequestStageForfeit(2, cancel)}
           />
         </Suspense>
       );
@@ -580,13 +586,15 @@ export const StraikExperienceContainer: React.FC<
             gameState={stage3GameState}
             privateState={ensuredStage3Private.state}
             currentUserId={currentUserId}
+            partnerId={partnerId}
             partnerName={match.partner.full_name}
+            forfeitRequestedBy={experience.stage_results['3'].forfeit_requested_by}
             submitting={submitting}
             onPublishWords={handleStage3PublishWords}
             onSubmitAccusation={handleStage3SubmitAccusation}
             onResolveTurn={handleStage3ResolveTurn}
             onStartTurn2={handleStage3StartTurn2}
-            onFinishGame={handleStage3FinishGame}
+            onRequestForfeit={(cancel) => handleRequestStageForfeit(3, cancel)}
           />
         </Suspense>
       );
@@ -1001,6 +1009,8 @@ export const StraikExperienceContainer: React.FC<
                         <CheckCircle2 className="w-3.5 h-3.5 text-[#00E5FF] shrink-0" />
                       ) : res.outcome === 'lost' ? (
                         <XCircle className="w-3.5 h-3.5 text-[#FF007F] shrink-0" />
+                      ) : res.outcome === 'abandoned' ? (
+                        <Flag className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                       ) : !isUnlocked ? (
                         <Lock className="w-3 h-3 text-[#8B8B99] shrink-0" />
                       ) : (
@@ -1042,7 +1052,8 @@ export const StraikExperienceContainer: React.FC<
                   </h3>
                 </div>
                 <span className="font-mono text-xs font-bold text-[#00E5FF]">
-                  {winsCount} victorias · {lossesCount} derrotas · {totalScore} pts
+                  {winsCount} victorias · {lossesCount} derrotas
+                  {abandonedCount > 0 ? ` · ${abandonedCount} abandonos` : ''} · {totalScore} pts
                 </span>
               </div>
               <p className="text-xs text-[#D1D1DC] leading-relaxed">

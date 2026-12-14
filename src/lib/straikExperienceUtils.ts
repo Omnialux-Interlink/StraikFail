@@ -1,26 +1,15 @@
 import { supabase } from './supabase';
-import { MatchRecord } from '../types/models';
 import {
-  AssociationCardTemplate,
-  ImpostorRoundTemplate,
-  SharedChoiceOption,
-  Stage1PrivateSecret,
-  Stage2PrivateSecret,
-  Stage3PrivateSecret,
-  Stage4PrivateSecret,
-  Stage5PrivateSecret,
   StraikDeterministicConfig,
   StraikExperienceRow,
   StraikPlanProposal,
   StraikPrivateSecretPayload,
   StraikPrivateSecretRecord,
-  StraikReward,
   StraikStageMetadata,
   StraikStageNumber,
   StraikStageOutcome,
   StraikStageResult,
   StraikStageResultsMap,
-  TetrisPieceTemplate,
 } from '../types/straikExperience';
 
 export const STRAIK_STAGE_NUMBERS: readonly StraikStageNumber[] = [
@@ -31,13 +20,13 @@ export const STRAIK_STAGES: readonly StraikStageMetadata[] = [
   {
     number: 1,
     id: 'private_word_tetris',
-    title: 'Tetris de palabras privadas',
-    shortTitle: 'Tetris privado',
+    title: 'Piezas y palabras',
+    shortTitle: 'Piezas y palabras',
     category: 'Minijuego',
     subtitle:
       'Bautiza en privado tus piezas antes de encajarlas en la rejilla compartida.',
     privacyRule:
-      'Los nombres privados de tus piezas se guardan cifrados con AES-256 en servidor y solo se revelan al completar la etapa.',
+      'Tus nombres secretos permanecerán ocultos hasta que completéis esta etapa.',
     rewardTitle: 'Foto favorita desbloqueada',
     rewardDescription:
       'Revela la foto favorita guardada en el perfil permanente tras completar la Etapa 1.',
@@ -120,198 +109,6 @@ function hashStringToUint32(input: string): number {
 }
 
 /**
- * Generador pseudoaleatorio determinista Mulberry32.
- */
-function createMulberry32(seedInt: number): () => number {
-  let state = seedInt >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function deterministicShuffle<T>(items: readonly T[], rng: () => number): T[] {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
-const TETRIS_PIECE_POOL: readonly Omit<TetrisPieceTemplate, 'targetColumn'>[] = [
-  {
-    id: 'piece-pulse',
-    shape: 'I',
-    colorHex: '#00E5FF',
-    promptHint: 'Una palabra que defina tu energía',
-  },
-  {
-    id: 'piece-ritual',
-    shape: 'T',
-    colorHex: '#FF007F',
-    promptHint: 'Una sensación que buscas en un plan compartido',
-  },
-  {
-    id: 'piece-flow',
-    shape: 'L',
-    colorHex: '#38BDF8',
-    promptHint: 'Un detalle o actividad que te engancha',
-  },
-  {
-    id: 'piece-spark',
-    shape: 'O',
-    colorHex: '#F472B6',
-    promptHint: 'Una palabra secreta para romper el hielo',
-  },
-  {
-    id: 'piece-twist',
-    shape: 'Z',
-    colorHex: '#22D3EE',
-    promptHint: 'Un giro inesperado que te haría reír',
-  },
-];
-
-const ASSOCIATION_CARD_POOL: readonly AssociationCardTemplate[] = [
-  {
-    id: 'card-neon-night',
-    title: 'Luces de madrugada 02:00 AM',
-    visualTag: 'Neón frío · ciudad en calma · instante previo a empezar',
-    palette: ['#00E5FF', '#1E1B4B'],
-    wordOptions: ['Hipnótico', 'Crudo', 'Nocturno', 'Eléctrico'],
-  },
-  {
-    id: 'card-full-energy',
-    title: 'Adrenalina al máximo',
-    visualTag: 'Pulso acelerado · movimiento constante · energía pura',
-    palette: ['#FF007F', '#3B0764'],
-    wordOptions: ['Impulso', 'Pulso', 'Catarsis', 'Intensidad'],
-  },
-  {
-    id: 'card-after-rain',
-    title: 'Calma tras la lluvia',
-    visualTag: 'Aire limpio · tierra húmeda · conversación cercana',
-    palette: ['#06B6D4', '#0F172A'],
-    wordOptions: ['Íntimo', 'Sereno', 'Brisa', 'Raíz'],
-  },
-  {
-    id: 'card-rooftop-sunset',
-    title: 'Azotea al atardecer',
-    visualTag: 'Horizonte urbano · cielo abierto · improvisación',
-    palette: ['#EC4899', '#1E293B'],
-    wordOptions: ['Libertad', 'Ritmo', 'Horizonte', 'Chispa'],
-  },
-  {
-    id: 'card-vintage-loop',
-    title: 'Recuerdo en bucle',
-    visualTag: 'Luz cálida · detalle analógico · instante repetido',
-    palette: ['#38BDF8', '#311042'],
-    wordOptions: ['Nostalgia', 'Ritual', 'Bucle', 'Cercanía'],
-  },
-];
-
-const IMPOSTOR_ROUND_POOL: readonly ImpostorRoundTemplate[] = [
-  {
-    topic: 'Primer encuentro improvisado',
-    innocentRole: 'Quedada espontánea en una plaza al atardecer',
-    impostorRole: 'Escapada secreta sin avisar a nadie',
-    cluePrompts: [
-      'Describe en una frase corta cómo empieza el primer minuto.',
-      'Menciona qué nunca puede faltar en ese momento.',
-    ],
-    suspectOptions: [
-      'Creo que mi Straik es el impostor',
-      'Sospecho que yo soy el impostor',
-      'Ambos encajamos en la misma escena',
-    ],
-  },
-  {
-    topic: 'Reto creativo o deportivo en pareja',
-    innocentRole: 'Sesión compartida con reglas claras desde el inicio',
-    impostorRole: 'Improvisación total cambiando las normas sobre la marcha',
-    cluePrompts: [
-      'Escribe una pista breve sobre la energía del momento.',
-      '¿Qué detalle delataría tu forma de participar?',
-    ],
-    suspectOptions: [
-      'Creo que mi Straik es el impostor',
-      'Sospecho que yo soy el impostor',
-      'Ambos encajamos en la misma escena',
-    ],
-  },
-  {
-    topic: 'Ritual antes de empezar',
-    innocentRole: 'Preparar todo con calma y marcar el ritmo',
-    impostorRole: 'Cambiar el plan cinco minutos antes de salir',
-    cluePrompts: [
-      'Da una pista sobre el ambiente antes de empezar.',
-      'Di una palabra clave que resuma ese ritual.',
-    ],
-    suspectOptions: [
-      'Creo que mi Straik es el impostor',
-      'Sospecho que yo soy el impostor',
-      'Ambos encajamos en la misma escena',
-    ],
-  },
-];
-
-const STAGE4_OPTIONS: readonly SharedChoiceOption[] = [
-  {
-    id: 'sesion-improvisada',
-    title: 'Sesión improvisada de 60 min',
-    description: 'Quedar sin guion rígido y probar vuestra disciplina en común desde el minuto uno.',
-    vibeTag: 'Espontáneo',
-  },
-  {
-    id: 'intercambio-ideas',
-    title: 'Intercambio de ideas y retos',
-    description: 'Compartir una propuesta breve y darle una vuelta creativa antes de quedar.',
-    vibeTag: 'Laboratorio',
-  },
-  {
-    id: 'reto-compartido',
-    title: 'Reto compartido por equipos',
-    description: 'Elegir una actividad clásica y llevarla a vuestro propio terreno.',
-    vibeTag: 'Complicidad',
-  },
-  {
-    id: 'plan-tranquilo',
-    title: 'Plan tranquilo sin artificios',
-    description: 'Conversación real, ritmo pausado y cero presiones para comprobar afinidad.',
-    vibeTag: 'Orgánico',
-  },
-];
-
-const STAGE5_OPTIONS: readonly SharedChoiceOption[] = [
-  {
-    id: 'quedar-esta-semana',
-    title: 'Poner fecha real esta semana',
-    description: 'Elegir día, hora y lugar para llevar vuestra afinidad fuera de la pantalla.',
-    vibeTag: 'Acción directa',
-  },
-  {
-    id: 'proyecto-breve',
-    title: 'Lanzar un mini reto de 1 día',
-    description: 'Cerrar una primera actividad concreta para descubrir cómo encajáis.',
-    vibeTag: 'En marcha',
-  },
-  {
-    id: 'cafe-y-planes',
-    title: 'Café y lluvia de planes',
-    description: 'Compartir intereses, horarios y objetivos antes de organizar la primera sesión.',
-    vibeTag: 'Estrategia',
-  },
-  {
-    id: 'evento-abierto',
-    title: 'Apuntarse a una actividad abierta',
-    description: 'Un plan con ambiente compartido para estrenar vuestra conexión.',
-    vibeTag: 'En directo',
-  },
-];
-
-/**
  * Genera una semilla determinista compartida a partir del `match_id`.
  */
 export function deriveStraikSeed(matchId: string): string {
@@ -319,62 +116,6 @@ export function deriveStraikSeed(matchId: string): string {
     .toString(16)
     .padStart(8, '0');
   return `SF-${hashHex.toUpperCase()}`;
-}
-
-/**
- * Genera la configuración determinista de las 5 etapas a partir de una semilla compartida.
- * Ambos participantes obtienen exactamente las mismas piezas, tarjetas, rondas y opciones.
- */
-export function buildDeterministicStraikConfig(
-  matchId: string,
-  explicitSeed?: string
-): StraikDeterministicConfig {
-  const seed = explicitSeed || deriveStraikSeed(matchId);
-  const rng = createMulberry32(hashStringToUint32(seed));
-
-  const shuffledPieces = deterministicShuffle(TETRIS_PIECE_POOL, rng)
-    .slice(0, 4)
-    .map((piece, idx) => ({
-      ...piece,
-      targetColumn: (idx + Math.floor(rng() * 4)) % 4,
-    }));
-
-  const shuffledCards = deterministicShuffle(ASSOCIATION_CARD_POOL, rng).slice(
-    0,
-    3
-  );
-
-  const impostorIndex = Math.floor(rng() * IMPOSTOR_ROUND_POOL.length);
-  const impostorRound = IMPOSTOR_ROUND_POOL[impostorIndex];
-  const impostorSlotParity: 0 | 1 = rng() < 0.5 ? 0 : 1;
-
-  const stage4Options = deterministicShuffle(STAGE4_OPTIONS, rng);
-  const stage5Options = deterministicShuffle(STAGE5_OPTIONS, rng);
-
-  return {
-    seed,
-    version: 1,
-    stage1: {
-      pieces: shuffledPieces,
-      targetLines: 3,
-    },
-    stage2: {
-      cards: shuffledCards,
-      minMatchesToWin: 2,
-    },
-    stage3: {
-      round: impostorRound,
-      impostorSlotParity,
-    },
-    stage4: {
-      prompt: '¿Cómo queréis inaugurar la química creativa de este Straik?',
-      options: stage4Options,
-    },
-    stage5: {
-      prompt: '¿Cuál debería ser el primer paso real después de este recorrido?',
-      options: stage5Options,
-    },
-  };
 }
 
 export function createEmptyStageResults(): StraikStageResultsMap {
@@ -405,7 +146,7 @@ export function createInitialStraikExperience(
   return {
     match_id: matchId,
     seed,
-    config: buildDeterministicStraikConfig(matchId, seed),
+    config: { version: 2, seed },
     current_stage: 1,
     status: 'active',
     stage_results: createEmptyStageResults(),
@@ -425,10 +166,18 @@ export function normalizeStraikExperience(
 
   const seed =
     typeof raw.seed === 'string' && raw.seed.trim() ? raw.seed : fallback.seed;
-  const config =
-    raw.config && raw.config.stage1 && raw.config.stage5
-      ? raw.config
-      : buildDeterministicStraikConfig(matchId, seed);
+  const config: StraikDeterministicConfig =
+    raw.config &&
+    typeof raw.config === 'object' &&
+    typeof raw.config.version === 'number'
+      ? {
+          seed:
+            typeof raw.config.seed === 'string' && raw.config.seed.trim()
+              ? raw.config.seed
+              : seed,
+          version: raw.config.version,
+        }
+      : { version: 2, seed };
 
   const stageResults = createEmptyStageResults();
   if (raw.stage_results && typeof raw.stage_results === 'object') {
@@ -436,16 +185,46 @@ export function normalizeStraikExperience(
       const key = `${num}` as `${StraikStageNumber}`;
       const incoming = raw.stage_results?.[key];
       if (incoming && typeof incoming === 'object') {
+        const normalizedOutcome =
+          incoming.outcome === 'won' ||
+          incoming.outcome === 'lost' ||
+          incoming.outcome === 'abandoned'
+            ? incoming.outcome
+            : 'pending';
+        const normalizedResolutionType =
+          incoming.resolution_type === 'completed' ||
+          incoming.resolution_type === 'defeat' ||
+          incoming.resolution_type === 'abandoned'
+            ? incoming.resolution_type
+            : normalizedOutcome === 'won'
+            ? 'completed'
+            : normalizedOutcome === 'lost'
+            ? 'defeat'
+            : normalizedOutcome === 'abandoned'
+            ? 'abandoned'
+            : undefined;
         stageResults[key] = {
           stage: num,
-          outcome:
-            incoming.outcome === 'won' || incoming.outcome === 'lost'
-              ? incoming.outcome
-              : 'pending',
+          outcome: normalizedOutcome,
+          ...(normalizedResolutionType
+            ? { resolution_type: normalizedResolutionType }
+            : {}),
           submitted_by:
             incoming.submitted_by && typeof incoming.submitted_by === 'object'
               ? incoming.submitted_by
               : {},
+          forfeit_requested_by:
+            incoming.forfeit_requested_by &&
+            typeof incoming.forfeit_requested_by === 'object'
+              ? incoming.forfeit_requested_by
+              : {},
+          ...(Array.isArray(incoming.abandoned_by)
+            ? {
+                abandoned_by: incoming.abandoned_by.filter(
+                  (id): id is string => typeof id === 'string'
+                ),
+              }
+            : {}),
           revealed: Boolean(incoming.revealed),
           score: typeof incoming.score === 'number' ? incoming.score : 0,
           summary: typeof incoming.summary === 'string' ? incoming.summary : null,
@@ -501,219 +280,8 @@ export function normalizeStraikExperience(
   };
 }
 
-/**
- * Resuelve de forma estrictamente privada el rol del jugador actual en la Etapa 3 ("El impostor").
- * Nunca expone el rol del compañero en la UI antes de la revelación.
- */
-export function resolveOwnImpostorAssignment(
-  match: MatchRecord,
-  config: StraikDeterministicConfig,
-  currentUserId: string
-): { assignedRole: 'innocent' | 'impostor'; secretCharacter: string } {
-  const playerSlot: 0 | 1 = match.user1_id === currentUserId ? 0 : 1;
-  const isImpostor = playerSlot === config.stage3.impostorSlotParity;
-  return {
-    assignedRole: isImpostor ? 'impostor' : 'innocent',
-    secretCharacter: isImpostor
-      ? config.stage3.round.impostorRole
-      : config.stage3.round.innocentRole,
-  };
-}
-
 export function getStageMetadata(stage: StraikStageNumber): StraikStageMetadata {
   return STRAIK_STAGES[stage - 1];
-}
-
-export function buildStageReward(
-  stage: StraikStageNumber,
-  outcome: Exclude<StraikStageOutcome, 'pending'>
-): StraikReward {
-  const meta = getStageMetadata(stage);
-  const now = new Date().toISOString();
-
-  if (outcome === 'won') {
-    return {
-      id: `reward-stage-${stage}-win`,
-      stage,
-      title: meta.rewardTitle,
-      description: meta.rewardDescription,
-      tier: 'win',
-      unlocked_at: now,
-    };
-  }
-
-  return {
-    id: `reward-stage-${stage}-resilience`,
-    stage,
-    title: `Pulso Libre · Etapa ${stage}`,
-    description:
-      'Aunque no hubo victoria en esta ronda, la conexión siguió adelante sin frenarse.',
-    tier: 'resilience',
-    unlocked_at: now,
-  };
-}
-
-export function mergeReward(
-  existing: readonly StraikReward[],
-  reward: StraikReward
-): StraikReward[] {
-  const filtered = existing.filter((item) => item.stage !== reward.stage);
-  return [...filtered, reward].sort((a, b) => a.stage - b.stage);
-}
-
-/**
- * Evalúa el resultado de una etapa a partir de los secretos revelados de ambos jugadores
- * (o de un único jugador si se resuelve anticipadamente o se registra derrota voluntaria).
- */
-export function evaluateRevealedStage(
-  stage: StraikStageNumber,
-  config: StraikDeterministicConfig,
-  secretsByUser: Record<string, StraikPrivateSecretPayload>,
-  forcedOutcome?: Exclude<StraikStageOutcome, 'pending'>
-): {
-  outcome: Exclude<StraikStageOutcome, 'pending'>;
-  score: number;
-  summary: string;
-} {
-  const entries = Object.values(secretsByUser);
-
-  if (forcedOutcome === 'lost') {
-    return {
-      outcome: 'lost',
-      score: 0,
-      summary:
-        'Ronda cerrada como derrota táctica. El recorrido sigue desbloqueado para avanzar.',
-    };
-  }
-
-  if (stage === 1) {
-    const s1List = entries.filter(
-      (p): p is Stage1PrivateSecret => p.kind === 'stage1'
-    );
-    const totalLines = s1List.reduce((acc, p) => acc + (p.linesCleared || 0), 0);
-    const allCompleted =
-      s1List.length > 0 &&
-      s1List.every(
-        (p) => p.boardCompleted && p.linesCleared >= config.stage1.targetLines
-      );
-    const outcome: 'won' | 'lost' = allCompleted ? 'won' : 'lost';
-    return {
-      outcome,
-      score: totalLines * 100,
-      summary: allCompleted
-        ? `¡Tablero completado! Se encajaron ${totalLines} líneas y se revelaron vuestras palabras privadas.`
-        : `Se completaron ${totalLines} líneas en el tablero. No se alcanzó el objetivo completo, pero ya podéis pasar a la Etapa 2.`,
-    };
-  }
-
-  if (stage === 2) {
-    const s2List = entries.filter(
-      (p): p is Stage2PrivateSecret => p.kind === 'stage2'
-    );
-    if (s2List.length >= 2) {
-      let matchesCount = 0;
-      config.stage2.cards.forEach((card) => {
-        const w1 = s2List[0].associations[card.id];
-        const w2 = s2List[1].associations[card.id];
-        if (w1 && w2 && w1 === w2) {
-          matchesCount += 1;
-        }
-      });
-      const won = matchesCount >= config.stage2.minMatchesToWin;
-      return {
-        outcome: won ? 'won' : 'lost',
-        score: matchesCount * 150,
-        summary: won
-          ? `¡Conexión confirmada! Coincidisteis en ${matchesCount} de ${config.stage2.cards.length} escenas.`
-          : `Coincidisteis en ${matchesCount} de ${config.stage2.cards.length} escenas. Diferentes miradas, pero la etapa avanza sin bloqueo.`,
-      };
-    }
-
-    const soloCount = Object.keys(s2List[0]?.associations || {}).length;
-    const won = soloCount >= config.stage2.cards.length;
-    return {
-      outcome: won ? 'won' : 'lost',
-      score: soloCount * 100,
-      summary: won
-        ? 'Asociaciones registradas y reveladas. Listos para descubrir al impostor.'
-        : 'Ronda cerrada parcialmente. Puedes avanzar directamente a la Etapa 3.',
-    };
-  }
-
-  if (stage === 3) {
-    const s3List = entries.filter(
-      (p): p is Stage3PrivateSecret => p.kind === 'stage3'
-    );
-    if (s3List.length >= 2) {
-      const correctVotes = s3List.filter((item) => {
-        if (item.assignedRole === 'innocent') {
-          return item.suspectedImpostor === 'partner';
-        }
-        return item.suspectedImpostor === 'self';
-      }).length;
-      const won = correctVotes >= 1;
-      return {
-        outcome: won ? 'won' : 'lost',
-        score: correctVotes * 200,
-        summary: won
-          ? `¡Impostor desenmascarado! ${correctVotes} de 2 lecturas dieron en el clavo sobre el rol secreto.`
-          : 'El impostor logró camuflarse esta vez. Derrota registrada, pero ya tenéis abierta la Etapa 4.',
-      };
-    }
-
-    const solo = s3List[0];
-    const soloCorrect =
-      solo &&
-      ((solo.assignedRole === 'innocent' &&
-        solo.suspectedImpostor === 'partner') ||
-        (solo.assignedRole === 'impostor' && solo.suspectedImpostor === 'self'));
-    return {
-      outcome: soloCorrect ? 'won' : 'lost',
-      score: soloCorrect ? 180 : 0,
-      summary: soloCorrect
-        ? 'Buena lectura del rol secreto. Etapa resuelta y paso abierto a las elecciones compartidas.'
-        : 'El impostor escapó sin ser detectado. Sin bloqueo: pasad a la Etapa 4.',
-    };
-  }
-
-  if (stage === 4 || stage === 5) {
-    const choiceList = entries.filter(
-      (p): p is Stage4PrivateSecret | Stage5PrivateSecret =>
-        p.kind === `stage${stage}`
-    );
-    const options =
-      stage === 4 ? config.stage4.options : config.stage5.options;
-    const labelOf = (optId?: string) =>
-      optId ? options.find((o) => o.id === optId)?.title || optId : '—';
-
-    if (choiceList.length >= 2) {
-      const opt0 = choiceList[0].selectedOptionId;
-      const opt1 = choiceList[1].selectedOptionId;
-      const aligned = Boolean(opt0) && opt0 === opt1;
-      return {
-        outcome: aligned ? 'won' : 'lost',
-        score: aligned ? 300 : 100,
-        summary: aligned
-          ? `¡Elección unánime! Ambos elegisteis "${labelOf(opt0)}".`
-          : `Caminos complementarios: "${labelOf(opt0)}" y "${labelOf(opt1)}".`,
-      };
-    }
-
-    const chosen = choiceList[0]?.selectedOptionId;
-    return {
-      outcome: chosen ? 'won' : 'lost',
-      score: chosen ? 150 : 0,
-      summary: chosen
-        ? `Elección registrada: "${labelOf(chosen)}".`
-        : 'Elección cerrada sin coincidencia. Podéis continuar sin bloqueo.',
-    };
-  }
-
-  return {
-    outcome: 'lost',
-    score: 0,
-    summary: 'Etapa cerrada.',
-  };
 }
 
 // ============================================================================
@@ -735,7 +303,7 @@ export async function loadOrCreateStraikExperience(
     supabase.rpc('init_straik_experience', {
       p_match_id: matchId,
       p_seed: initial.seed,
-      p_config: initial.config,
+      p_config: { version: 2, seed: initial.seed },
     }),
     supabase.rpc('get_own_straik_stage_secrets', {
       p_match_id: matchId,
@@ -891,6 +459,31 @@ export async function completeStraikStage(
 }
 
 /**
+ * Solicita, cancela o confirma el cierre por abandono consensuado de las Etapas 1, 2 o 3.
+ * Solo finaliza la etapa cuando ambos participantes confirman en servidor (`outcome = 'abandoned'`).
+ */
+export async function requestStraikStageForfeit(
+  matchId: string,
+  stageNumber: 1 | 2 | 3,
+  cancel = false
+): Promise<StraikExperienceRow> {
+  const { data, error } = await supabase.rpc('request_straik_stage_forfeit', {
+    p_match_id: matchId,
+    p_stage_number: stageNumber,
+    p_cancel: cancel,
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  return normalizeStraikExperience(
+    data as Partial<StraikExperienceRow> | null,
+    matchId
+  );
+}
+
+/**
  * Resuelve de forma 100% autoritativa en servidor las Etapas 4 y 5
  * (intersección 2 de 3, desempate reproducible, revelación de planes en Etapa 4
  * y cierre `status = 'completed'` en Etapa 5).
@@ -938,43 +531,45 @@ export async function advanceStraikStage(
 }
 
 /**
- * Consulta a PostgreSQL los secretos revelados de una etapa ya completada en servidor
- * (sin parámetro `p_allow_partial`).
+ * Resuelve de forma autoritativa y asíncrona en servidor la ronda actual de la Etapa 2
+ * descifrando el objetivo secreto del emisor y, si es la última ronda, cerrando la etapa.
  */
-export async function fetchRevealedSecretsForStage(
-  matchId: string,
-  stageNumber: StraikStageNumber,
-  ownSecret?: StraikPrivateSecretRecord | null
-): Promise<Record<string, StraikPrivateSecretPayload>> {
-  const result: Record<string, StraikPrivateSecretPayload> = {};
-  if (ownSecret?.secret_payload) {
-    result[ownSecret.user_id] = ownSecret.secret_payload;
-  }
-
-  const { data, error } = await supabase.rpc('reveal_straik_stage', {
+export async function resolveAssociationRoundOnServer(
+  matchId: string
+): Promise<StraikExperienceRow> {
+  const { data, error } = await supabase.rpc('resolve_association_round', {
     p_match_id: matchId,
-    p_stage_number: stageNumber,
   });
 
   if (error) {
     throw error;
   }
 
-  if (Array.isArray(data)) {
-    (
-      data as Array<{
-        user_id: string;
-        secret_payload: StraikPrivateSecretPayload;
-        is_revealed: boolean;
-      }>
-    ).forEach((row) => {
-      if (row.user_id && row.secret_payload && row.is_revealed) {
-        result[row.user_id] = row.secret_payload;
-      }
-    });
+  return normalizeStraikExperience(
+    data as Partial<StraikExperienceRow> | null,
+    matchId
+  );
+}
+
+/**
+ * Resuelve de forma autoritativa y asíncrona en servidor el turno actual de la Etapa 3
+ * descifrando el personaje asesino secreto del emisor y, si es el último turno, cerrando la etapa.
+ */
+export async function resolveImpostorTurnOnServer(
+  matchId: string
+): Promise<StraikExperienceRow> {
+  const { data, error } = await supabase.rpc('resolve_impostor_turn', {
+    p_match_id: matchId,
+  });
+
+  if (error) {
+    throw error;
   }
 
-  return result;
+  return normalizeStraikExperience(
+    data as Partial<StraikExperienceRow> | null,
+    matchId
+  );
 }
 
 // ============================================================================

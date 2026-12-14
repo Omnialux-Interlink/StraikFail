@@ -4,16 +4,31 @@ export type SkillLevel =
   | 'Avanzado'
   | 'Profesional';
 
+export type MusicInstrumentLevelProfile =
+  | 'Principiante'
+  | 'Intermedio'
+  | 'Avanzado/Profesional';
+
+export type MusicInstrumentLevelSearch =
+  | 'Cualquiera'
+  | MusicInstrumentLevelProfile;
+
+export type SportLevelProfile = 'Principiante' | 'Intermedio' | 'Avanzado';
+
+export type SportLevelSearch = 'Cualquiera' | SportLevelProfile;
+
 export type DisciplineLevelProfile =
   | 'Principiante'
   | 'Intermedio'
-  | 'Avanzado';
+  | 'Avanzado'
+  | 'Avanzado/Profesional';
 
 export type DisciplineLevelSearch =
   | 'Cualquiera'
   | 'Principiante'
   | 'Intermedio'
-  | 'Avanzado';
+  | 'Avanzado'
+  | 'Avanzado/Profesional';
 
 export type DisciplineLevel = DisciplineLevelProfile | DisciplineLevelSearch;
 
@@ -229,6 +244,12 @@ export interface UserBlockRow {
   created_at?: string;
 }
 
+export interface BlockedUserSummary {
+  blocked_id: string;
+  full_name: string | null;
+  created_at?: string | null;
+}
+
 
 export interface PresencePayload {
   user_id?: string;
@@ -242,10 +263,30 @@ export const SKILL_LEVELS: readonly SkillLevel[] = [
   'Profesional',
 ];
 
+export const MUSIC_INSTRUMENT_LEVELS_PROFILE: readonly MusicInstrumentLevelProfile[] =
+  ['Principiante', 'Intermedio', 'Avanzado/Profesional'];
+
+export const MUSIC_INSTRUMENT_LEVELS_SEARCH: readonly MusicInstrumentLevelSearch[] =
+  ['Cualquiera', 'Principiante', 'Intermedio', 'Avanzado/Profesional'];
+
+export const SPORT_LEVELS_PROFILE: readonly SportLevelProfile[] = [
+  'Principiante',
+  'Intermedio',
+  'Avanzado',
+];
+
+export const SPORT_LEVELS_SEARCH: readonly SportLevelSearch[] = [
+  'Cualquiera',
+  'Principiante',
+  'Intermedio',
+  'Avanzado',
+];
+
 export const DISCIPLINE_LEVELS_PROFILE: readonly DisciplineLevelProfile[] = [
   'Principiante',
   'Intermedio',
   'Avanzado',
+  'Avanzado/Profesional',
 ];
 
 export const DISCIPLINE_LEVELS_SEARCH: readonly DisciplineLevelSearch[] = [
@@ -253,6 +294,7 @@ export const DISCIPLINE_LEVELS_SEARCH: readonly DisciplineLevelSearch[] = [
   'Principiante',
   'Intermedio',
   'Avanzado',
+  'Avanzado/Profesional',
 ];
 
 export const INSTRUMENT_TYPES: readonly InstrumentType[] = [

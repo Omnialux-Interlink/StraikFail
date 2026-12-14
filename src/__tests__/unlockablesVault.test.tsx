@@ -33,14 +33,20 @@ const partner: MatchPartner = {
   city_id: 2,
   city_name: 'Barcelona',
   instruments: ['Piano'],
-  genres: ['Indie'],
+  genres: ['Rock'],
   media_urls: [],
   disciplines_profile: [
     {
       id: 'musica-piano',
       label: 'Piano',
       icon: '🎹',
-      level: 'Avanzado',
+      level: 'Avanzado/Profesional',
+    },
+    {
+      id: 'musica-estilo-rock',
+      label: 'Rock',
+      icon: '🤘',
+      level: null,
     },
   ],
 };

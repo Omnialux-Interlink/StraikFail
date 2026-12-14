@@ -52,7 +52,7 @@ export interface ImpostorGameState {
   guessedCharacterId: string | null;
   completedTurns: ImpostorCompletedTurn[];
   hitsCount: number;
-  outcome: 'pending' | 'won' | 'lost';
+  outcome: 'pending' | 'won' | 'lost' | 'abandoned';
   finishReason: string | null;
 }
 

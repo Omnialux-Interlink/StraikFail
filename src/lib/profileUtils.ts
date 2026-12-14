@@ -4,12 +4,11 @@ import {
   CitySpain,
   CulturalWorkCategory,
   CulturalWorkInfo,
-  DISCIPLINE_LEVELS_PROFILE,
-  DISCIPLINE_LEVELS_SEARCH,
   DisciplineSelection,
   DiscoveryFeedItem,
   DiscoveryFeedRpcRow,
   ExternalContactLinks,
+  GenreType,
   InstrumentType,
   MatchPartner,
   MatchRecord,
@@ -22,8 +21,14 @@ import {
   UserProfile,
 } from '../types/models';
 import {
+  MUSIC_BRANCH_ID,
+  MUSIC_INSTRUMENTS_BRANCH_ID,
+  MUSIC_STYLES_BRANCH_ID,
+  MUSIC_STYLE_ALL_ID,
   countSelectionsInBranch,
+  getAllowedLevelsForDiscipline,
   getBranchIdFromAnyId,
+  getWildcardBranchId,
   resolveDisciplineDisplay,
 } from '../data/categoriesCatalog';
 import { supabase } from './supabase';
@@ -106,31 +111,6 @@ export async function fetchStraikUnlockedPartnerRewards(
     favorite_cultural_work: normalizeCulturalWork(row.favorite_cultural_work),
     external_contacts: normalizeExternalContacts(row.external_contacts),
   };
-}
-
-export async function fetchOwnExternalContacts(): Promise<ExternalContactLinks | null> {
-  const { data, error } = await supabase.rpc('get_own_external_contacts');
-  if (error) {
-    throw error;
-  }
-  return normalizeExternalContacts(data);
-}
-
-export async function fetchUnlockedPartnerExternalContacts(
-  matchId: string,
-  partnerId: string
-): Promise<ExternalContactLinks | null> {
-  const { data, error } = await supabase.rpc('get_straik_unlocked_contacts', {
-    p_match_id: matchId,
-  });
-  if (error) {
-    throw error;
-  }
-  const rows = Array.isArray(data)
-    ? (data as Array<{ user_id?: string; external_contacts?: unknown }>)
-    : [];
-  const partnerRow = rows.find((row) => row?.user_id === partnerId);
-  return normalizeExternalContacts(partnerRow?.external_contacts ?? null);
 }
 
 export interface FormattedExternalContactChannel {
@@ -336,25 +316,35 @@ export function normalizeDisciplineSelection(
       ? resolved.branchPath
       : rawBranchPath;
 
+  const allowedLevels = getAllowedLevelsForDiscipline(id, mode);
+
   let normalizedLevel: string | null;
-  if (resolved?.noLevel) {
+  if (resolved?.noLevel || allowedLevels.length === 0) {
     normalizedLevel = null;
   } else {
-    const allowedLevels: readonly string[] =
-      mode === 'seeking'
-        ? DISCIPLINE_LEVELS_SEARCH
-        : DISCIPLINE_LEVELS_PROFILE;
     const rawLevel =
       typeof candidate.level === 'string' ? candidate.level.trim() : null;
 
     if (rawLevel && allowedLevels.includes(rawLevel)) {
       normalizedLevel = rawLevel;
-    } else if (rawLevel === 'Profesional') {
+    } else if (
+      (rawLevel === 'Profesional' || rawLevel === 'Avanzado') &&
+      allowedLevels.includes('Avanzado/Profesional')
+    ) {
+      normalizedLevel = 'Avanzado/Profesional';
+    } else if (
+      (rawLevel === 'Profesional' || rawLevel === 'Avanzado/Profesional') &&
+      allowedLevels.includes('Avanzado')
+    ) {
       normalizedLevel = 'Avanzado';
     } else if (rawLevel === null && !resolved) {
       normalizedLevel = null;
+    } else if (mode === 'seeking' && allowedLevels.includes('Cualquiera')) {
+      normalizedLevel = 'Cualquiera';
+    } else if (allowedLevels.includes('Intermedio')) {
+      normalizedLevel = 'Intermedio';
     } else {
-      normalizedLevel = mode === 'seeking' ? 'Cualquiera' : 'Intermedio';
+      normalizedLevel = allowedLevels[0] ?? null;
     }
   }
 
@@ -393,22 +383,29 @@ export function hasSelectedMusicDiscipline(
 ): boolean {
   return ownDisciplines.some((selection) => {
     const baseId = getBranchIdFromAnyId(selection.id) ?? selection.id;
-    return baseId === 'musica' || baseId.startsWith('musica-');
+    return baseId === MUSIC_BRANCH_ID || baseId.startsWith(`${MUSIC_BRANCH_ID}-`);
   });
 }
 
 /**
- * Deriva los campos compatibles de instrumentos musicales y el nivel general máximo
+ * Deriva los campos compatibles de instrumentos musicales (`public.instrument_type`),
+ * géneros musicales (`public.genre_type`) y nivel general máximo (`public.skill_level`)
  * directamente desde las disciplinas seleccionadas en `CategorySelector`.
  */
 export function deriveLegacyMusicFieldsFromDisciplines(
   ownDisciplines: readonly DisciplineSelection[]
-): { instruments: InstrumentType[]; level: SkillLevel | null } {
+): {
+  instruments: InstrumentType[];
+  genres: GenreType[];
+  level: SkillLevel | null;
+} {
   const instruments = new Set<InstrumentType>();
+  const genres = new Set<GenreType>();
   let highestLevelRank = 0;
 
   const rankOfLevel = (level: string | null): number => {
-    if (level === 'Avanzado' || level === 'Profesional') return 3;
+    if (level === 'Avanzado/Profesional' || level === 'Profesional') return 4;
+    if (level === 'Avanzado') return 3;
     if (level === 'Intermedio') return 2;
     if (level === 'Principiante') return 1;
     return 0;
@@ -418,27 +415,59 @@ export function deriveLegacyMusicFieldsFromDisciplines(
     highestLevelRank = Math.max(highestLevelRank, rankOfLevel(selection.level));
 
     const baseId = getBranchIdFromAnyId(selection.id) ?? selection.id;
-    const isMusic = baseId === 'musica' || baseId.startsWith('musica-');
+    const isMusic =
+      baseId === MUSIC_BRANCH_ID || baseId.startsWith(`${MUSIC_BRANCH_ID}-`);
     if (!isMusic) continue;
 
-    if (baseId === 'musica-guitarra' || baseId === 'musica-acustica-jam') {
-      instruments.add('Guitarra');
-    } else if (baseId === 'musica-bajo') {
-      instruments.add('Bajo');
-    } else if (baseId === 'musica-bateria') {
-      instruments.add('Batería');
-    } else if (
-      baseId === 'musica-piano' ||
-      baseId === 'musica-sintetizadores'
+    // 1. Estilos musicales -> GenreType compatibles con el ENUM PostgreSQL `public.genre_type`
+    if (
+      baseId === MUSIC_STYLES_BRANCH_ID ||
+      baseId.startsWith('musica-estilo-')
     ) {
+      if (baseId === 'musica-estilo-rock') {
+        genres.add('Rock');
+      } else if (baseId === 'musica-estilo-clasica') {
+        genres.add('Clásica');
+      } else if (baseId === 'musica-estilo-rap') {
+        genres.add('Rap');
+      } else if (
+        baseId === MUSIC_STYLE_ALL_ID ||
+        baseId === MUSIC_STYLES_BRANCH_ID
+      ) {
+        genres.add('Rock');
+        genres.add('Clásica');
+        genres.add('Rap');
+      }
+      continue;
+    }
+
+    // 2. Instrumentos y especialidades -> InstrumentType compatibles con `public.instrument_type`
+    if (baseId === 'musica-piano' || baseId === 'musica-sintetizadores') {
       instruments.add('Piano');
     } else if (
+      baseId === 'musica-guitarra' ||
+      baseId === 'musica-acustica-jam'
+    ) {
+      instruments.add('Guitarra');
+    } else if (baseId === 'musica-percusion' || baseId === 'musica-bateria') {
+      instruments.add('Batería');
+    } else if (
+      baseId === 'musica-voz' ||
       baseId === 'musica-canto-coro' ||
       baseId === 'musica-canto-solista' ||
       baseId === 'musica-coro' ||
       baseId === 'musica-rap-freestyle'
     ) {
       instruments.add('Cantante');
+    } else if (baseId === 'musica-bajo') {
+      instruments.add('Bajo');
+    } else if (
+      baseId === 'musica-saxofon' ||
+      baseId === 'musica-otros' ||
+      baseId === MUSIC_INSTRUMENTS_BRANCH_ID ||
+      baseId === MUSIC_BRANCH_ID
+    ) {
+      instruments.add('Otro');
     } else if (
       baseId === 'musica-produccion-mezcla' ||
       baseId === 'musica-produccion-musical' ||
@@ -453,91 +482,167 @@ export function deriveLegacyMusicFieldsFromDisciplines(
   }
 
   const level: SkillLevel | null =
-    highestLevelRank === 3
-      ? 'Avanzado'
-      : highestLevelRank === 2
-        ? 'Intermedio'
-        : highestLevelRank === 1
-          ? 'Principiante'
-          : null;
+    highestLevelRank === 4
+      ? 'Profesional'
+      : highestLevelRank === 3
+        ? 'Avanzado'
+        : highestLevelRank === 2
+          ? 'Intermedio'
+          : highestLevelRank === 1
+            ? 'Principiante'
+            : null;
 
   return {
     instruments: Array.from(instruments),
+    genres: Array.from(genres),
     level,
   };
 }
 
 /**
- * Convierte instrumentos y nivel heredados en selecciones estructuradas del catálogo
- * para mantener compatibilidad con perfiles creados antes de la taxonomía ampliada.
+ * Convierte instrumentos, nivel y (opcionalmente) géneros heredados en selecciones
+ * estructuradas del catálogo actual para mantener compatibilidad con perfiles antiguos.
  */
 export function buildLegacyDisciplinesFromInstruments(
   instruments: readonly InstrumentType[],
-  level: SkillLevel | null
+  level: SkillLevel | null,
+  genres: readonly GenreType[] = []
 ): DisciplineSelection[] {
-  if (!Array.isArray(instruments) || instruments.length === 0) return [];
+  const rawSelections: Array<{ id: string; level: string | null }> = [];
 
-  const normalizedLevel =
-    level === 'Profesional'
-      ? 'Avanzado'
-      : level === 'Principiante' ||
-          level === 'Intermedio' ||
-          level === 'Avanzado'
-        ? level
-        : 'Intermedio';
+  if (Array.isArray(instruments) && instruments.length > 0) {
+    const normalizedInstrumentLevel =
+      level === 'Profesional' || level === 'Avanzado'
+        ? 'Avanzado/Profesional'
+        : level === 'Principiante' || level === 'Intermedio'
+          ? level
+          : 'Intermedio';
 
-  const mappedIds: string[] = instruments.map((inst) => {
-    switch (inst) {
-      case 'Guitarra':
-        return 'musica-guitarra';
-      case 'Bajo':
-        return 'musica-bajo';
-      case 'Batería':
-        return 'musica-bateria';
-      case 'Piano':
-        return 'musica-piano';
-      case 'Cantante':
-        return 'musica-canto-solista';
-      case 'Mesa de mezclas':
-        return 'musica-produccion-musical';
-      default:
-        return 'any-musica';
+    for (const inst of instruments) {
+      switch (inst) {
+        case 'Piano':
+          rawSelections.push({
+            id: 'musica-piano',
+            level: normalizedInstrumentLevel,
+          });
+          break;
+        case 'Guitarra':
+          rawSelections.push({
+            id: 'musica-guitarra',
+            level: normalizedInstrumentLevel,
+          });
+          break;
+        case 'Batería':
+          rawSelections.push({
+            id: 'musica-percusion',
+            level: normalizedInstrumentLevel,
+          });
+          break;
+        case 'Cantante':
+          rawSelections.push({
+            id: 'musica-voz',
+            level: normalizedInstrumentLevel,
+          });
+          break;
+        case 'Bajo':
+          rawSelections.push({
+            id: 'musica-bajo',
+            level: normalizedInstrumentLevel,
+          });
+          break;
+        case 'Mesa de mezclas':
+        case 'Otro':
+        default:
+          rawSelections.push({
+            id: 'musica-otros',
+            level: normalizedInstrumentLevel,
+          });
+          break;
+      }
     }
-  });
+  }
 
-  return normalizeDisciplineSelections(
-    mappedIds.map((id) => ({
-      id,
-      level: normalizedLevel,
-    })),
-    'profile'
-  );
+  if (Array.isArray(genres) && genres.length > 0) {
+    for (const genre of genres) {
+      if (genre === 'Rock') {
+        rawSelections.push({ id: 'musica-estilo-rock', level: null });
+      } else if (genre === 'Clásica') {
+        rawSelections.push({ id: 'musica-estilo-clasica', level: null });
+      } else if (genre === 'Rap') {
+        rawSelections.push({ id: 'musica-estilo-rap', level: null });
+      }
+    }
+  }
+
+  if (rawSelections.length === 0) return [];
+  return normalizeDisciplineSelections(rawSelections, 'profile');
+}
+
+export interface DiscoveryProfileReadiness {
+  hasOwnDisciplines: boolean;
+  hasSeekingDisciplines: boolean;
+  hasCity: boolean;
+  missingOwnDisciplines: boolean;
+  missingSeekingDisciplines: boolean;
+  missingCity: boolean;
+  isReady: boolean;
 }
 
 /**
- * Comprueba si un perfil cumple el requisito mínimo para explorar:
- * al menos una disciplina (incluyendo "Solo quedar") o instrumento legacy,
- * y localidad configurada cuando no se está en modo "Toda España".
+ * Evalúa el estado detallado de preparación de un perfil para el descubrimiento
+ * basado en compatibilidad mutua: requiere al menos un elemento en `disciplines_profile`
+ * (o `instruments` legacy), al menos una preferencia en `seeking_disciplines` y `city_id`
+ * cuando no se explora en modo "Toda España".
  */
-export function isDiscoveryProfileReady(
+export function getDiscoveryProfileReadiness(
   profile: UserProfile | null | undefined,
   options?: { allowWithoutCity?: boolean }
-): boolean {
-  if (!profile) return false;
-  if (!options?.allowWithoutCity && profile.city_id === null) return false;
-  const hasDisciplines =
-    Array.isArray(profile.disciplines_profile) &&
-    profile.disciplines_profile.length > 0;
-  const hasInstruments =
-    Array.isArray(profile.instruments) && profile.instruments.length > 0;
-  return hasDisciplines || hasInstruments;
+): DiscoveryProfileReadiness {
+  if (!profile) {
+    const missingCity = !options?.allowWithoutCity;
+    return {
+      hasOwnDisciplines: false,
+      hasSeekingDisciplines: false,
+      hasCity: false,
+      missingOwnDisciplines: true,
+      missingSeekingDisciplines: true,
+      missingCity,
+      isReady: false,
+    };
+  }
+
+  const hasOwnDisciplines =
+    (Array.isArray(profile.disciplines_profile) &&
+      profile.disciplines_profile.length > 0) ||
+    (Array.isArray(profile.instruments) && profile.instruments.length > 0);
+
+  const hasSeekingDisciplines =
+    Array.isArray(profile.seeking_disciplines) &&
+    profile.seeking_disciplines.length > 0;
+
+  const hasCity = profile.city_id !== null && profile.city_id !== undefined;
+  const missingCity = !options?.allowWithoutCity && !hasCity;
+
+  return {
+    hasOwnDisciplines,
+    hasSeekingDisciplines,
+    hasCity,
+    missingOwnDisciplines: !hasOwnDisciplines,
+    missingSeekingDisciplines: !hasSeekingDisciplines,
+    missingCity,
+    isReady: hasOwnDisciplines && hasSeekingDisciplines && !missingCity,
+  };
 }
 
-function normalizeComparableLevel(level: string | null | undefined): string | null {
+export function normalizeComparableLevel(
+  level: string | null | undefined
+): string | null {
   if (!level) return null;
   const trimmed = level.trim();
   if (!trimmed) return null;
-  if (trimmed === 'Profesional') return 'Avanzado';
+  if (trimmed === 'Profesional' || trimmed === 'Avanzado/Profesional') {
+    return 'Avanzado/Profesional';
+  }
   return trimmed;
 }
 
@@ -565,7 +670,9 @@ export function getEffectiveCandidateDisciplines(
 
 /**
  * Evalúa si una disciplina de perfil cumple un criterio de búsqueda
- * soportando coincidencia exacta, comodines de rama (`any-<branchId>`) y nivel.
+ * soportando coincidencia exacta, comodines de rama (`any-<branchId>`),
+ * la opción explícita `Todos` en Estilos musicales y niveles diferenciados
+ * (`Avanzado` y `Avanzado/Profesional`).
  */
 export function matchesDisciplineCriterion(
   candidateDiscipline: DisciplineSelection,
@@ -577,18 +684,18 @@ export function matchesDisciplineCriterion(
   let idMatches = candId === critId;
 
   if (!idMatches) {
-    const critBranchId = getBranchIdFromAnyId(critId);
-    if (critBranchId) {
+    const critWildcardBranchId = getWildcardBranchId(critId);
+    if (critWildcardBranchId) {
       idMatches =
-        countSelectionsInBranch(critBranchId, new Set([candId])) > 0;
+        countSelectionsInBranch(critWildcardBranchId, new Set([candId])) > 0;
     }
   }
 
   if (!idMatches) {
-    const candBranchId = getBranchIdFromAnyId(candId);
-    if (candBranchId) {
+    const candWildcardBranchId = getWildcardBranchId(candId);
+    if (candWildcardBranchId) {
       idMatches =
-        countSelectionsInBranch(candBranchId, new Set([critId])) > 0;
+        countSelectionsInBranch(candWildcardBranchId, new Set([critId])) > 0;
     }
   }
 
@@ -604,7 +711,59 @@ export function matchesDisciplineCriterion(
     return false;
   }
 
-  return candLevel === critLevel;
+  if (candLevel === critLevel) {
+    return true;
+  }
+
+  // Equivalencia del nivel superior al comparar datos legacy ('Avanzado') con instrumentos ('Avanzado/Profesional')
+  const isTopTier = (lvl: string): boolean =>
+    lvl === 'Avanzado' || lvl === 'Avanzado/Profesional';
+  return isTopTier(candLevel) && isTopTier(critLevel);
+}
+
+/**
+ * Evalúa la compatibilidad mutua en ambas direcciones entre dos perfiles:
+ * A busca algo que B ofrece en `disciplines_profile` Y B busca algo que A ofrece.
+ */
+export function matchesMutualDisciplines(
+  profileA: Pick<
+    UserProfile,
+    'disciplines_profile' | 'seeking_disciplines' | 'instruments' | 'level'
+  >,
+  profileB: Pick<
+    UserProfile,
+    'disciplines_profile' | 'seeking_disciplines' | 'instruments' | 'level'
+  >
+): boolean {
+  const ownA = getEffectiveCandidateDisciplines(profileA);
+  const ownB = getEffectiveCandidateDisciplines(profileB);
+  const seekingA = normalizeDisciplineSelections(
+    profileA.seeking_disciplines ?? [],
+    'seeking'
+  );
+  const seekingB = normalizeDisciplineSelections(
+    profileB.seeking_disciplines ?? [],
+    'seeking'
+  );
+
+  if (
+    ownA.length === 0 ||
+    ownB.length === 0 ||
+    seekingA.length === 0 ||
+    seekingB.length === 0
+  ) {
+    return false;
+  }
+
+  const aMatchesB = seekingA.some((criterion) =>
+    ownB.some((candDisc) => matchesDisciplineCriterion(candDisc, criterion))
+  );
+  if (!aMatchesB) return false;
+
+  const bMatchesA = seekingB.some((criterion) =>
+    ownA.some((candDisc) => matchesDisciplineCriterion(candDisc, criterion))
+  );
+  return bMatchesA;
 }
 
 /**

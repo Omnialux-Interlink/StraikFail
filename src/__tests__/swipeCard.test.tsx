@@ -24,13 +24,13 @@ const baseProfile: DiscoveryFeedItem = {
       id: 'musica-guitarra',
       label: 'Guitarra',
       icon: '🎸',
-      level: 'Avanzado',
+      level: 'Avanzado/Profesional',
     },
   ],
   seeking_disciplines: [
     {
-      id: 'musica-bateria',
-      label: 'Batería',
+      id: 'musica-percusion',
+      label: 'Percusión',
       icon: '🥁',
       level: 'Cualquiera',
     },
@@ -47,6 +47,7 @@ describe('SwipeCard interacción y privacidad', () => {
 
     const card = container.firstElementChild as HTMLElement;
     expect(card).toBeTruthy();
+    expect(card.className).toContain('touch-pan-y');
 
     fireEvent.pointerDown(card, { clientX: 100, pointerId: 1 });
     fireEvent.pointerMove(card, { clientX: 260, pointerId: 1 });
@@ -95,5 +96,14 @@ describe('SwipeCard interacción y privacidad', () => {
 
     const { getByText } = render(<SwipeCard profile={profileNoCity} />);
     expect(getByText('España')).toBeInTheDocument();
+  });
+
+  it('no duplica la sección legacy "Géneros musicales" cuando existen disciplines_profile estructuradas', () => {
+    const { queryByText, getByText } = render(
+      <SwipeCard profile={baseProfile} />
+    );
+
+    expect(getByText('Guitarra')).toBeInTheDocument();
+    expect(queryByText('Géneros musicales')).not.toBeInTheDocument();
   });
 });

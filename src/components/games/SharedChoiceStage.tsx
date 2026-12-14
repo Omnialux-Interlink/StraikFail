@@ -133,7 +133,7 @@ export const SharedChoiceStage: React.FC<SharedChoiceStageProps> = ({
               </p>
             )}
             <p className="text-xs text-[#8B8B99] max-w-md mx-auto leading-relaxed">
-              Si coincidís en el mismo juego, ese quedará seleccionado. Si elegís juegos distintos, el servidor desempatará de forma aleatoria reproducible en cuanto ambos hayáis votado.
+              Si coincidís en el mismo juego, ese quedará seleccionado. Si elegís juegos distintos, el desempate se resolverá de forma aleatoria en cuanto ambos hayáis votado.
             </p>
           </div>
         </div>
@@ -151,7 +151,7 @@ export const SharedChoiceStage: React.FC<SharedChoiceStageProps> = ({
           </div>
           <p className="text-xs text-[#D1D1DC] leading-relaxed">
             Tanto tú como {partnerName} elegisteis exactamente el mismo par de juegos. Selecciona ahora en secreto{' '}
-            <strong className="text-white">1 de estas 2 opciones</strong>. Si coincidís, gana esa; si elegís distinto, el sistema sorteará de forma reproducible entre ambas.
+            <strong className="text-white">1 de estas 2 opciones</strong>. Si coincidís, gana esa; si elegís distinto, se decidirá de forma aleatoria entre ambas.
           </p>
           {partnerPhase2Locked && (
             <p className="text-[11px] font-semibold text-emerald-300">
@@ -244,7 +244,7 @@ export const SharedChoiceStage: React.FC<SharedChoiceStageProps> = ({
           )}
           <p className="text-xs text-[#8B8B99] max-w-md mx-auto leading-relaxed">
             {partnerPhase1Locked
-              ? `Ambos habéis enviado vuestro par en la Etapa ${stageNumber}. Comparando coincidencias en servidor en tiempo real...`
+              ? `Ambos habéis enviado vuestro par en la Etapa ${stageNumber}. Comprobando coincidencias...`
               : `${partnerName} no puede ver tus 2 juegos elegidos. Para proteger vuestros secretos y desbloqueos, la etapa se resolverá automáticamente en cuanto ${partnerName} confirme también su par.`}
           </p>
         </div>

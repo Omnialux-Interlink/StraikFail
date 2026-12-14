@@ -1,16 +1,6 @@
 @import "tailwindcss";
 
 @layer base {
-  :root {
-    --bg-primary: #0F0F13;
-    --bg-surface: #1A1A24;
-    --border-subtle: #2A2A35;
-    --accent-cyan: #00E5FF;
-    --accent-pink: #FF007F;
-    --text-primary: #FFFFFF;
-    --text-secondary: #8B8B99;
-  }
-
   body {
     font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
     background-color: #0F0F13;

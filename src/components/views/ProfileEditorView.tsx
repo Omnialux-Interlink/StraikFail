@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AlertTriangle,
+  Ban,
   CheckCircle2,
   Eye,
   Film,
@@ -21,14 +22,18 @@ import { formatCityLabel } from '../../lib/profileUtils';
 import { SPAIN_PROVINCES } from '../../lib/spainMunicipalities';
 import { ProfileEditorController } from '../../hooks/useProfileEditor';
 import {
+  BlockedUserSummary,
   CULTURAL_WORK_CATEGORIES,
-  GENRE_TYPES,
   UserProfile,
 } from '../../types/models';
 
 export interface ProfileEditorViewProps {
   editor: ProfileEditorController;
   currentProfile: UserProfile | null;
+  blockedUsers?: BlockedUserSummary[];
+  loadingBlockedUsers?: boolean;
+  unblockingUserId?: string | null;
+  onUnblockUser?: (blockedId: string) => Promise<void> | void;
   onOpenPreview: () => void;
   onSignOut: () => void;
   onOpenDeleteAccountModal: () => void;
@@ -37,6 +42,10 @@ export interface ProfileEditorViewProps {
 export const ProfileEditorView: React.FC<ProfileEditorViewProps> = ({
   editor,
   currentProfile,
+  blockedUsers = [],
+  loadingBlockedUsers = false,
+  unblockingUserId = null,
+  onUnblockUser,
   onOpenPreview,
   onSignOut,
   onOpenDeleteAccountModal,
@@ -63,7 +72,6 @@ export const ProfileEditorView: React.FC<ProfileEditorViewProps> = ({
     hasUnsavedProfileChanges,
     draftOwnDisciplines,
     draftSeekingDisciplines,
-    setDraftGenres,
     draftMedia,
     draftFavoritePhotoUrl,
     setDraftFavoritePhotoUrl,
@@ -94,9 +102,6 @@ export const ProfileEditorView: React.FC<ProfileEditorViewProps> = ({
     favoritePhotoInputRef,
     proudPhotoInputRef,
     cityDropdownContainerRef,
-    derivedDraftLegacyMusic,
-    hasDraftMusicDiscipline,
-    effectiveDraftGenres,
     filteredCities,
     markProfileDirty,
     handleChangeDraftOwnDisciplines,
@@ -117,7 +122,7 @@ export const ProfileEditorView: React.FC<ProfileEditorViewProps> = ({
         <div>
           <h1 className="text-lg font-bold text-white">Editar Perfil</h1>
           <p className="text-xs text-[#8B8B99]">
-            Configura tu ciudad, disciplinas, preferencias de búsqueda y archivos multimedia.
+            Configura tu municipio, tu &ldquo;Mi perfil&rdquo; y tu &ldquo;Qué busco&rdquo; en Música, Deportes y Cultura y expresión para activar el descubrimiento bidireccional.
           </p>
         </div>
         <button
@@ -403,7 +408,7 @@ export const ProfileEditorView: React.FC<ProfileEditorViewProps> = ({
           )}
         </div>
 
-        {/* Edición unificada de disciplinas ("Mi perfil" y "Qué busco"), niveles e instrumentos derivados */}
+        {/* Edición unificada de disciplinas ("Mi perfil" y "Qué busco"), estilos musicales, instrumentos y niveles */}
         <div className="space-y-4">
           <CategorySelector
             ownDisciplines={draftOwnDisciplines}
@@ -411,49 +416,8 @@ export const ProfileEditorView: React.FC<ProfileEditorViewProps> = ({
             onChangeOwnDisciplines={handleChangeDraftOwnDisciplines}
             onChangeSeekingDisciplines={handleChangeDraftSeekingDisciplines}
             heading="Disciplinas, nivel y qué buscas"
-            description='Elige las disciplinas y el nivel de cada una en "Mi perfil" (incluidos instrumentos musicales, deporte, arte, juegos, aire libre, técnica o "Solo quedar") y define tus preferencias en "Qué busco".'
+            description='Configura tus disciplinas en "Mi perfil" (Música, Deportes y Cultura y expresión) y tus preferencias en "Qué busco" para activar la compatibilidad mutua.'
           />
-
-          {hasDraftMusicDiscipline && (
-            <div className="rounded-2xl bg-[#0F0F13] border border-[#2A2A35] p-4 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="block text-xs font-medium text-[#8B8B99]">
-                  Géneros musicales (vinculados a tu selección de Música)
-                </label>
-                {derivedDraftLegacyMusic.instruments.length > 0 && (
-                  <span className="font-mono text-[11px] text-[#00E5FF]">
-                    {derivedDraftLegacyMusic.instruments.join(' · ')}
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {GENRE_TYPES.map((genre) => {
-                  const selected = effectiveDraftGenres.includes(genre);
-                  return (
-                    <button
-                      key={genre}
-                      type="button"
-                      onClick={() => {
-                        markProfileDirty();
-                        setDraftGenres((prev) =>
-                          prev.includes(genre)
-                            ? prev.filter((g) => g !== genre)
-                            : [...prev, genre]
-                        );
-                      }}
-                      className={`min-h-[40px] px-4 py-2 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
-                        selected
-                          ? 'bg-[#00E5FF] text-[#0F0F13] border-[#00E5FF]'
-                          : 'bg-[#1A1A24] text-white border-[#2A2A35] hover:border-[#00E5FF]'
-                      }`}
-                    >
-                      {genre}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Sección permanente: Recompensas desbloqueables en tus Straiks (Etapas 1, 2 y 3) */}
@@ -879,6 +843,73 @@ export const ProfileEditorView: React.FC<ProfileEditorViewProps> = ({
           </button>
         </div>
       </form>
+
+      {/* Gestión de usuarios bloqueados (desbloqueo reversible por el propio usuario) */}
+      {onUnblockUser && (
+        <div className="bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Ban className="w-4 h-4 text-[#FF007F] shrink-0" />
+              <div>
+                <h2 className="text-sm font-bold text-white">
+                  Usuarios bloqueados ({blockedUsers.length})
+                </h2>
+                <p className="text-xs text-[#8B8B99]">
+                  Los usuarios que bloqueaste no aparecen en Explorar ni en tus Straiks. Puedes desbloquearlos aquí cuando quieras.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {loadingBlockedUsers ? (
+            <div className="py-4 flex items-center justify-center">
+              <Loader2 className="w-5 h-5 text-[#00E5FF] animate-spin" />
+            </div>
+          ) : blockedUsers.length === 0 ? (
+            <div className="rounded-xl bg-[#0F0F13] border border-[#2A2A35] px-4 py-3 text-xs text-[#8B8B99]">
+              No tienes ningún usuario bloqueado.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {blockedUsers.map((entry) => {
+                const isUnblocking = unblockingUserId === entry.blocked_id;
+                const formattedDate = entry.created_at
+                  ? new Date(entry.created_at).toLocaleDateString('es-ES', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    })
+                  : null;
+                return (
+                  <div
+                    key={entry.blocked_id}
+                    className="rounded-xl bg-[#0F0F13] border border-[#2A2A35] px-4 py-3 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white truncate">
+                        {entry.full_name?.trim() || 'Usuario bloqueado'}
+                      </p>
+                      {formattedDate && (
+                        <p className="text-[11px] text-[#8B8B99]">
+                          Bloqueado el {formattedDate}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isUnblocking}
+                      onClick={() => void onUnblockUser(entry.blocked_id)}
+                      className="min-h-[36px] px-4 py-1.5 rounded-full bg-[#1A1A24] border border-[#00E5FF] text-[#00E5FF] hover:bg-[#00E5FF] hover:text-[#0F0F13] text-xs font-bold transition-colors cursor-pointer shrink-0 disabled:opacity-50"
+                    >
+                      {isUnblocking ? 'Desbloqueando...' : 'Desbloquear'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Pie de página: Cerrar Sesión y Eliminar mi cuenta definitivamente (#FF007F) */}
       <div className="bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] p-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">

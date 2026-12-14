@@ -5,7 +5,6 @@ import { MatchRecord, UserProfile } from '../types/models';
 import {
   formatProfileDisciplinesSummary,
   getPrimaryImageUrl,
-  getSharedDisciplineHighlights,
 } from '../lib/profileUtils';
 
 interface MatchCelebrationModalProps {
@@ -169,10 +168,6 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
       'Straik',
     [match?.partner]
   );
-  const sharedHighlights = useMemo(
-    () => getSharedDisciplineHighlights(currentProfile, match?.partner, 3),
-    [currentProfile, match?.partner]
-  );
 
   return (
     <AnimatePresence>
@@ -318,21 +313,8 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
                 ¡CONEXIÓN STRAIK!
               </motion.h2>
               <p className="text-sm text-[#8B8B99]">
-                Tú y <strong className="text-white">{match.partner.full_name}</strong> habéis conectado en StraikFail.
+                Jugad, colaborad y conoceos.
               </p>
-              {sharedHighlights.length > 0 && (
-                <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
-                  {sharedHighlights.map((item) => (
-                    <span
-                      key={`shared-${item.id}`}
-                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0F0F13] border border-[#00E5FF]/45 text-[11px] font-semibold text-white"
-                    >
-                      <span aria-hidden="true">{item.icon}</span>
-                      <span>{item.label}</span>
-                    </span>
-                  ))}
-                </div>
-              )}
             </div>
 
             {/* AVATARES DE AMBOS PARTICIPANTES UNIDOS POR UN PULSO DE ENERGÍA */}

@@ -3,7 +3,7 @@ import { BrandLogo } from '../BrandLogo';
 import { OfflineIndicator } from '../OfflineIndicator';
 import { SnackbarState } from '../../types/models';
 
-export type AuthTab = 'signin' | 'signup';
+export type AuthTab = 'signin' | 'signup' | 'reset';
 export type CookieDecision = 'accepted' | 'rejected';
 
 export interface LoginViewProps {
@@ -16,6 +16,7 @@ export interface LoginViewProps {
     email: string,
     password: string
   ) => Promise<void> | void;
+  onRequestPasswordReset?: (email: string) => Promise<boolean> | boolean | void;
   onOAuthLogin: (provider: 'google') => Promise<void> | void;
   onCookieDecision: (decision: CookieDecision) => void;
 }
@@ -26,6 +27,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   snackbar,
   onEmailSignIn,
   onEmailSignUp,
+  onRequestPasswordReset,
   onOAuthLogin,
   onCookieDecision,
 }) => {
@@ -35,6 +37,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [signupName, setSignupName] = useState<string>('');
   const [signupEmail, setSignupEmail] = useState<string>('');
   const [signupPassword, setSignupPassword] = useState<string>('');
+  const [resetEmail, setResetEmail] = useState<string>('');
 
   const handleSignInSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -46,6 +49,16 @@ export const LoginView: React.FC<LoginViewProps> = ({
     void onEmailSignUp(signupName, signupEmail, signupPassword);
   };
 
+  const handleResetSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!onRequestPasswordReset) return;
+    const ok = await onRequestPasswordReset(resetEmail);
+    if (ok) {
+      setLoginEmail(resetEmail.trim());
+      setAuthTab('signin');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#0F0F13] text-white flex flex-col justify-center items-center p-6 relative">
       <div className="w-full max-w-md bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] p-8 space-y-6">
@@ -54,7 +67,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
             <BrandLogo />
           </div>
           <p className="text-sm text-[#8B8B99]">
-            Conecta por afinidad en música, deporte, arte, actividades o planes cerca de tu municipio.
+            Conecta por afinidad mutua en Música, Deportes y Cultura y expresión cerca de tu municipio.
           </p>
         </div>
 
@@ -101,9 +114,23 @@ export const LoginView: React.FC<LoginViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs text-[#8B8B99] mb-1">
-                Contraseña
-              </label>
+              <div className="flex items-center justify-between mb-1 gap-2">
+                <label className="block text-xs text-[#8B8B99]">
+                  Contraseña
+                </label>
+                {onRequestPasswordReset && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetEmail(loginEmail);
+                      setAuthTab('reset');
+                    }}
+                    className="text-[11px] font-semibold text-[#00E5FF] hover:underline cursor-pointer"
+                  >
+                    ¿Has olvidado tu contraseña?
+                  </button>
+                )}
+              </div>
               <input
                 type="password"
                 required
@@ -120,6 +147,50 @@ export const LoginView: React.FC<LoginViewProps> = ({
             >
               {authSubmitting ? 'Iniciando sesión...' : 'Iniciar sesión'}
             </button>
+          </form>
+        ) : authTab === 'reset' ? (
+          /* 1b) Recuperación de contraseña (Supabase resetPasswordForEmail) */
+          <form onSubmit={handleResetSubmit} className="space-y-5">
+            <div className="space-y-1">
+              <h2 className="text-sm font-bold text-white">
+                Recuperar contraseña
+              </h2>
+              <p className="text-xs text-[#8B8B99] leading-relaxed">
+                Introduce tu correo electrónico y te enviaremos un enlace seguro para establecer una nueva contraseña.
+              </p>
+            </div>
+            <div>
+              <label className="block text-xs text-[#8B8B99] mb-1">
+                Correo electrónico
+              </label>
+              <input
+                type="email"
+                required
+                value={resetEmail}
+                onChange={(e) => setResetEmail(e.target.value)}
+                placeholder="tu@correo.com"
+                className="w-full bg-transparent border-0 border-b border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none py-2.5 text-sm text-white transition-colors"
+              />
+            </div>
+            <div className="space-y-2.5">
+              <button
+                type="submit"
+                disabled={authSubmitting}
+                className="w-full min-h-[46px] rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-sm hover:opacity-90 transition-opacity cursor-pointer shadow-[0_0_20px_rgba(0,229,255,0.3)] disabled:opacity-50"
+              >
+                {authSubmitting
+                  ? 'Enviando enlace...'
+                  : 'Enviar enlace de recuperación'}
+              </button>
+              <button
+                type="button"
+                disabled={authSubmitting}
+                onClick={() => setAuthTab('signin')}
+                className="w-full min-h-[40px] rounded-full bg-[#0F0F13] border border-[#2A2A35] hover:border-[#00E5FF] text-[#8B8B99] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Volver a iniciar sesión
+              </button>
+            </div>
           </form>
         ) : (
           /* 2) Dar de alta / Crear cuenta (ÚNICAMENTE Nombre, Correo electrónico y Contraseña) */
