@@ -1,11 +1,13 @@
 import React from 'react';
 import {
+  Globe,
   Heart,
   Loader2,
   MapPin,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
+  Users,
   X,
 } from 'lucide-react';
 import { ExploreFilterSidebar } from '../ExploreFilterSidebar';
@@ -22,6 +24,7 @@ export interface ExploreViewProps {
   missingSeekingDisciplines?: boolean;
   hasProfileCity: boolean;
   isAllSpain: boolean;
+  browseAllUsers: boolean;
   radiusKm: number;
   committedRadiusKm: number;
   filterDisciplines: DisciplineSelection[];
@@ -35,6 +38,7 @@ export interface ExploreViewProps {
   onCommitRadius: () => void;
   onToggleAllSpain: () => void;
   onEnableAllSpain: () => void;
+  onChangeBrowseAllUsers: (browseAll: boolean) => void;
   onSetMobileFiltersOpen: (open: boolean) => void;
   onChangeFilterDisciplines: (next: DisciplineSelection[]) => void;
   onClearDiscoveryFilters: () => void;
@@ -49,6 +53,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   missingSeekingDisciplines = false,
   hasProfileCity,
   isAllSpain,
+  browseAllUsers,
   radiusKm,
   committedRadiusKm,
   filterDisciplines,
@@ -62,6 +67,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   onCommitRadius,
   onToggleAllSpain,
   onEnableAllSpain,
+  onChangeBrowseAllUsers,
   onSetMobileFiltersOpen,
   onChangeFilterDisciplines,
   onClearDiscoveryFilters,
@@ -75,10 +81,35 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       : !missingOwnDisciplines && missingSeekingDisciplines
         ? 'Añade al menos una disciplina en "Qué busco" para descubrir personas mutuamente compatibles contigo.'
         : 'Para descubrir perfiles mutuamente compatibles, configura al menos una disciplina en "Mi perfil" y otra en "Qué busco".';
+
+  const emptyFeedTitle = browseAllUsers
+    ? activeDiscoveryFilterCount > 0
+      ? 'No se encontraron perfiles con los filtros seleccionados'
+      : isAllSpain
+        ? 'No hay más perfiles disponibles en toda España por ahora'
+        : `No hay más perfiles disponibles en un radio de ${committedRadiusKm} km`
+    : activeDiscoveryFilterCount > 0
+      ? 'No se encontraron perfiles compatibles con los filtros seleccionados'
+      : isAllSpain
+        ? 'No hay más perfiles mutuamente compatibles en toda España por ahora'
+        : `No hay más perfiles mutuamente compatibles en un radio de ${committedRadiusKm} km`;
+
+  const emptyFeedSubtitle = browseAllUsers
+    ? activeDiscoveryFilterCount > 0
+      ? 'Prueba a desmarcar algún filtro en el panel lateral o amplía el radio de búsqueda.'
+      : isAllSpain
+        ? 'Has revisado todos los perfiles disponibles por ahora. Vuelve a consultar más tarde.'
+        : 'Amplía el radio en kilómetros o activa "Toda España" para ver a más personas.'
+    : activeDiscoveryFilterCount > 0
+      ? 'Prueba a desmarcar algún filtro en el panel lateral o amplía el radio de búsqueda.'
+      : isAllSpain
+        ? 'Revisa tus selecciones de "Mi perfil" y "Qué busco", cambia a "Todo el mundo" o vuelve más tarde.'
+        : 'Amplía el radio en kilómetros, activa "Toda España", prueba "Todo el mundo" o ajusta tu "Mi perfil" y "Qué busco".';
+
   return (
     <div className="flex-1 flex flex-col">
-      {!hasDiscoveryDisciplines ? (
-        /* Estado Vacío: faltan disciplinas en "Mi perfil" y/o "Qué busco" */
+      {!hasDiscoveryDisciplines && !browseAllUsers ? (
+        /* Estado Inicial: faltan disciplinas en "Mi perfil" y/o "Qué busco", con acceso directo a "Ver a todo el mundo" */
         <div className="flex-1 flex items-center justify-center p-6">
           <div className="max-w-md w-full bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] p-8 text-center space-y-5">
             <div className="w-14 h-14 rounded-full bg-[#0F0F13] border border-[#00E5FF] flex items-center justify-center mx-auto">
@@ -89,16 +120,26 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                 {missingProfileMessage}
               </p>
               <p className="text-xs text-[#8B8B99] leading-relaxed">
-                Solo verás perfiles que encajen con lo que buscas y que también busquen lo que ofreces en Música, Deportes o Cultura y expresión.
+                También puedes explorar libremente sin configurar intereses usando el modo abierto y descubrir a todas las personas disponibles.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onOpenProfileEditor}
-              className="min-h-[46px] px-7 py-3 rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-sm hover:opacity-90 transition-opacity cursor-pointer shadow-[0_0_20px_rgba(0,229,255,0.35)]"
-            >
-              Configurar mi perfil
-            </button>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => onChangeBrowseAllUsers(true)}
+                className="w-full sm:w-auto min-h-[46px] px-6 py-3 rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-sm hover:opacity-90 transition-opacity cursor-pointer shadow-[0_0_20px_rgba(0,229,255,0.35)] flex items-center justify-center gap-2"
+              >
+                <Users className="w-4 h-4 shrink-0" />
+                <span>Ver a todo el mundo</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenProfileEditor}
+                className="w-full sm:w-auto min-h-[46px] px-6 py-3 rounded-full bg-[#0F0F13] border border-[#2A2A35] hover:border-[#00E5FF] text-white font-bold text-sm transition-colors cursor-pointer"
+              >
+                Configurar mi perfil
+              </button>
+            </div>
           </div>
         </div>
       ) : !hasProfileCity && !isAllSpain ? (
@@ -143,87 +184,129 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
             onClearFilters={onClearDiscoveryFilters}
             onApplyProfileSeeking={onApplyProfileSeekingFilters}
             profileSeekingCount={profileSeekingCount}
+            browseAllUsers={browseAllUsers}
             mobileOpen={mobileFiltersOpen}
             onCloseMobile={() => onSetMobileFiltersOpen(false)}
           />
 
           {/* Columna principal de descubrimiento */}
           <div className="flex-1 flex flex-col items-center justify-between w-full max-w-2xl gap-4 self-stretch">
-            {/* Barra deslizante superior de radio máximo (10 km a 500 km) + Botón Pill "Toda España" + Botón Filtros Móvil */}
-            <div className="w-full bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="flex items-center justify-between md:justify-start gap-2.5">
-                <span className="text-xs font-semibold text-white whitespace-nowrap">
-                  {isAllSpain
-                    ? 'Mostrando perfiles en toda España'
-                    : 'Radio máximo de búsqueda:'}
+            {/* Barra superior: selector de modo (Compatibles / Todo el mundo) + radio máximo + Toda España + Filtros móvil */}
+            <div className="w-full bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] px-5 py-3.5 flex flex-col gap-3">
+              {/* Selector segmentado de modo de descubrimiento accesible en móvil y escritorio */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#2A2A35]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8B8B99]">
+                  Modo de descubrimiento
                 </span>
-                {!isAllSpain && (
-                  <span className="font-mono text-sm font-bold text-[#00E5FF] tabular-nums">
-                    {radiusKm} km
-                  </span>
-                )}
+                <div
+                  role="group"
+                  aria-label="Modo de descubrimiento"
+                  className="inline-flex items-center p-1 rounded-full bg-[#0F0F13] border border-[#2A2A35]"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={!browseAllUsers}
+                    onClick={() => onChangeBrowseAllUsers(false)}
+                    className={`min-h-[32px] px-3.5 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                      !browseAllUsers
+                        ? 'bg-[#00E5FF] text-[#0F0F13] shadow-[0_0_12px_rgba(0,229,255,0.35)]'
+                        : 'text-[#8B8B99] hover:text-white'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>Compatibles</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={browseAllUsers}
+                    onClick={() => onChangeBrowseAllUsers(true)}
+                    className={`min-h-[32px] px-3.5 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                      browseAllUsers
+                        ? 'bg-[#FF007F] text-white shadow-[0_0_12px_rgba(255,0,127,0.4)]'
+                        : 'text-[#8B8B99] hover:text-white'
+                    }`}
+                  >
+                    <Globe className="w-3.5 h-3.5 shrink-0" />
+                    <span>Todo el mundo</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 flex-1 justify-end">
-                <div
-                  className={`flex items-center gap-2.5 flex-1 min-w-[160px] transition-opacity ${
-                    isAllSpain ? 'opacity-40' : 'opacity-100'
-                  }`}
-                >
-                  <span className="font-mono text-[11px] text-[#8B8B99]">
-                    10
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-center justify-between md:justify-start gap-2.5">
+                  <span className="text-xs font-semibold text-white whitespace-nowrap">
+                    {isAllSpain
+                      ? 'Mostrando perfiles en toda España'
+                      : 'Radio máximo de búsqueda:'}
                   </span>
-                  <input
-                    type="range"
-                    min={10}
-                    max={500}
-                    step={5}
-                    value={radiusKm}
-                    onChange={(e) => onRadiusChange(Number(e.target.value))}
-                    onMouseUp={onCommitRadius}
-                    onTouchEnd={onCommitRadius}
-                    onKeyUp={onCommitRadius}
-                    className="straik-slider w-full"
-                    aria-label="Radio máximo en kilómetros"
-                  />
-                  <span className="font-mono text-[11px] text-[#8B8B99]">
-                    500
-                  </span>
+                  {!isAllSpain && (
+                    <span className="font-mono text-sm font-bold text-[#00E5FF] tabular-nums">
+                      {radiusKm} km
+                    </span>
+                  )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  {/* Botón Pill "Toda España" */}
-                  <button
-                    type="button"
-                    onClick={onToggleAllSpain}
-                    className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                      isAllSpain
-                        ? 'bg-[#00E5FF] text-[#0F0F13] border-[#00E5FF] shadow-[0_0_16px_rgba(0,229,255,0.45)]'
-                        : 'bg-[#0F0F13] text-white border-[#2A2A35] hover:border-[#00E5FF]'
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 flex-1 justify-end">
+                  <div
+                    className={`flex items-center gap-2.5 flex-1 min-w-[160px] transition-opacity ${
+                      isAllSpain ? 'opacity-40' : 'opacity-100'
                     }`}
                   >
-                    Toda España
-                  </button>
+                    <span className="font-mono text-[11px] text-[#8B8B99]">
+                      10
+                    </span>
+                    <input
+                      type="range"
+                      min={10}
+                      max={500}
+                      step={5}
+                      value={radiusKm}
+                      onChange={(e) => onRadiusChange(Number(e.target.value))}
+                      onMouseUp={onCommitRadius}
+                      onTouchEnd={onCommitRadius}
+                      onKeyUp={onCommitRadius}
+                      className="straik-slider w-full"
+                      aria-label="Radio máximo en kilómetros"
+                    />
+                    <span className="font-mono text-[11px] text-[#8B8B99]">
+                      500
+                    </span>
+                  </div>
 
-                  {/* Botón para abrir el panel lateral de filtros en pantallas móviles/tablets (< lg) */}
-                  <button
-                    type="button"
-                    onClick={() => onSetMobileFiltersOpen(true)}
-                    className={`lg:hidden min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
-                      activeDiscoveryFilterCount > 0
-                        ? 'bg-[#00E5FF]/15 text-[#00E5FF] border-[#00E5FF] shadow-[0_0_14px_rgba(0,229,255,0.28)]'
-                        : 'bg-[#0F0F13] text-white border-[#2A2A35] hover:border-[#00E5FF]'
-                    }`}
-                    aria-label="Abrir filtros de disciplinas y nivel"
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#00E5FF]" />
-                    <span>Filtros</span>
-                    {activeDiscoveryFilterCount > 0 && (
-                      <span className="font-mono text-[11px] font-bold px-1.5 py-0.2 rounded-full bg-[#00E5FF] text-[#0F0F13]">
-                        {activeDiscoveryFilterCount}
-                      </span>
-                    )}
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {/* Botón Pill "Toda España" */}
+                    <button
+                      type="button"
+                      onClick={onToggleAllSpain}
+                      className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                        isAllSpain
+                          ? 'bg-[#00E5FF] text-[#0F0F13] border-[#00E5FF] shadow-[0_0_16px_rgba(0,229,255,0.45)]'
+                          : 'bg-[#0F0F13] text-white border-[#2A2A35] hover:border-[#00E5FF]'
+                      }`}
+                    >
+                      Toda España
+                    </button>
+
+                    {/* Botón para abrir el panel lateral de filtros en pantallas móviles/tablets (< lg) */}
+                    <button
+                      type="button"
+                      onClick={() => onSetMobileFiltersOpen(true)}
+                      className={`lg:hidden min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                        activeDiscoveryFilterCount > 0
+                          ? 'bg-[#00E5FF]/15 text-[#00E5FF] border-[#00E5FF] shadow-[0_0_14px_rgba(0,229,255,0.28)]'
+                          : 'bg-[#0F0F13] text-white border-[#2A2A35] hover:border-[#00E5FF]'
+                      }`}
+                      aria-label="Abrir filtros de disciplinas y nivel"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-[#00E5FF]" />
+                      <span>Filtros</span>
+                      {activeDiscoveryFilterCount > 0 && (
+                        <span className="font-mono text-[11px] font-bold px-1.5 py-0.2 rounded-full bg-[#00E5FF] text-[#0F0F13]">
+                          {activeDiscoveryFilterCount}
+                        </span>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -236,19 +319,9 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
               <div className="flex-1 flex items-center justify-center w-full min-h-[420px]">
                 <div className="max-w-md w-full bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] p-8 text-center space-y-4">
                   <p className="text-base font-semibold text-white">
-                    {activeDiscoveryFilterCount > 0
-                      ? 'No se encontraron perfiles compatibles con los filtros seleccionados'
-                      : isAllSpain
-                        ? 'No hay más perfiles mutuamente compatibles en toda España por ahora'
-                        : `No hay más perfiles mutuamente compatibles en un radio de ${committedRadiusKm} km`}
+                    {emptyFeedTitle}
                   </p>
-                  <p className="text-xs text-[#8B8B99]">
-                    {activeDiscoveryFilterCount > 0
-                      ? 'Prueba a desmarcar algún filtro en el panel lateral o amplía el radio de búsqueda.'
-                      : isAllSpain
-                        ? 'Revisa tus selecciones de "Mi perfil" y "Qué busco" o vuelve a consultar más tarde.'
-                        : 'Amplía el radio en kilómetros, activa "Toda España" o ajusta tu "Mi perfil" y "Qué busco".'}
-                  </p>
+                  <p className="text-xs text-[#8B8B99]">{emptyFeedSubtitle}</p>
                   <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                     {activeDiscoveryFilterCount > 0 && (
                       <button
@@ -257,6 +330,15 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                         className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#0F0F13] border border-[#FF007F] text-[#FF007F] font-bold text-xs cursor-pointer hover:bg-[#FF007F] hover:text-white transition-colors"
                       >
                         Limpiar filtros ({activeDiscoveryFilterCount})
+                      </button>
+                    )}
+                    {!browseAllUsers && (
+                      <button
+                        type="button"
+                        onClick={() => onChangeBrowseAllUsers(true)}
+                        className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#0F0F13] border border-[#FF007F] text-[#FF007F] font-bold text-xs cursor-pointer hover:bg-[#FF007F] hover:text-white transition-colors"
+                      >
+                        Ver a todo el mundo
                       </button>
                     )}
                     {!isAllSpain && (

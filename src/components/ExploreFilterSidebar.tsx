@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Globe,
   SlidersHorizontal,
   RotateCcw,
   X,
@@ -14,6 +15,7 @@ interface ExploreFilterSidebarProps {
   onClearFilters: () => void;
   onApplyProfileSeeking?: () => void;
   profileSeekingCount?: number;
+  browseAllUsers?: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -24,6 +26,7 @@ export const ExploreFilterSidebar: React.FC<ExploreFilterSidebarProps> = ({
   onClearFilters,
   onApplyProfileSeeking,
   profileSeekingCount = 0,
+  browseAllUsers = false,
   mobileOpen,
   onCloseMobile,
 }) => {
@@ -67,6 +70,33 @@ export const ExploreFilterSidebar: React.FC<ExploreFilterSidebarProps> = ({
         </div>
       </div>
 
+      {/* Aviso claro del modo de descubrimiento activo */}
+      <div
+        className={`rounded-xl px-3.5 py-2.5 border text-xs leading-relaxed flex items-start gap-2.5 ${
+          browseAllUsers
+            ? 'bg-[#FF007F]/10 border-[#FF007F]/45 text-white'
+            : 'bg-[#00E5FF]/10 border-[#00E5FF]/40 text-white'
+        }`}
+      >
+        {browseAllUsers ? (
+          <Globe className="w-4 h-4 text-[#FF007F] shrink-0 mt-0.5" />
+        ) : (
+          <Sparkles className="w-4 h-4 text-[#00E5FF] shrink-0 mt-0.5" />
+        )}
+        <div className="space-y-0.5">
+          <p className="font-bold text-white">
+            {browseAllUsers
+              ? 'Modo activo: Ver a todo el mundo'
+              : 'Modo activo: Compatibilidad bidireccional'}
+          </p>
+          <p className="text-[11px] text-[#8B8B99]">
+            {browseAllUsers
+              ? 'Mostrando todos los perfiles disponibles. Puedes refinar opcionalmente por categoría o disciplina.'
+              : 'Solo aparecen perfiles que encajan con tu "Qué busco" y que también buscan lo que ofreces.'}
+          </p>
+        </div>
+      </div>
+
       {/* Acceso rápido a preferencias guardadas en "Qué busco" */}
       {profileSeekingCount > 0 && onApplyProfileSeeking && (
         <button
@@ -93,15 +123,23 @@ export const ExploreFilterSidebar: React.FC<ExploreFilterSidebarProps> = ({
           lockedMode="seeking"
           compact
           heading="Categorías y disciplinas"
-          description="Filtra dentro de Música, Deportes y Cultura y expresión con su nivel correspondiente."
+          description={
+            browseAllUsers
+              ? 'Opcional: selecciona disciplinas concretas para filtrar dentro de todos los perfiles disponibles.'
+              : 'Filtra dentro de Música, Deportes y Cultura y expresión con su nivel correspondiente.'
+          }
           className="border-[#2A2A35]"
         />
       </div>
 
       <p className="text-[11px] text-[#8B8B99] leading-relaxed pt-2 border-t border-[#2A2A35]">
-        {activeCount === 0
-          ? 'Compatibilidad bidireccional automática: solo aparecen perfiles que encajan con tu "Qué busco" y que también buscan lo que ofreces en "Mi perfil".'
-          : 'Refinando en tiempo real tus resultados compatibles bidireccionalmente por disciplina y nivel.'}
+        {browseAllUsers
+          ? activeCount === 0
+            ? 'Descubrimiento abierto: exploras todos los perfiles disponibles sin exigir intereses previos en tu perfil.'
+            : 'Refinando en tiempo real los perfiles disponibles según las disciplinas y niveles seleccionados.'
+          : activeCount === 0
+            ? 'Compatibilidad bidireccional automática: solo aparecen perfiles que encajan con tu "Qué busco" y que también buscan lo que ofreces en "Mi perfil".'
+            : 'Refinando en tiempo real tus resultados compatibles bidireccionalmente por disciplina y nivel.'}
       </p>
     </div>
   );

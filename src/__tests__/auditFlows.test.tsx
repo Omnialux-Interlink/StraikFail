@@ -126,6 +126,7 @@ describe('Flujos interactivos de LoginView, ExploreView y ProfileEditorView', ()
     const onOpenProfileEditor = vi.fn();
     const onSwipe = vi.fn();
     const onToggleAllSpain = vi.fn();
+    const onChangeBrowseAllUsers = vi.fn();
 
     const baseProps = {
       hasDiscoveryDisciplines: false,
@@ -133,6 +134,7 @@ describe('Flujos interactivos de LoginView, ExploreView y ProfileEditorView', ()
       missingSeekingDisciplines: true,
       hasProfileCity: false,
       isAllSpain: false,
+      browseAllUsers: false,
       radiusKm: 200,
       committedRadiusKm: 200,
       filterDisciplines: [],
@@ -146,6 +148,7 @@ describe('Flujos interactivos de LoginView, ExploreView y ProfileEditorView', ()
       onCommitRadius: vi.fn(),
       onToggleAllSpain,
       onEnableAllSpain: vi.fn(),
+      onChangeBrowseAllUsers,
       onSetMobileFiltersOpen: vi.fn(),
       onChangeFilterDisciplines: vi.fn(),
       onClearDiscoveryFilters: vi.fn(),
@@ -202,6 +205,90 @@ describe('Flujos interactivos de LoginView, ExploreView y ProfileEditorView', ()
 
     fireEvent.click(screen.getByRole('button', { name: /^Like$/i }));
     expect(onSwipe).toHaveBeenCalledWith(candidate, 'like');
+  });
+
+  it('ExploreView permite activar "Ver a todo el mundo" sin configurar disciplinas, muestra la pila de tarjetas y diferencia el estado vacío', () => {
+    const onChangeBrowseAllUsers = vi.fn();
+    const candidate: DiscoveryFeedItem = {
+      id: 'cand-open-1',
+      full_name: 'Valeria',
+      bio: 'Amante del cine y los paseos',
+      level: null,
+      city_id: 1,
+      city_name: 'Madrid',
+      province: 'Madrid',
+      instruments: [],
+      genres: [],
+      media_urls: [],
+      disciplines_profile: [],
+      distance_km: 3,
+    };
+
+    const baseProps = {
+      hasDiscoveryDisciplines: false,
+      missingOwnDisciplines: true,
+      missingSeekingDisciplines: true,
+      hasProfileCity: true,
+      isAllSpain: false,
+      browseAllUsers: false,
+      radiusKm: 200,
+      committedRadiusKm: 200,
+      filterDisciplines: [],
+      activeDiscoveryFilterCount: 0,
+      profileSeekingCount: 0,
+      mobileFiltersOpen: false,
+      loadingFeed: false,
+      discoveryFeed: [candidate],
+      onOpenProfileEditor: vi.fn(),
+      onRadiusChange: vi.fn(),
+      onCommitRadius: vi.fn(),
+      onToggleAllSpain: vi.fn(),
+      onEnableAllSpain: vi.fn(),
+      onChangeBrowseAllUsers,
+      onSetMobileFiltersOpen: vi.fn(),
+      onChangeFilterDisciplines: vi.fn(),
+      onClearDiscoveryFilters: vi.fn(),
+      onApplyProfileSeekingFilters: vi.fn(),
+      onRefreshFeed: vi.fn(),
+      onSwipe: vi.fn(),
+    };
+
+    const { rerender } = render(<ExploreView {...baseProps} />);
+    const browseAllBtn = screen.getByRole('button', {
+      name: /Ver a todo el mundo/i,
+    });
+    expect(browseAllBtn).toBeInTheDocument();
+    fireEvent.click(browseAllBtn);
+    expect(onChangeBrowseAllUsers).toHaveBeenCalledWith(true);
+
+    // Al activar browseAllUsers: true sin disciplinas, se muestra la pila de tarjetas y el selector de modo
+    rerender(<ExploreView {...baseProps} browseAllUsers={true} />);
+
+    expect(screen.getByText('Valeria')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Modo activo: Ver a todo el mundo/i)
+    ).toBeInTheDocument();
+    const compatibleToggle = screen.getByRole('button', {
+      name: /Compatibles/i,
+    });
+    const allUsersToggle = screen.getByRole('button', {
+      name: /Todo el mundo/i,
+    });
+    expect(compatibleToggle).toHaveAttribute('aria-pressed', 'false');
+    expect(allUsersToggle).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(compatibleToggle);
+    expect(onChangeBrowseAllUsers).toHaveBeenCalledWith(false);
+
+    // Estado vacío en modo abierto usa copia diferenciada
+    rerender(
+      <ExploreView {...baseProps} browseAllUsers={true} discoveryFeed={[]} />
+    );
+    expect(
+      screen.getByText(
+        /No hay más perfiles disponibles en un radio de 200 km/i
+      )
+    ).toBeInTheDocument();
   });
 
   it('ProfileEditorView limpia draftCityId cuando el usuario vacía el campo de ciudad', () => {

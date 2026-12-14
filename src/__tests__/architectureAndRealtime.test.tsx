@@ -520,4 +520,150 @@ describe('Arquitectura de hooks, resolución asíncrona, Realtime y accesibilida
       expect(document.activeElement).toBe(triggerButton);
     });
   });
+
+  describe('(e) Modo abierto «Ver a todo el mundo» y preservación de Straiks al limpiar disciplinas', () => {
+    it('useDiscoveryFeed envía p_browse_all: true al activar el modo abierto sin disciplinas en el perfil', async () => {
+      const onShowSnackbar = vi.fn();
+      const profileWithoutDisciplines: UserProfile = {
+        ...readyProfile,
+        instruments: [],
+        genres: [],
+        disciplines_profile: [],
+        seeking_disciplines: [],
+      };
+
+      tableHandlers.user_blocks = () => ({
+        select: vi.fn(() => ({
+          or: vi.fn().mockResolvedValue({ data: [], error: null }),
+        })),
+      });
+
+      mockRpc.mockResolvedValue({
+        data: [makeFeedRow(OTHER_ID, 'Mateo')],
+        error: null,
+      });
+
+      const { result } = renderHook(() =>
+        useDiscoveryFeed({
+          currentUserId: USER_ID,
+          currentProfile: profileWithoutDisciplines,
+          isProfileSectionActive: false,
+          onShowSnackbar,
+        })
+      );
+
+      // En modo estricto por defecto no dispara el RPC sin disciplinas
+      expect(result.current.hasValidDiscoveryProfile).toBe(false);
+      expect(mockRpc).not.toHaveBeenCalled();
+
+      // Al activar "Ver a todo el mundo", solicita el feed con p_browse_all: true
+      act(() => {
+        result.current.setBrowseAllUsers(true);
+      });
+
+      await waitFor(() => {
+        expect(mockRpc).toHaveBeenCalledWith(
+          'get_discovery_feed',
+          expect.objectContaining({
+            p_browse_all: true,
+          })
+        );
+        expect(result.current.discoveryFeed.map((item) => item.id)).toEqual([
+          OTHER_ID,
+        ]);
+      });
+    });
+
+    it('eliminar todas las disciplinas del perfil mantiene intactos los Straiks existentes', async () => {
+      const onShowSnackbar = vi.fn();
+
+      tableHandlers.user_blocks = () => ({
+        select: vi.fn(() => ({
+          or: vi.fn().mockResolvedValue({ data: [], error: null }),
+        })),
+      });
+
+      tableHandlers.matches = () => ({
+        select: vi.fn(() => ({
+          or: vi.fn(() => ({
+            order: vi.fn().mockResolvedValue({
+              data: [
+                {
+                  id: MATCH_ID,
+                  user1_id: USER_ID,
+                  user2_id: PARTNER_ID,
+                  created_at: '2026-05-01T10:00:00.000Z',
+                },
+              ],
+              error: null,
+            }),
+          })),
+        })),
+      });
+
+      tableHandlers.profiles = () => ({
+        select: vi.fn(() => ({
+          in: vi.fn().mockResolvedValue({
+            data: [
+              {
+                id: PARTNER_ID,
+                full_name: 'Elena',
+                bio: 'Guitarrista',
+                level: 'Avanzado',
+                city_id: 1,
+                instruments: ['Guitarra'],
+                genres: ['Rock'],
+                media_urls: [],
+                disciplines_profile: [],
+              },
+            ],
+            error: null,
+          }),
+        })),
+      });
+
+      mockRpc.mockResolvedValue({ data: [], error: null });
+
+      const { result, rerender } = renderHook(
+        ({ profile }: { profile: UserProfile }) => {
+          const discovery = useDiscoveryFeed({
+            currentUserId: USER_ID,
+            currentProfile: profile,
+            isProfileSectionActive: false,
+            onShowSnackbar,
+          });
+          const matchesState = useMatchesAndPresence({
+            currentUserId: USER_ID,
+            blockedUserIdsRef: discovery.blockedUserIdsRef,
+            fetchBidirectionalBlockedIds:
+              discovery.fetchBidirectionalBlockedIds,
+            onShowSnackbar,
+            onRealtimeUserBlocked: discovery.purgeBlockedUserFromDiscovery,
+          });
+          return { discovery, matchesState };
+        },
+        { initialProps: { profile: readyProfile } }
+      );
+
+      await waitFor(() => {
+        expect(result.current.matchesState.matches).toHaveLength(1);
+      });
+
+      // El usuario borra todas sus disciplinas de "Mi perfil" y "Qué busco"
+      const clearedProfile: UserProfile = {
+        ...readyProfile,
+        instruments: [],
+        genres: [],
+        disciplines_profile: [],
+        seeking_disciplines: [],
+        updated_at: '2026-05-08T12:00:00.000Z',
+      };
+      rerender({ profile: clearedProfile });
+
+      // Los Straiks existentes y el match activo permanecen intactos
+      expect(result.current.matchesState.matches).toHaveLength(1);
+      expect(result.current.matchesState.matches[0].id).toBe(MATCH_ID);
+      expect(result.current.matchesState.activeMatch?.id).toBe(MATCH_ID);
+    });
+  });
 });

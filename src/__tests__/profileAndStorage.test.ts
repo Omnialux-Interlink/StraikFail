@@ -126,6 +126,55 @@ describe('Privacidad de perfiles, descubrimiento y municipios de España', () =>
     ).toBe(true);
   });
 
+  it('getDiscoveryProfileReadiness devuelve isReady: true sin disciplinas cuando browseAllUsers es true', () => {
+    const emptyDisciplinesWithCity: UserProfile = {
+      id: USER_ID,
+      full_name: 'Lucía',
+      bio: 'Recién llegada',
+      level: null,
+      city_id: 1,
+      instruments: [],
+      genres: [],
+      media_urls: [],
+      disciplines_profile: [],
+      seeking_disciplines: [],
+    };
+
+    expect(
+      getDiscoveryProfileReadiness(emptyDisciplinesWithCity, {
+        browseAllUsers: false,
+      }).isReady
+    ).toBe(false);
+
+    const openWithCity = getDiscoveryProfileReadiness(
+      emptyDisciplinesWithCity,
+      { browseAllUsers: true }
+    );
+    expect(openWithCity.missingOwnDisciplines).toBe(true);
+    expect(openWithCity.missingSeekingDisciplines).toBe(true);
+    expect(openWithCity.missingCity).toBe(false);
+    expect(openWithCity.isReady).toBe(true);
+
+    const emptyDisciplinesWithoutCity: UserProfile = {
+      ...emptyDisciplinesWithCity,
+      city_id: null,
+    };
+
+    expect(
+      getDiscoveryProfileReadiness(emptyDisciplinesWithoutCity, {
+        browseAllUsers: true,
+        allowWithoutCity: false,
+      }).isReady
+    ).toBe(false);
+
+    expect(
+      getDiscoveryProfileReadiness(emptyDisciplinesWithoutCity, {
+        browseAllUsers: true,
+        allowWithoutCity: true,
+      }).isReady
+    ).toBe(true);
+  });
+
   it('expone exactamente las 3 categorías (Música, Deportes y Cultura y expresión) con todas sus subdivisiones y niveles diferenciados', () => {
     expect(CATEGORIES_TREE.map((c) => ({ id: c.id, label: c.label }))).toEqual([
       { id: 'musica', label: 'Música' },

@@ -944,12 +944,14 @@ $$;
 
 -- 3.3b. RPC get_discovery_feed:
 -- - Aplica compatibilidad bidireccional estricta en servidor (Usuario -> Candidato y Candidato -> Usuario)
+--   cuando p_browse_all = FALSE, o modo de descubrimiento abierto ("Ver a todo el mundo") cuando p_browse_all = TRUE
 -- - Usa `seeking_disciplines` internamente SIN devolverlo al cliente
 -- - Soporta perfiles sin coordenadas en modo Toda España sin fallo silencioso
 DROP FUNCTION IF EXISTS public.get_discovery_feed(DOUBLE PRECISION, INT);
 DROP FUNCTION IF EXISTS public.get_discovery_feed(DOUBLE PRECISION, INT, public.instrument_type[], public.genre_type[]);
 DROP FUNCTION IF EXISTS public.get_discovery_feed(DOUBLE PRECISION, INT, public.instrument_type[], public.genre_type[], JSONB, TEXT);
 DROP FUNCTION IF EXISTS public.get_discovery_feed(DOUBLE PRECISION, INT, public.instrument_type[], public.genre_type[], JSONB, TEXT, BOOLEAN);
+DROP FUNCTION IF EXISTS public.get_discovery_feed(DOUBLE PRECISION, INT, public.instrument_type[], public.genre_type[], JSONB, TEXT, BOOLEAN, BOOLEAN);
 
 CREATE OR REPLACE FUNCTION public.get_discovery_feed(
     p_radius_km DOUBLE PRECISION DEFAULT NULL,
@@ -958,7 +960,8 @@ CREATE OR REPLACE FUNCTION public.get_discovery_feed(
     p_genres public.genre_type[] DEFAULT NULL,
     p_disciplines JSONB DEFAULT NULL,
     p_level TEXT DEFAULT NULL,
-    p_all_spain BOOLEAN DEFAULT FALSE
+    p_all_spain BOOLEAN DEFAULT FALSE,
+    p_browse_all BOOLEAN DEFAULT FALSE
 )
 RETURNS TABLE (
     id UUID,
@@ -993,6 +996,7 @@ DECLARE
     );
     v_clean_level TEXT := NULLIF(btrim(COALESCE(p_level, '')), '');
     v_all_spain BOOLEAN := COALESCE(p_all_spain, FALSE);
+    v_browse_all BOOLEAN := COALESCE(p_browse_all, FALSE);
 BEGIN
     IF v_user_id IS NULL THEN
         RAISE EXCEPTION 'No autenticado';
@@ -1026,19 +1030,21 @@ BEGIN
         RETURN;
     END IF;
 
-    -- Sin "Mi perfil" o sin "Qué busco" no existe compatibilidad bidireccional: retornar vacío
-    IF v_user_seeking IS NULL
-       OR jsonb_typeof(v_user_seeking) <> 'array'
-       OR jsonb_array_length(v_user_seeking) = 0 THEN
-        RETURN;
-    END IF;
+    -- En modo de compatibilidad bidireccional (p_browse_all = FALSE), se exigen "Mi perfil" y "Qué busco"
+    IF NOT v_browse_all THEN
+        IF v_user_seeking IS NULL
+           OR jsonb_typeof(v_user_seeking) <> 'array'
+           OR jsonb_array_length(v_user_seeking) = 0 THEN
+            RETURN;
+        END IF;
 
-    IF (
-        v_user_disciplines IS NULL
-        OR jsonb_typeof(v_user_disciplines) <> 'array'
-        OR jsonb_array_length(v_user_disciplines) = 0
-    ) AND cardinality(COALESCE(v_user_instruments, '{}'::public.instrument_type[])) = 0 THEN
-        RETURN;
+        IF (
+            v_user_disciplines IS NULL
+            OR jsonb_typeof(v_user_disciplines) <> 'array'
+            OR jsonb_array_length(v_user_disciplines) = 0
+        ) AND cardinality(COALESCE(v_user_instruments, '{}'::public.instrument_type[])) = 0 THEN
+            RETURN;
+        END IF;
     END IF;
 
     RETURN QUERY
@@ -1056,25 +1062,38 @@ BEGIN
             p.media_urls,
             COALESCE(p.disciplines_profile, '[]'::jsonb) AS disciplines_profile,
             (
-                (
-                    SELECT COUNT(*)::INT
-                    FROM jsonb_array_elements(v_user_seeking) AS seek_crit
-                    WHERE public.profile_matches_discipline_criterion(
-                        p.disciplines_profile,
-                        p.instruments,
-                        p.level,
-                        seek_crit
-                    )
-                ) + (
-                    SELECT COUNT(*)::INT
-                    FROM jsonb_array_elements(p.seeking_disciplines) AS cand_seek_crit
-                    WHERE public.profile_matches_discipline_criterion(
-                        v_user_disciplines,
-                        v_user_instruments,
-                        v_user_level,
-                        cand_seek_crit
-                    )
-                )
+                CASE
+                    WHEN v_user_seeking IS NOT NULL
+                         AND jsonb_typeof(v_user_seeking) = 'array'
+                         AND jsonb_array_length(v_user_seeking) > 0 THEN
+                        (
+                            SELECT COUNT(*)::INT
+                            FROM jsonb_array_elements(v_user_seeking) AS seek_crit
+                            WHERE public.profile_matches_discipline_criterion(
+                                p.disciplines_profile,
+                                p.instruments,
+                                p.level,
+                                seek_crit
+                            )
+                        )
+                    ELSE 0
+                END +
+                CASE
+                    WHEN p.seeking_disciplines IS NOT NULL
+                         AND jsonb_typeof(p.seeking_disciplines) = 'array'
+                         AND jsonb_array_length(p.seeking_disciplines) > 0 THEN
+                        (
+                            SELECT COUNT(*)::INT
+                            FROM jsonb_array_elements(p.seeking_disciplines) AS cand_seek_crit
+                            WHERE public.profile_matches_discipline_criterion(
+                                v_user_disciplines,
+                                v_user_instruments,
+                                v_user_level,
+                                cand_seek_crit
+                            )
+                        )
+                    ELSE 0
+                END
             ) AS affinity_score,
             CASE
                 WHEN v_user_lat IS NOT NULL
@@ -1106,40 +1125,45 @@ BEGIN
               OR (p.city_id IS NOT NULL AND c.latitude IS NOT NULL AND c.longitude IS NOT NULL)
           )
           AND (
-              cardinality(p.instruments) > 0
+              v_browse_all
               OR (
-                  jsonb_typeof(p.disciplines_profile) = 'array'
-                  AND jsonb_array_length(p.disciplines_profile) > 0
+                  (
+                      cardinality(COALESCE(p.instruments, '{}'::public.instrument_type[])) > 0
+                      OR (
+                          jsonb_typeof(p.disciplines_profile) = 'array'
+                          AND jsonb_array_length(p.disciplines_profile) > 0
+                      )
+                  )
+                  -- Dirección 1 (Usuario -> Candidato): el candidato encaja con al menos una preferencia de v_user_seeking
+                  AND jsonb_typeof(v_user_seeking) = 'array'
+                  AND jsonb_array_length(v_user_seeking) > 0
+                  AND EXISTS (
+                      SELECT 1
+                      FROM jsonb_array_elements(v_user_seeking) AS user_seek_crit
+                      WHERE public.profile_matches_discipline_criterion(
+                          p.disciplines_profile,
+                          p.instruments,
+                          p.level,
+                          user_seek_crit
+                      )
+                  )
+                  -- Dirección 2 (Candidato -> Usuario): el usuario encaja con al menos una preferencia de p.seeking_disciplines
+                  AND p.seeking_disciplines IS NOT NULL
+                  AND jsonb_typeof(p.seeking_disciplines) = 'array'
+                  AND jsonb_array_length(p.seeking_disciplines) > 0
+                  AND EXISTS (
+                      SELECT 1
+                      FROM jsonb_array_elements(p.seeking_disciplines) AS cand_seek_crit
+                      WHERE public.profile_matches_discipline_criterion(
+                          v_user_disciplines,
+                          v_user_instruments,
+                          v_user_level,
+                          cand_seek_crit
+                      )
+                  )
               )
           )
-          -- Dirección 1 (Usuario -> Candidato): el candidato encaja con al menos una preferencia de v_user_seeking
-          AND jsonb_typeof(v_user_seeking) = 'array'
-          AND jsonb_array_length(v_user_seeking) > 0
-          AND EXISTS (
-              SELECT 1
-              FROM jsonb_array_elements(v_user_seeking) AS user_seek_crit
-              WHERE public.profile_matches_discipline_criterion(
-                  p.disciplines_profile,
-                  p.instruments,
-                  p.level,
-                  user_seek_crit
-              )
-          )
-          -- Dirección 2 (Candidato -> Usuario): el usuario encaja con al menos una preferencia de p.seeking_disciplines
-          AND p.seeking_disciplines IS NOT NULL
-          AND jsonb_typeof(p.seeking_disciplines) = 'array'
-          AND jsonb_array_length(p.seeking_disciplines) > 0
-          AND EXISTS (
-              SELECT 1
-              FROM jsonb_array_elements(p.seeking_disciplines) AS cand_seek_crit
-              WHERE public.profile_matches_discipline_criterion(
-                  v_user_disciplines,
-                  v_user_instruments,
-                  v_user_level,
-                  cand_seek_crit
-              )
-          )
-          -- Filtros opcionales adicionales del panel lateral dentro del subconjunto mutuamente compatible
+          -- Filtros opcionales adicionales del panel lateral
           AND (
               p_instruments IS NULL
               OR cardinality(p_instruments) = 0
@@ -4680,8 +4704,9 @@ REVOKE ALL ON FUNCTION public.get_discovery_feed(
     public.genre_type[],
     JSONB,
     TEXT,
+    BOOLEAN,
     BOOLEAN
-) FROM PUBLIC;
+) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_discovery_feed(
     DOUBLE PRECISION,
     INT,
@@ -4689,6 +4714,7 @@ GRANT EXECUTE ON FUNCTION public.get_discovery_feed(
     public.genre_type[],
     JSONB,
     TEXT,
+    BOOLEAN,
     BOOLEAN
 ) TO authenticated;
 

@@ -43,6 +43,7 @@ export function useDiscoveryFeed({
   const [committedRadiusKm, setCommittedRadiusKm] =
     useState<number>(DEFAULT_RADIUS_KM);
   const [isAllSpain, setIsAllSpain] = useState<boolean>(false);
+  const [browseAllUsers, setBrowseAllUsers] = useState<boolean>(false);
   const [filterDisciplines, setFilterDisciplines] = useState<
     DisciplineSelection[]
   >([]);
@@ -68,9 +69,10 @@ export function useDiscoveryFeed({
   const onUserBlockedRef = useRef(onUserBlocked);
   onUserBlockedRef.current = onUserBlocked;
 
-  // Indicadores de preparación del perfil para descubrimiento bidireccional
+  // Indicadores de preparación del perfil para descubrimiento bidireccional o abierto
   const discoveryReadiness = getDiscoveryProfileReadiness(currentProfile, {
     allowWithoutCity: isAllSpain,
+    browseAllUsers,
   });
   const hasDiscoveryDisciplines =
     !discoveryReadiness.missingOwnDisciplines &&
@@ -115,6 +117,7 @@ export function useDiscoveryFeed({
     setLoadingFeed(false);
     setBlockedUsers([]);
     setMatchToBlock(null);
+    setBrowseAllUsers(false);
     setFilterDisciplines([]);
     setMobileFiltersOpen(false);
   }, []);
@@ -230,7 +233,8 @@ export function useDiscoveryFeed({
     async (
       radius: number = committedRadiusKm,
       allSpain: boolean = isAllSpain,
-      disciplinesFilter: readonly DisciplineSelection[] = filterDisciplines
+      disciplinesFilter: readonly DisciplineSelection[] = filterDisciplines,
+      browseAll: boolean = browseAllUsers
     ) => {
       if (!currentUserId || !hasValidDiscoveryProfile) {
         feedRequestSeqRef.current += 1;
@@ -253,6 +257,7 @@ export function useDiscoveryFeed({
               disciplinesFilter.length > 0 ? disciplinesFilter : null,
             p_level: null,
             p_all_spain: allSpain,
+            p_browse_all: browseAll,
           }),
         ]);
 
@@ -297,6 +302,7 @@ export function useDiscoveryFeed({
       committedRadiusKm,
       isAllSpain,
       filterDisciplines,
+      browseAllUsers,
       fetchBidirectionalBlockedIds,
       onShowSnackbar,
     ]
@@ -304,7 +310,12 @@ export function useDiscoveryFeed({
 
   useEffect(() => {
     if (currentUserId && hasValidDiscoveryProfile) {
-      void fetchDiscoveryFeed(committedRadiusKm, isAllSpain, filterDisciplines);
+      void fetchDiscoveryFeed(
+        committedRadiusKm,
+        isAllSpain,
+        filterDisciplines,
+        browseAllUsers
+      );
     }
   }, [
     currentUserId,
@@ -316,6 +327,7 @@ export function useDiscoveryFeed({
     committedRadiusKm,
     isAllSpain,
     filterDisciplines,
+    browseAllUsers,
     fetchDiscoveryFeed,
   ]);
 
@@ -421,7 +433,8 @@ export function useDiscoveryFeed({
           void fetchDiscoveryFeed(
             committedRadiusKm,
             isAllSpain,
-            filterDisciplines
+            filterDisciplines,
+            browseAllUsers
           );
         }
       } catch (err: unknown) {
@@ -442,6 +455,7 @@ export function useDiscoveryFeed({
       committedRadiusKm,
       isAllSpain,
       filterDisciplines,
+      browseAllUsers,
       fetchDiscoveryFeed,
       onShowSnackbar,
     ]
@@ -537,7 +551,8 @@ export function useDiscoveryFeed({
           void fetchDiscoveryFeed(
             committedRadiusKm,
             isAllSpain,
-            filterDisciplines
+            filterDisciplines,
+            browseAllUsers
           );
         }
       } catch (err: unknown) {
@@ -558,6 +573,7 @@ export function useDiscoveryFeed({
       committedRadiusKm,
       isAllSpain,
       filterDisciplines,
+      browseAllUsers,
     ]
   );
 
@@ -568,6 +584,8 @@ export function useDiscoveryFeed({
     setCommittedRadiusKm,
     isAllSpain,
     setIsAllSpain,
+    browseAllUsers,
+    setBrowseAllUsers,
     filterDisciplines,
     mobileFiltersOpen,
     setMobileFiltersOpen,

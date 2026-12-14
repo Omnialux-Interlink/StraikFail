@@ -505,6 +505,7 @@ export default function App() {
             }
             hasProfileCity={discovery.hasProfileCity}
             isAllSpain={discovery.isAllSpain}
+            browseAllUsers={discovery.browseAllUsers}
             radiusKm={discovery.radiusKm}
             committedRadiusKm={discovery.committedRadiusKm}
             filterDisciplines={discovery.filterDisciplines}
@@ -528,6 +529,7 @@ export default function App() {
             }}
             onToggleAllSpain={() => discovery.setIsAllSpain((prev) => !prev)}
             onEnableAllSpain={() => discovery.setIsAllSpain(true)}
+            onChangeBrowseAllUsers={discovery.setBrowseAllUsers}
             onSetMobileFiltersOpen={discovery.setMobileFiltersOpen}
             onChangeFilterDisciplines={discovery.handleChangeFilterDisciplines}
             onClearDiscoveryFilters={discovery.handleClearDiscoveryFilters}
@@ -538,7 +540,8 @@ export default function App() {
               void discovery.fetchDiscoveryFeed(
                 discovery.committedRadiusKm,
                 discovery.isAllSpain,
-                discovery.filterDisciplines
+                discovery.filterDisciplines,
+                discovery.browseAllUsers
               )
             }
             onSwipe={discovery.handleSwipe}

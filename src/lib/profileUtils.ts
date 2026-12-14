@@ -589,15 +589,19 @@ export interface DiscoveryProfileReadiness {
 }
 
 /**
- * Evalúa el estado detallado de preparación de un perfil para el descubrimiento
- * basado en compatibilidad mutua: requiere al menos un elemento en `disciplines_profile`
- * (o `instruments` legacy), al menos una preferencia en `seeking_disciplines` y `city_id`
- * cuando no se explora en modo "Toda España".
+ * Evalúa el estado detallado de preparación de un perfil para el descubrimiento:
+ * - En modo de compatibilidad mutua (`browseAllUsers` en `false`), requiere al menos un elemento
+ *   en `disciplines_profile` (o `instruments` legacy), al menos una preferencia en `seeking_disciplines`
+ *   y `city_id` cuando no se explora en modo "Toda España".
+ * - En modo abierto "Ver a todo el mundo" (`browseAllUsers: true`), solo requiere ubicación si
+ *   `allowWithoutCity` es `false`, sin exigir disciplinas en "Mi perfil" ni en "Qué busco".
  */
 export function getDiscoveryProfileReadiness(
   profile: UserProfile | null | undefined,
-  options?: { allowWithoutCity?: boolean }
+  options?: { allowWithoutCity?: boolean; browseAllUsers?: boolean }
 ): DiscoveryProfileReadiness {
+  const browseAllUsers = Boolean(options?.browseAllUsers);
+
   if (!profile) {
     const missingCity = !options?.allowWithoutCity;
     return {
@@ -607,7 +611,7 @@ export function getDiscoveryProfileReadiness(
       missingOwnDisciplines: true,
       missingSeekingDisciplines: true,
       missingCity,
-      isReady: false,
+      isReady: browseAllUsers && !missingCity,
     };
   }
 
@@ -630,7 +634,9 @@ export function getDiscoveryProfileReadiness(
     missingOwnDisciplines: !hasOwnDisciplines,
     missingSeekingDisciplines: !hasSeekingDisciplines,
     missingCity,
-    isReady: hasOwnDisciplines && hasSeekingDisciplines && !missingCity,
+    isReady: browseAllUsers
+      ? !missingCity
+      : hasOwnDisciplines && hasSeekingDisciplines && !missingCity,
   };
 }
 

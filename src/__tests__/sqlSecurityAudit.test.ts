@@ -494,6 +494,40 @@ describe('Soporte de Supabase Vault, rotación de claves y verificación de segu
     expect(VERIFY_SECURITY_SQL).toMatch(/get_own_external_contacts\(\)/i);
     expect(VERIFY_SECURITY_SQL).toMatch(/get_straik_unlocked_contacts\(uuid\)/i);
   });
+
+  it('implementa el modo de descubrimiento abierto p_browse_all en get_discovery_feed en 20260508 preservando privacidad y permisos', () => {
+    const OPEN_DISCOVERY_MIGRATION_PATH = path.join(
+      ROOT_DIR,
+      'supabase/migrations/20260508_open_discovery_mode.sql'
+    );
+    expect(fs.existsSync(OPEN_DISCOVERY_MIGRATION_PATH)).toBe(true);
+    const OPEN_DISCOVERY_SQL = fs.readFileSync(
+      OPEN_DISCOVERY_MIGRATION_PATH,
+      'utf8'
+    );
+
+    for (const content of [SCHEMA_SQL, OPEN_DISCOVERY_SQL]) {
+      expect(content).toMatch(/p_browse_all\s+BOOLEAN\s+DEFAULT\s+FALSE/i);
+      expect(content).toMatch(/v_browse_all\s+BOOLEAN\s*:=\s*COALESCE\(p_browse_all,\s*FALSE\)/i);
+      expect(content).toMatch(
+        /REVOKE ALL ON FUNCTION public\.get_discovery_feed\(\s*DOUBLE PRECISION,\s*INT,\s*public\.instrument_type\[\],\s*public\.genre_type\[\],\s*JSONB,\s*TEXT,\s*BOOLEAN,\s*BOOLEAN\s*\)\s*FROM PUBLIC, anon/i
+      );
+      expect(content).toMatch(
+        /GRANT EXECUTE ON FUNCTION public\.get_discovery_feed\(\s*DOUBLE PRECISION,\s*INT,\s*public\.instrument_type\[\],\s*public\.genre_type\[\],\s*JSONB,\s*TEXT,\s*BOOLEAN,\s*BOOLEAN\s*\)\s*TO authenticated/i
+      );
+      // Privacidad: seeking_disciplines sigue ausente en RETURNS TABLE
+      const feedFnMatch = content.match(
+        /CREATE OR REPLACE FUNCTION public\.get_discovery_feed\([\s\S]*?RETURNS TABLE\s*\(([\s\S]*?)\)\s*LANGUAGE plpgsql/i
+      );
+      expect(feedFnMatch).not.toBeNull();
+      expect(feedFnMatch?.[1] ?? '').not.toMatch(/seeking_disciplines/i);
+    }
+
+    expect(OPEN_DISCOVERY_SQL).toMatch(
+      /DROP FUNCTION IF EXISTS public\.get_discovery_feed\(\s*DOUBLE PRECISION,\s*INT,\s*public\.instrument_type\[\],\s*public\.genre_type\[\],\s*JSONB,\s*TEXT,\s*BOOLEAN\s*\)/i
+    );
+    expect(OPEN_DISCOVERY_SQL).toMatch(/NOTIFY pgrst, 'reload schema';\s*$/i);
+  });
 });
 
 
