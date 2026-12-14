@@ -399,6 +399,25 @@ describe('Fase 1 — Sistema visual Gótico Digital × StraikFail', () => {
         globalThis.ResizeObserver = OriginalResizeObserver;
       }
     });
+
+    it('unifica centralizadamente todos los campos de formulario, placeholders, estados y autofill en modo oscuro', () => {
+      const rootDir = process.cwd();
+      const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+      const indexCss = fs.readFileSync(
+        path.join(rootDir, 'src/index.css'),
+        'utf8'
+      );
+
+      expect(indexHtml).toContain('<meta name="color-scheme" content="dark" />');
+      expect(indexCss).toContain('color-scheme: dark;');
+      expect(indexCss).toContain('--bg-field: #0F0F13;');
+      expect(indexCss).toContain('--placeholder-field: #8B8B99;');
+      expect(indexCss).toContain('.gothic-field > .gothic-frame-svg > .gothic-frame-path');
+      expect(indexCss).toContain('input:-webkit-autofill');
+      expect(indexCss).toContain('input:autofill');
+      expect(indexCss).toContain('box-shadow: 0 0 0 1000px var(--bg-field) inset !important;');
+      expect(indexCss).toContain('-webkit-text-fill-color: var(--text-field) !important;');
+    });
   });
 });
 

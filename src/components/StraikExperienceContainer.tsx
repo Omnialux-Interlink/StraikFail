@@ -881,7 +881,7 @@ export const StraikExperienceContainer: React.FC<
               <div className="space-y-2">
                 <GothicFrame
                   variant="escociaPanel"
-                  fill="var(--bg-surface)"
+                  fill="var(--bg-field)"
                   stroke="var(--border-subtle)"
                   cornerRadius={10}
                   className="gothic-field w-full"
@@ -1022,7 +1022,7 @@ export const StraikExperienceContainer: React.FC<
                   >
                     <GothicFrame
                       variant="escociaPanel"
-                      fill="var(--bg-surface)"
+                      fill="var(--bg-field)"
                       stroke="var(--border-subtle)"
                       cornerRadius={8}
                       className="gothic-field flex-1"

@@ -422,7 +422,7 @@ export const ProfileEditorView: React.FC<ProfileEditorViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <GothicFrame
                   variant="escociaPanel"
-                  fill="var(--bg-surface)"
+                  fill="var(--bg-field)"
                   stroke="var(--border-subtle)"
                   cornerRadius={8}
                   className="gothic-field w-full"
@@ -439,7 +439,7 @@ export const ProfileEditorView: React.FC<ProfileEditorViewProps> = ({
                 </GothicFrame>
                 <GothicFrame
                   variant="escociaPanel"
-                  fill="var(--bg-surface)"
+                  fill="var(--bg-field)"
                   stroke="var(--border-subtle)"
                   cornerRadius={8}
                   className="gothic-field w-full"
@@ -448,14 +448,14 @@ export const ProfileEditorView: React.FC<ProfileEditorViewProps> = ({
                   <select
                     value={customCityProvince}
                     onChange={(e) => setCustomCityProvince(e.target.value)}
-                    className="w-full bg-[#1A1A24] border-0 focus:outline-none text-xs text-white"
+                    className="w-full bg-transparent border-0 focus:outline-none text-xs text-white"
                     aria-label="Provincia española"
                   >
                     {SPAIN_PROVINCES.map((prov) => (
                       <option
                         key={prov.name}
                         value={prov.name}
-                        className="bg-[#1A1A24] text-white"
+                        className="bg-[#0F0F13] text-white"
                       >
                         {prov.name}
                       </option>

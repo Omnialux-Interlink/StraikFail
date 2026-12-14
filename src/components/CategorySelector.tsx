@@ -630,7 +630,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
       {/* Buscador directo en Escocia Panel */}
       <GothicFrame
         variant="escociaPanel"
-        fill="var(--bg-surface)"
+        fill="var(--bg-field)"
         stroke="var(--border-subtle)"
         cornerRadius={8}
         className="gothic-field w-full mb-4"

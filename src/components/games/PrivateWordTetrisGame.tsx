@@ -663,7 +663,7 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
                     </label>
                     <GothicFrame
                       variant="escociaPanel"
-                      fill="var(--bg-surface)"
+                      fill="var(--bg-field)"
                       stroke="var(--border-subtle)"
                       cornerRadius={8}
                       className="gothic-field w-full"
