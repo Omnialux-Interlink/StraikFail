@@ -869,7 +869,7 @@ export const StraikExperienceContainer: React.FC<
                   </span>
                   {sharedDisciplineHighlights.map((item) => (
                     <GothicBadge key={`plan-affinity-${item.id}`} tone="cyan">
-                      <span aria-hidden="true">{item.icon}</span>
+                      {item.icon && <span aria-hidden="true">{item.icon}</span>}
                       <span className="text-white">{item.label}</span>
                     </GothicBadge>
                   ))}

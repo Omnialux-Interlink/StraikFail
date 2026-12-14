@@ -64,7 +64,7 @@ describe('Privacidad de perfiles, descubrimiento y municipios de España', () =>
         {
           id: 'musica-percusion',
           label: 'Percusión',
-          icon: '🥁',
+          icon: '',
           level: 'Intermedio',
         },
       ],
@@ -91,7 +91,7 @@ describe('Privacidad de perfiles, descubrimiento y municipios de España', () =>
         {
           id: 'deportes-escalada',
           label: 'Escalada',
-          icon: '🧗',
+          icon: '',
           level: 'Avanzado',
         },
       ],
@@ -112,7 +112,7 @@ describe('Privacidad de perfiles, descubrimiento y municipios de España', () =>
         {
           id: 'deportes-escalada',
           label: 'Escalada',
-          icon: '🧗',
+          icon: '',
           level: 'Cualquiera',
         },
       ],

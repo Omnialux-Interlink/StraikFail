@@ -301,26 +301,28 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
           }`}
         >
           <div className="flex min-w-0 items-center gap-2.5">
-            <GothicFrame
-              as="span"
-              variant="adQuadratum"
-              fill={
-                selected || descriptor.isAnyBranch
-                  ? 'rgba(0, 229, 255, 0.10)'
-                  : 'var(--bg-primary)'
-              }
-              stroke={
-                selected || descriptor.isAnyBranch
-                  ? 'var(--accent-cyan)'
-                  : 'var(--border-subtle)'
-              }
-              strokeWidth={1.1}
-              className="h-9 w-9 shrink-0"
-              contentClassName="w-full h-full flex items-center justify-center p-[18%] text-sm leading-none"
-              aria-hidden="true"
-            >
-              {descriptor.icon}
-            </GothicFrame>
+            {descriptor.icon && (
+              <GothicFrame
+                as="span"
+                variant="adQuadratum"
+                fill={
+                  selected || descriptor.isAnyBranch
+                    ? 'rgba(0, 229, 255, 0.10)'
+                    : 'var(--bg-primary)'
+                }
+                stroke={
+                  selected || descriptor.isAnyBranch
+                    ? 'var(--accent-cyan)'
+                    : 'var(--border-subtle)'
+                }
+                strokeWidth={1.1}
+                className="h-9 w-9 shrink-0"
+                contentClassName="w-full h-full flex items-center justify-center p-[18%] text-sm leading-none"
+                aria-hidden="true"
+              >
+                {descriptor.icon}
+              </GothicFrame>
+            )}
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 {descriptor.isAnyBranch && (
@@ -573,9 +575,11 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                   className="max-w-full"
                   contentClassName="inline-flex max-w-full items-center gap-1.5 py-1 px-[18px] text-xs text-white"
                 >
-                  <span aria-hidden="true" className="shrink-0">
-                    {selection.icon}
-                  </span>
+                  {selection.icon && (
+                    <span aria-hidden="true" className="shrink-0">
+                      {selection.icon}
+                    </span>
+                  )}
                   <span className="truncate font-medium">
                     {selection.label}
                   </span>
@@ -762,7 +766,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                           : 'text-[#8B8B99] hover:text-white'
                       }`}
                     >
-                      <span aria-hidden="true">{node.icon}</span>
+                      {node.icon && <span aria-hidden="true">{node.icon}</span>}
                       <span>{node.label}</span>
                     </button>
                   </React.Fragment>
@@ -824,26 +828,28 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <GothicFrame
-                            as="span"
-                            variant="adQuadratum"
-                            fill={
-                              selectedInBranch > 0
-                                ? 'rgba(0, 229, 255, 0.10)'
-                                : 'var(--bg-primary)'
-                            }
-                            stroke={
-                              selectedInBranch > 0
-                                ? 'var(--accent-cyan)'
-                                : 'var(--border-subtle)'
-                            }
-                            strokeWidth={1.1}
-                            className="h-9 w-9 shrink-0"
-                            contentClassName="w-full h-full flex items-center justify-center p-[18%] text-sm leading-none"
-                            aria-hidden="true"
-                          >
-                            {node.icon}
-                          </GothicFrame>
+                          {node.icon && (
+                            <GothicFrame
+                              as="span"
+                              variant="adQuadratum"
+                              fill={
+                                selectedInBranch > 0
+                                  ? 'rgba(0, 229, 255, 0.10)'
+                                  : 'var(--bg-primary)'
+                              }
+                              stroke={
+                                selectedInBranch > 0
+                                  ? 'var(--accent-cyan)'
+                                  : 'var(--border-subtle)'
+                              }
+                              strokeWidth={1.1}
+                              className="h-9 w-9 shrink-0"
+                              contentClassName="w-full h-full flex items-center justify-center p-[18%] text-sm leading-none"
+                              aria-hidden="true"
+                            >
+                              {node.icon}
+                            </GothicFrame>
+                          )}
                           <div className="min-w-0">
                             <span className="block truncate text-sm font-semibold text-white">
                               {node.label}

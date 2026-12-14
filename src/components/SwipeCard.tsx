@@ -432,7 +432,7 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
                     const withoutLevel = isDisciplineWithoutLevel(disc.id);
                     return (
                       <GothicBadge key={disc.id} tone="cyan">
-                        <span aria-hidden="true">{disc.icon}</span>
+                        {disc.icon && <span aria-hidden="true">{disc.icon}</span>}
                         <span className="text-white">{disc.label}</span>
                         {!withoutLevel && disc.level && (
                           <span className="font-mono text-[10px] font-bold text-[#00E5FF]">
@@ -467,7 +467,7 @@ export const SwipeCard: React.FC<SwipeCardProps> = ({
                     const withoutLevel = isDisciplineWithoutLevel(disc.id);
                     return (
                       <GothicBadge key={`seeking-${disc.id}`} tone="pink">
-                        <span aria-hidden="true">{disc.icon}</span>
+                        {disc.icon && <span aria-hidden="true">{disc.icon}</span>}
                         <span className="text-white">{disc.label}</span>
                         {!withoutLevel && disc.level && (
                           <span className="font-mono text-[10px] font-semibold text-[#FF007F]">

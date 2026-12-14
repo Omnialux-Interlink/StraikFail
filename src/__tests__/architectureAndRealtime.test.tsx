@@ -119,7 +119,7 @@ const readyProfile: UserProfile = {
     {
       id: 'musica-piano',
       label: 'Piano',
-      icon: '🎹',
+      icon: '',
       level: 'Intermedio',
     },
   ],
@@ -127,7 +127,7 @@ const readyProfile: UserProfile = {
     {
       id: 'musica-guitarra',
       label: 'Guitarra',
-      icon: '🎸',
+      icon: '',
       level: 'Cualquiera',
     },
   ],
@@ -149,7 +149,7 @@ function makeFeedRow(id: string, fullName: string): DiscoveryFeedRpcRow {
       {
         id: 'musica-guitarra',
         label: 'Guitarra',
-        icon: '🎸',
+        icon: '',
         level: 'Intermedio',
       },
     ],

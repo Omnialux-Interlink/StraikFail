@@ -39,13 +39,13 @@ const partner: MatchPartner = {
     {
       id: 'musica-piano',
       label: 'Piano',
-      icon: '🎹',
+      icon: '',
       level: 'Avanzado/Profesional',
     },
     {
       id: 'musica-estilo-rock',
       label: 'Rock',
-      icon: '🤘',
+      icon: '',
       level: null,
     },
   ],

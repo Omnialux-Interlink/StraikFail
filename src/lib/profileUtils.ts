@@ -299,11 +299,7 @@ export function normalizeDisciplineSelection(
     (typeof candidate.label === 'string' && candidate.label.trim()
       ? candidate.label.trim().slice(0, 80)
       : id);
-  const icon =
-    resolved?.icon ??
-    (typeof candidate.icon === 'string' && candidate.icon.trim()
-      ? candidate.icon.trim().slice(0, 12)
-      : '✨');
+  const icon = '';
 
   const rawBranchPath = Array.isArray(candidate.branchPath)
     ? candidate.branchPath
@@ -798,7 +794,7 @@ export function formatProfileDisciplinesSummary(
 
   if (structured.length > 0) {
     const visible = structured.slice(0, maxItems).map((item) => {
-      const base = `${item.icon} ${item.label}`;
+      const base = item.icon ? `${item.icon} ${item.label}` : item.label;
       return includeLevel && item.level ? `${base} (${item.level})` : base;
     });
     const extra = structured.length - visible.length;

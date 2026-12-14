@@ -424,7 +424,7 @@ describe('Flujos interactivos de LoginView, ExploreView y ProfileEditorView', ()
           {
             id: 'musica-violin',
             label: 'Violín',
-            icon: '🎻',
+            icon: '',
             level: 'Avanzado/Profesional',
           },
         ],

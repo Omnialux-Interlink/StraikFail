@@ -75,7 +75,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
   {
     id: MUSIC_BRANCH_ID,
     label: 'Música',
-    icon: '🎵',
+    icon: '',
     allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
     searchKeywords: [
       'banda',
@@ -91,7 +91,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: MUSIC_STYLES_BRANCH_ID,
         label: 'Estilos musicales',
-        icon: '🎶',
+        icon: '',
         noLevel: true,
         disableAnyBranch: true,
         searchKeywords: [
@@ -106,7 +106,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
           {
             id: MUSIC_STYLE_ALL_ID,
             label: 'Todos',
-            icon: '✨',
+            icon: '',
             noLevel: true,
             wildcardBranchId: MUSIC_STYLES_BRANCH_ID,
             searchKeywords: [
@@ -121,7 +121,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
           {
             id: 'musica-estilo-rock',
             label: 'Rock',
-            icon: '🤘',
+            icon: '',
             noLevel: true,
             searchKeywords: [
               'rock',
@@ -135,21 +135,21 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
           {
             id: 'musica-estilo-pop',
             label: 'Pop',
-            icon: '🎤',
+            icon: '',
             noLevel: true,
             searchKeywords: ['pop', 'indie pop', 'synthpop', 'comercial', 'melodico'],
           },
           {
             id: 'musica-estilo-rap',
             label: 'Rap',
-            icon: '🎙️',
+            icon: '',
             noLevel: true,
             searchKeywords: ['rap', 'hip hop', 'hip-hop', 'trap', 'freestyle', 'urbano'],
           },
           {
             id: 'musica-estilo-clasica',
             label: 'Clásica',
-            icon: '🎻',
+            icon: '',
             noLevel: true,
             searchKeywords: [
               'clasica',
@@ -163,7 +163,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
           {
             id: 'musica-estilo-jazz',
             label: 'Jazz',
-            icon: '🎷',
+            icon: '',
             noLevel: true,
             searchKeywords: [
               'jazz',
@@ -179,7 +179,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
           {
             id: 'musica-estilo-otro',
             label: 'Otro',
-            icon: '🎧',
+            icon: '',
             noLevel: true,
             searchKeywords: [
               'otro estilo',
@@ -196,7 +196,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: MUSIC_INSTRUMENTS_BRANCH_ID,
         label: 'Instrumentos y especialidades',
-        icon: '🎼',
+        icon: '',
         allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
         searchKeywords: [
           'instrumentos',
@@ -210,14 +210,14 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
           {
             id: 'musica-piano',
             label: 'Piano',
-            icon: '🎹',
+            icon: '',
             allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
             searchKeywords: ['piano', 'pianista', 'teclado', 'teclados', 'synth', 'organo'],
           },
           {
             id: 'musica-guitarra',
             label: 'Guitarra',
-            icon: '🎸',
+            icon: '',
             allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
             searchKeywords: [
               'guitarra',
@@ -231,7 +231,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
           {
             id: 'musica-percusion',
             label: 'Percusión',
-            icon: '🥁',
+            icon: '',
             allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
             searchKeywords: [
               'percusion',
@@ -246,7 +246,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
           {
             id: 'musica-voz',
             label: 'Voz',
-            icon: '🎤',
+            icon: '',
             allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
             searchKeywords: [
               'voz',
@@ -261,21 +261,21 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
           {
             id: 'musica-saxofon',
             label: 'Saxofón',
-            icon: '🎷',
+            icon: '',
             allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
             searchKeywords: ['saxofon', 'saxo', 'saxofonista', 'viento', 'metales'],
           },
           {
             id: 'musica-bajo',
             label: 'Bajo',
-            icon: '🎸',
+            icon: '',
             allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
             searchKeywords: ['bajo', 'bajista', 'contrabajo', 'groove', 'slap'],
           },
           {
             id: 'musica-otros',
             label: 'Otros',
-            icon: '🎵',
+            icon: '',
             allowedLevels: MUSIC_INSTRUMENT_LEVELS_PROFILE,
             searchKeywords: [
               'otros instrumentos',
@@ -295,7 +295,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
   {
     id: SPORTS_BRANCH_ID,
     label: 'Deportes',
-    icon: '🏅',
+    icon: '',
     allowedLevels: SPORT_LEVELS_PROFILE,
     searchKeywords: [
       'deporte',
@@ -310,21 +310,21 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: 'deportes-running',
         label: 'Running',
-        icon: '🏃',
+        icon: '',
         allowedLevels: SPORT_LEVELS_PROFILE,
         searchKeywords: ['running', 'correr', 'atletismo', 'maraton', 'trail', 'carrera'],
       },
       {
         id: 'deportes-futbol',
         label: 'Fútbol',
-        icon: '⚽',
+        icon: '',
         allowedLevels: SPORT_LEVELS_PROFILE,
         searchKeywords: ['futbol', 'futbol sala', 'futsal', 'pachanga', 'balon', 'equipo'],
       },
       {
         id: 'deportes-senderismo',
         label: 'Senderismo',
-        icon: '🥾',
+        icon: '',
         allowedLevels: SPORT_LEVELS_PROFILE,
         searchKeywords: [
           'senderismo',
@@ -339,7 +339,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: 'deportes-bici',
         label: 'Bici',
-        icon: '🚴',
+        icon: '',
         allowedLevels: SPORT_LEVELS_PROFILE,
         searchKeywords: [
           'bici',
@@ -354,7 +354,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: 'deportes-skate',
         label: 'Skate',
-        icon: '🛹',
+        icon: '',
         allowedLevels: SPORT_LEVELS_PROFILE,
         searchKeywords: [
           'skate',
@@ -368,21 +368,21 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: 'deportes-ski',
         label: 'Ski',
-        icon: '⛷️',
+        icon: '',
         allowedLevels: SPORT_LEVELS_PROFILE,
         searchKeywords: ['ski', 'esqui', 'nieve', 'snow', 'snowboard', 'pistas', 'invierno'],
       },
       {
         id: 'deportes-padel',
         label: 'Pádel',
-        icon: '🎾',
+        icon: '',
         allowedLevels: SPORT_LEVELS_PROFILE,
         searchKeywords: ['padel', 'pala', 'pista', 'raqueta', 'partido', 'dobles'],
       },
       {
         id: 'deportes-yoga',
         label: 'Yoga',
-        icon: '🧘',
+        icon: '',
         allowedLevels: SPORT_LEVELS_PROFILE,
         searchKeywords: [
           'yoga',
@@ -397,7 +397,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: 'deportes-escalada',
         label: 'Escalada',
-        icon: '🧗',
+        icon: '',
         allowedLevels: SPORT_LEVELS_PROFILE,
         searchKeywords: [
           'escalada',
@@ -412,7 +412,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: 'deportes-artes-marciales',
         label: 'Artes marciales',
-        icon: '🥋',
+        icon: '',
         allowedLevels: SPORT_LEVELS_PROFILE,
         searchKeywords: [
           'artes marciales',
@@ -431,7 +431,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: 'deportes-airsoft',
         label: 'Airsoft',
-        icon: '🎯',
+        icon: '',
         allowedLevels: SPORT_LEVELS_PROFILE,
         searchKeywords: [
           'airsoft',
@@ -448,7 +448,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
   {
     id: CULTURE_BRANCH_ID,
     label: 'Cultura y expresión',
-    icon: '🎭',
+    icon: '',
     noLevel: true,
     searchKeywords: [
       'cultura',
@@ -463,7 +463,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: 'cultura-dibujo',
         label: 'Dibujo',
-        icon: '✏️',
+        icon: '',
         noLevel: true,
         searchKeywords: [
           'dibujo',
@@ -479,7 +479,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: 'cultura-fotografia',
         label: 'Fotografía',
-        icon: '📷',
+        icon: '',
         noLevel: true,
         searchKeywords: [
           'fotografia',
@@ -494,7 +494,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: 'cultura-graffiti',
         label: 'Graffiti',
-        icon: '🎨',
+        icon: '',
         noLevel: true,
         searchKeywords: [
           'graffiti',
@@ -509,7 +509,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: 'cultura-teatro',
         label: 'Teatro',
-        icon: '🎭',
+        icon: '',
         noLevel: true,
         searchKeywords: [
           'teatro',
@@ -523,7 +523,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: 'cultura-voluntariado',
         label: 'Voluntariado',
-        icon: '🤝',
+        icon: '',
         noLevel: true,
         searchKeywords: [
           'voluntariado',
@@ -538,7 +538,7 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: 'cultura-idiomas',
         label: 'Intercambio de idiomas',
-        icon: '🗣️',
+        icon: '',
         noLevel: true,
         searchKeywords: [
           'intercambio de idiomas',
@@ -552,35 +552,35 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
           {
             id: 'cultura-idiomas-ingles',
             label: 'Inglés',
-            icon: '🇬🇧',
+            icon: '',
             noLevel: true,
             searchKeywords: ['ingles', 'english', 'idioma', 'tandem', 'speaking'],
           },
           {
             id: 'cultura-idiomas-frances',
             label: 'Francés',
-            icon: '🇫🇷',
+            icon: '',
             noLevel: true,
             searchKeywords: ['frances', 'francais', 'french', 'idioma', 'tandem'],
           },
           {
             id: 'cultura-idiomas-italiano',
             label: 'Italiano',
-            icon: '🇮🇹',
+            icon: '',
             noLevel: true,
             searchKeywords: ['italiano', 'italian', 'idioma', 'tandem'],
           },
           {
             id: 'cultura-idiomas-ruso',
             label: 'Ruso',
-            icon: '🇷🇺',
+            icon: '',
             noLevel: true,
             searchKeywords: ['ruso', 'russian', 'idioma', 'tandem'],
           },
           {
             id: 'cultura-idiomas-chino',
             label: 'Chino',
-            icon: '🇨🇳',
+            icon: '',
             noLevel: true,
             searchKeywords: ['chino', 'mandarin', 'chinese', 'idioma', 'tandem'],
           },
@@ -589,42 +589,42 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: 'cultura-baile',
         label: 'Baile',
-        icon: '💃',
+        icon: '',
         noLevel: true,
         searchKeywords: ['baile', 'bailar', 'danza', 'ritmo', 'coreografia', 'social'],
         children: [
           {
             id: 'cultura-baile-latino',
             label: 'Latino',
-            icon: '💃',
+            icon: '',
             noLevel: true,
             searchKeywords: ['latino', 'salsa', 'bachata', 'kizomba', 'merengue', 'cumbia'],
           },
           {
             id: 'cultura-baile-break',
             label: 'Break',
-            icon: '🕺',
+            icon: '',
             noLevel: true,
             searchKeywords: ['break', 'breakdance', 'breaking', 'bboy', 'bgirl'],
           },
           {
             id: 'cultura-baile-urbano',
             label: 'Urbano',
-            icon: '🔥',
+            icon: '',
             noLevel: true,
             searchKeywords: ['urbano', 'hip hop', 'hip-hop', 'popping', 'house', 'afro', 'commercial'],
           },
           {
             id: 'cultura-baile-salon',
             label: 'Salón',
-            icon: '🎶',
+            icon: '',
             noLevel: true,
             searchKeywords: ['salon', 'baile de salon', 'tango', 'vals', 'swing', 'lindy hop', 'pasodoble'],
           },
           {
             id: 'cultura-baile-tradicional',
             label: 'Tradicional',
-            icon: '🪘',
+            icon: '',
             noLevel: true,
             searchKeywords: ['tradicional', 'folclore', 'regional', 'flamenco', 'sevillanas', 'jota', 'sardana'],
           },
@@ -633,21 +633,21 @@ export const CATEGORIES_TREE: readonly CategoryNode[] = [
       {
         id: 'cultura-ajedrez',
         label: 'Ajedrez',
-        icon: '♟️',
+        icon: '',
         noLevel: true,
         searchKeywords: ['ajedrez', 'chess', 'tablero', 'blitz', 'partidas', 'estrategia'],
       },
       {
         id: 'cultura-equitacion',
         label: 'Equitación',
-        icon: '🐎',
+        icon: '',
         noLevel: true,
         searchKeywords: ['equitacion', 'caballo', 'caballos', 'hipica', 'montar a caballo', 'doma'],
       },
       {
         id: 'cultura-juegos-rol',
         label: 'Juegos de rol',
-        icon: '🐉',
+        icon: '',
         noLevel: true,
         searchKeywords: [
           'juegos de rol',

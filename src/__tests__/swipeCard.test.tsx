@@ -23,7 +23,7 @@ const baseProfile: DiscoveryFeedItem = {
     {
       id: 'musica-guitarra',
       label: 'Guitarra',
-      icon: '🎸',
+      icon: '',
       level: 'Avanzado/Profesional',
     },
   ],
@@ -31,7 +31,7 @@ const baseProfile: DiscoveryFeedItem = {
     {
       id: 'musica-percusion',
       label: 'Percusión',
-      icon: '🥁',
+      icon: '',
       level: 'Cualquiera',
     },
   ],
