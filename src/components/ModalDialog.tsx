@@ -108,7 +108,7 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 gothic-modal-backdrop flex items-center justify-center p-4 overflow-y-auto"
       onClick={() => {
         if (closeOnBackdropClick && !closeDisabled) {
           onClose();
@@ -122,7 +122,7 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
         aria-labelledby={titleId}
         aria-label={!titleId ? ariaLabel : undefined}
         tabIndex={-1}
-        className={`outline-none ${contentClassName}`}
+        className={`outline-none my-auto ${contentClassName}`}
         onClick={(e) => e.stopPropagation()}
       >
         {children}

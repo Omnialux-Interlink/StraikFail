@@ -543,6 +543,7 @@ export function useDiscoveryFeed({
         }
 
         blockedUserIdsRef.current.delete(blockedId);
+        swipedIdsRef.current.delete(blockedId);
         setBlockedUsers((prev) =>
           prev.filter((item) => item.blocked_id !== blockedId)
         );
@@ -568,6 +569,30 @@ export function useDiscoveryFeed({
       currentUserId,
       unblockingUserId,
       onShowSnackbar,
+      hasValidDiscoveryProfile,
+      fetchDiscoveryFeed,
+      committedRadiusKm,
+      isAllSpain,
+      filterDisciplines,
+      browseAllUsers,
+    ]
+  );
+
+  const handlePartnerUnmatched = useCallback(
+    (partnerId: string | null) => {
+      if (partnerId) {
+        swipedIdsRef.current.delete(partnerId);
+      }
+      if (hasValidDiscoveryProfile) {
+        void fetchDiscoveryFeed(
+          committedRadiusKm,
+          isAllSpain,
+          filterDisciplines,
+          browseAllUsers
+        );
+      }
+    },
+    [
       hasValidDiscoveryProfile,
       fetchDiscoveryFeed,
       committedRadiusKm,
@@ -613,6 +638,7 @@ export function useDiscoveryFeed({
     handleRequestBlockUser,
     handleConfirmBlockUser,
     handleUnblockUser,
+    handlePartnerUnmatched,
     purgeBlockedUserFromDiscovery,
     resetDiscoverySessionState,
   };

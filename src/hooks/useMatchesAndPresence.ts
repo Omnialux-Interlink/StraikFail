@@ -17,17 +17,21 @@ import {
 export interface UseMatchesAndPresenceOptions {
   currentUserId: string | null;
   blockedUserIdsRef: React.MutableRefObject<Set<string>>;
+  swipedIdsRef?: React.MutableRefObject<Set<string>>;
   fetchBidirectionalBlockedIds: (uid: string) => Promise<Set<string>>;
   onShowSnackbar: (message: string, type?: 'info' | 'error') => void;
   onRealtimeUserBlocked?: (otherId: string) => void;
+  onUnmatchSuccess?: (partnerId: string | null) => void;
 }
 
 export function useMatchesAndPresence({
   currentUserId,
   blockedUserIdsRef,
+  swipedIdsRef,
   fetchBidirectionalBlockedIds,
   onShowSnackbar,
   onRealtimeUserBlocked,
+  onUnmatchSuccess,
 }: UseMatchesAndPresenceOptions) {
   const [matches, setMatches] = useState<MatchRecord[]>([]);
   const [loadingMatches, setLoadingMatches] = useState<boolean>(false);
@@ -45,10 +49,12 @@ export function useMatchesAndPresence({
   const matchesRef = useRef<MatchRecord[]>([]);
   const selectedMatchIdRef = useRef<string | null>(null);
   const onRealtimeUserBlockedRef = useRef(onRealtimeUserBlocked);
+  const onUnmatchSuccessRef = useRef(onUnmatchSuccess);
 
   matchesRef.current = matches;
   selectedMatchIdRef.current = selectedMatchId;
   onRealtimeUserBlockedRef.current = onRealtimeUserBlocked;
+  onUnmatchSuccessRef.current = onUnmatchSuccess;
 
   const activeMatch = useMemo<MatchRecord | undefined>(
     () => matches.find((m) => m.id === selectedMatchId) || matches[0],
@@ -324,6 +330,18 @@ export function useMatchesAndPresence({
             const deletedId = (payload.old as { id?: string } | null)?.id;
             if (!deletedId) return;
 
+            const deletedMatch = matchesRef.current.find(
+              (m) => m.id === deletedId
+            );
+            const deletedPartnerId = deletedMatch?.partner.id ?? null;
+            if (
+              deletedPartnerId &&
+              swipedIdsRef?.current &&
+              !blockedUserIdsRef.current.has(deletedPartnerId)
+            ) {
+              swipedIdsRef.current.delete(deletedPartnerId);
+            }
+
             const remainingMatches = matchesRef.current.filter(
               (m) => m.id !== deletedId
             );
@@ -428,6 +446,7 @@ export function useMatchesAndPresence({
   }, [
     currentUserId,
     blockedUserIdsRef,
+    swipedIdsRef,
     fetchBidirectionalBlockedIds,
     fetchMatches,
     purgeBlockedUserFromMatches,
@@ -435,15 +454,21 @@ export function useMatchesAndPresence({
 
   const handleUnmatch = useCallback(
     async (matchId: string) => {
+      const targetMatch = matchesRef.current.find((m) => m.id === matchId);
+      const partnerId = targetMatch?.partner.id ?? null;
+
       try {
-        const { error } = await supabase
-          .from('matches')
-          .delete()
-          .eq('id', matchId);
+        const { error } = await supabase.rpc('unmatch_straik', {
+          p_match_id: matchId,
+        });
 
         if (error) {
           onShowSnackbar(`Error al deshacer Straik: ${error.message}`, 'error');
           return;
+        }
+
+        if (partnerId && swipedIdsRef?.current) {
+          swipedIdsRef.current.delete(partnerId);
         }
 
         const nextSelectedMatchId =
@@ -457,6 +482,7 @@ export function useMatchesAndPresence({
         setCelebratedMatch((prev) => (prev?.id === matchId ? null : prev));
 
         await fetchMatches();
+        onUnmatchSuccessRef.current?.(partnerId);
         onShowSnackbar('Straik eliminado correctamente.');
       } catch (err: unknown) {
         onShowSnackbar(
@@ -465,7 +491,7 @@ export function useMatchesAndPresence({
         );
       }
     },
-    [fetchMatches, onShowSnackbar]
+    [fetchMatches, onShowSnackbar, swipedIdsRef]
   );
 
   return {

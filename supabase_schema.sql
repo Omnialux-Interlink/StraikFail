@@ -758,17 +758,21 @@ CREATE TRIGGER on_swipe_created
     WHEN (NEW.direction = 'like')
     EXECUTE FUNCTION public.handle_new_swipe();
 
--- 3.2b. Trigger de limpieza automática de Straiks al registrar un bloqueo en user_blocks
+-- 3.2b. Trigger de limpieza automática de Straiks y swipes mutuos al registrar un bloqueo en user_blocks
 CREATE OR REPLACE FUNCTION public.handle_new_user_block()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_catalog
 AS $$
 BEGIN
     DELETE FROM public.matches
     WHERE user1_id = LEAST(NEW.blocker_id, NEW.blocked_id)
       AND user2_id = GREATEST(NEW.blocker_id, NEW.blocked_id);
+
+    DELETE FROM public.swipes
+    WHERE (swiper_id = NEW.blocker_id AND swiped_id = NEW.blocked_id)
+       OR (swiper_id = NEW.blocked_id AND swiped_id = NEW.blocker_id);
 
     RETURN NEW;
 END;
@@ -779,6 +783,56 @@ CREATE TRIGGER on_user_block_created
     AFTER INSERT ON public.user_blocks
     FOR EACH ROW
     EXECUTE FUNCTION public.handle_new_user_block();
+
+-- 3.2c. Garantizar que no existen triggers residuales en public.profiles que afecten a matches/experiencias
+DO $$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN
+        SELECT tgname
+        FROM pg_trigger
+        WHERE tgrelid = 'public.profiles'::regclass
+          AND NOT tgisinternal
+    LOOP
+        EXECUTE format('DROP TRIGGER IF EXISTS %I ON public.profiles;', r.tgname);
+    END LOOP;
+END $$;
+
+-- 3.2d. RPC autoritativa para deshacer un Straik y limpiar los swipes mutuos previos
+CREATE OR REPLACE FUNCTION public.unmatch_straik(p_match_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_catalog
+AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_user1 UUID;
+    v_user2 UUID;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'No autenticado';
+    END IF;
+
+    SELECT m.user1_id, m.user2_id
+    INTO v_user1, v_user2
+    FROM public.matches m
+    WHERE m.id = p_match_id
+      AND (m.user1_id = v_uid OR m.user2_id = v_uid);
+
+    IF v_user1 IS NULL THEN
+        RAISE EXCEPTION 'Straik no encontrado o no autorizado';
+    END IF;
+
+    DELETE FROM public.matches
+    WHERE id = p_match_id;
+
+    DELETE FROM public.swipes
+    WHERE (swiper_id = v_user1 AND swiped_id = v_user2)
+       OR (swiper_id = v_user2 AND swiped_id = v_user1);
+END;
+$$;
 
 -- 3.3. Helper de coincidencia jerárquica de disciplinas (Música, Deportes y Cultura y expresión)
 CREATE OR REPLACE FUNCTION public.profile_matches_discipline_criterion(
@@ -4729,6 +4783,9 @@ GRANT EXECUTE ON FUNCTION public.reveal_straik_plan_proposals(UUID) TO authentic
 
 REVOKE ALL ON FUNCTION public.get_own_blocked_users() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_own_blocked_users() TO authenticated;
+
+REVOKE ALL ON FUNCTION public.unmatch_straik(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.unmatch_straik(UUID) TO authenticated;
 
 -- Habilitar Realtime de forma idempotente exclusivamente para Straiks y experiencias de 5 etapas
 DO $$

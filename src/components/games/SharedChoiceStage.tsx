@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Check,
   Dices,
   Lock,
   Sparkles,
@@ -13,6 +12,13 @@ import {
   canonicalizeGamePair,
   getSharedChoiceGameById,
 } from '../../lib/sharedChoiceEngine';
+import { GothicFrame } from '../GothicFrame';
+import {
+  GothicButton,
+  GothicCheckbox,
+  GothicPanel,
+  GothicRadio,
+} from '../GothicPrimitives';
 
 interface SharedChoiceStageProps {
   stageNumber: 4 | 5;
@@ -113,21 +119,32 @@ export const SharedChoiceStage: React.FC<SharedChoiceStageProps> = ({
     if (ownPhase2Locked) {
       const ownChosen = getSharedChoiceGameById(ownSavedTiebreakPick);
       return (
-        <div className="bg-[#0F0F13] border border-[#FF007F]/50 rounded-2xl p-6 text-center space-y-4">
-          <div className="w-12 h-12 rounded-full bg-[#1A1A24] border border-[#FF007F] flex items-center justify-center mx-auto">
+        <GothicPanel
+          fill="var(--bg-primary)"
+          stroke="rgba(255, 0, 127, 0.55)"
+          contentClassName="p-6 text-center space-y-4"
+        >
+          <GothicFrame
+            variant="adQuadratum"
+            fill="var(--bg-surface)"
+            stroke="var(--accent-pink)"
+            strokeWidth={1.25}
+            className="w-12 h-12 mx-auto"
+            contentClassName="w-full h-full p-[18%] flex items-center justify-center"
+          >
             <Lock className="w-5 h-5 text-[#FF007F]" />
-          </div>
+          </GothicFrame>
           <div className="space-y-1.5">
             <p className="text-[11px] font-mono uppercase tracking-wider text-[#FF007F]">
               Desempate privado bloqueado
             </p>
-            <h4 className="text-sm sm:text-base font-bold text-white">
+            <h4 className="font-display text-base sm:text-lg font-bold text-white">
               {partnerPhase2Locked
                 ? 'Ambos habéis elegido. Resolviendo el juego ganador...'
                 : `Esperando la decisión final de ${partnerName}`}
             </h4>
             {ownChosen && (
-              <p className="text-xs text-[#D1D1DC]">
+              <p className="text-xs text-[#E5E5F0]">
                 Tu elección secreta de desempate:{' '}
                 <strong className="text-[#00E5FF]">{ownChosen.title}</strong>
               </p>
@@ -136,64 +153,65 @@ export const SharedChoiceStage: React.FC<SharedChoiceStageProps> = ({
               Si coincidís en el mismo juego, ese quedará seleccionado. Si elegís juegos distintos, el desempate se resolverá de forma aleatoria en cuanto ambos hayáis votado.
             </p>
           </div>
-        </div>
+        </GothicPanel>
       );
     }
 
     return (
       <div className="space-y-4">
-        <div className="rounded-2xl bg-[#FF007F]/10 border border-[#FF007F]/50 p-4 space-y-2">
+        <GothicPanel
+          fill="rgba(255, 0, 127, 0.1)"
+          stroke="rgba(255, 0, 127, 0.55)"
+          contentClassName="p-6 space-y-2"
+        >
           <div className="flex items-center gap-2 text-xs font-bold text-[#FF007F]">
             <Swords className="w-4 h-4 shrink-0" />
             <span>
               ¡Mismo par exacto! Desempate entre vuestras 2 opciones comunes
             </span>
           </div>
-          <p className="text-xs text-[#D1D1DC] leading-relaxed">
+          <p className="text-xs text-[#E5E5F0] leading-relaxed">
             Tanto tú como {partnerName} elegisteis exactamente el mismo par de juegos. Selecciona ahora en secreto{' '}
             <strong className="text-white">1 de estas 2 opciones</strong>. Si coincidís, gana esa; si elegís distinto, se decidirá de forma aleatoria entre ambas.
           </p>
           {partnerPhase2Locked && (
-            <p className="text-[11px] font-semibold text-emerald-300">
+            <p className="text-[11px] font-semibold text-[#6EE7B7]">
               {partnerName} ya bloqueó su voto secreto de desempate.
             </p>
           )}
-        </div>
+        </GothicPanel>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {tiedGames.map((game) => {
             const isSelected = tiebreakDraft === game.id;
             return (
-              <button
+              <GothicPanel
                 key={game.id}
-                type="button"
-                disabled={submitting}
-                onClick={() => setTiebreakDraft(game.id)}
-                className={`text-left p-4 rounded-2xl border transition-all cursor-pointer space-y-2 ${
-                  isSelected
-                    ? 'bg-[#FF007F]/12 border-[#FF007F] shadow-[0_0_22px_rgba(255,0,127,0.22)]'
-                    : 'bg-[#0F0F13] border-[#2A2A35] hover:border-[#FF007F]/60'
-                }`}
+                fill={isSelected ? 'rgba(255, 0, 127, 0.12)' : 'var(--bg-primary)'}
+                stroke={isSelected ? 'var(--accent-pink)' : 'var(--border-subtle)'}
+                glow={isSelected ? 'pink-soft' : 'none'}
+                cornerRadius={12}
+                className="gothic-interactive gothic-transition"
+                contentClassName="p-0 h-full"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[10px] font-bold text-[#8B8B99]">
-                    {game.code}
-                  </span>
-                  <span
-                    className={`w-5 h-5 rounded-full border flex items-center justify-center ${
-                      isSelected
-                        ? 'bg-[#FF007F] border-[#FF007F] text-white'
-                        : 'border-[#2A2A35] text-transparent'
-                    }`}
-                  >
-                    <Check className="w-3 h-3" />
-                  </span>
-                </div>
-                <p className="text-sm font-bold text-white">{game.title}</p>
-                <p className="text-xs text-[#8B8B99] leading-relaxed">
-                  {game.description}
-                </p>
-              </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setTiebreakDraft(game.id)}
+                  className="w-full h-full text-left p-5 cursor-pointer space-y-2 focus-visible:outline-2 focus-visible:outline-[#00E5FF]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-bold text-[#8B8B99]">
+                      {game.code}
+                    </span>
+                    <GothicRadio decorative checked={isSelected} size={20} />
+                  </div>
+                  <p className="text-sm font-bold text-white">{game.title}</p>
+                  <p className="text-xs text-[#8B8B99] leading-relaxed">
+                    {game.description}
+                  </p>
+                </button>
+              </GothicPanel>
             );
           })}
         </div>
@@ -203,15 +221,17 @@ export const SharedChoiceStage: React.FC<SharedChoiceStageProps> = ({
             <Dices className="w-4 h-4 text-[#00E5FF] shrink-0" />
             <span>Desempate 1 de 2 · Privado hasta que ambos confirméis</span>
           </div>
-          <button
+          <GothicButton
             type="button"
+            variant="destructive"
+            size="md"
+            glow="pink-strong"
             disabled={submitting || !tiebreakDraft}
             onClick={handleConfirmPhase2}
-            className="min-h-[44px] px-6 py-2.5 rounded-full bg-[#FF007F] text-white font-extrabold text-xs flex items-center gap-2 cursor-pointer shadow-[0_0_20px_rgba(255,0,127,0.35)] hover:opacity-95 transition-opacity disabled:opacity-45"
           >
             <Lock className="w-3.5 h-3.5" />
             <span>Confirmar voto de desempate</span>
-          </button>
+          </GothicButton>
         </div>
       </div>
     );
@@ -226,16 +246,27 @@ export const SharedChoiceStage: React.FC<SharedChoiceStageProps> = ({
       .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
     return (
-      <div className="bg-[#0F0F13] border border-[#00E5FF]/40 rounded-2xl p-6 text-center space-y-4">
-        <div className="w-12 h-12 rounded-full bg-[#1A1A24] border border-[#00E5FF] flex items-center justify-center mx-auto">
+      <GothicPanel
+        fill="var(--bg-primary)"
+        stroke="rgba(0, 229, 255, 0.45)"
+        contentClassName="p-6 text-center space-y-4"
+      >
+        <GothicFrame
+          variant="adQuadratum"
+          fill="var(--bg-surface)"
+          stroke="var(--accent-cyan)"
+          strokeWidth={1.25}
+          className="w-12 h-12 mx-auto"
+          contentClassName="w-full h-full p-[18%] flex items-center justify-center"
+        >
           <Lock className="w-5 h-5 text-[#00E5FF]" />
-        </div>
+        </GothicFrame>
         <div className="space-y-1.5">
-          <h4 className="text-sm sm:text-base font-bold text-white">
+          <h4 className="font-display text-base sm:text-lg font-bold text-white">
             Tus 2 juegos están bloqueados en secreto
           </h4>
           {lockedGames.length === 2 && (
-            <p className="text-xs text-[#D1D1DC]">
+            <p className="text-xs text-[#E5E5F0]">
               Tu par secreto:{' '}
               <strong className="text-[#00E5FF]">{lockedGames[0].title}</strong>{' '}
               y{' '}
@@ -248,7 +279,7 @@ export const SharedChoiceStage: React.FC<SharedChoiceStageProps> = ({
               : `${partnerName} no puede ver tus 2 juegos elegidos. Para proteger vuestros secretos y desbloqueos, la etapa se resolverá automáticamente en cuanto ${partnerName} confirme también su par.`}
           </p>
         </div>
-      </div>
+      </GothicPanel>
     );
   }
 
@@ -258,7 +289,7 @@ export const SharedChoiceStage: React.FC<SharedChoiceStageProps> = ({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <p className="text-sm font-bold text-white">
             Elige en secreto 2 de los 3 minijuegos
           </p>
@@ -275,47 +306,44 @@ export const SharedChoiceStage: React.FC<SharedChoiceStageProps> = ({
         {SHARED_CHOICE_GAMES.map((game) => {
           const isSelected = selectedPairDraft.includes(game.id);
           return (
-            <button
+            <GothicPanel
               key={game.id}
-              type="button"
-              disabled={submitting}
-              onClick={() => handleTogglePhase1Game(game.id)}
-              className={`text-left p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-3 ${
-                isSelected
-                  ? 'bg-[#00E5FF]/12 border-[#00E5FF] shadow-[0_0_20px_rgba(0,229,255,0.2)]'
-                  : 'bg-[#0F0F13] border-[#2A2A35] hover:border-[#00E5FF]/60'
-              }`}
+              fill={isSelected ? 'rgba(0, 229, 255, 0.12)' : 'var(--bg-primary)'}
+              stroke={isSelected ? 'var(--accent-cyan)' : 'var(--border-subtle)'}
+              glow={isSelected ? 'cyan-soft' : 'none'}
+              cornerRadius={12}
+              className="gothic-interactive gothic-transition"
+              contentClassName="p-0 h-full"
             >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[10px] font-bold text-[#8B8B99]">
-                    {game.code}
-                  </span>
-                  <span
-                    className={`w-5 h-5 rounded-full border flex items-center justify-center transition-colors ${
-                      isSelected
-                        ? 'bg-[#00E5FF] border-[#00E5FF] text-[#0F0F13]'
-                        : 'border-[#2A2A35] text-transparent'
-                    }`}
-                  >
-                    <Check className="w-3 h-3" />
-                  </span>
-                </div>
-                <p className="text-sm font-bold text-white leading-snug">
-                  {game.title}
-                </p>
-                <p className="text-xs text-[#8B8B99] leading-relaxed">
-                  {game.description}
-                </p>
-              </div>
-              <span
-                className={`text-[11px] font-mono font-bold ${
-                  isSelected ? 'text-[#00E5FF]' : 'text-[#8B8B99]'
-                }`}
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => handleTogglePhase1Game(game.id)}
+                className="w-full h-full text-left p-5 cursor-pointer flex flex-col justify-between gap-3 focus-visible:outline-2 focus-visible:outline-[#00E5FF]"
               >
-                {isSelected ? 'Seleccionado' : 'Pulsa para elegir'}
-              </span>
-            </button>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-bold text-[#8B8B99]">
+                      {game.code}
+                    </span>
+                    <GothicCheckbox decorative checked={isSelected} size={20} />
+                  </div>
+                  <p className="text-sm font-bold text-white leading-snug">
+                    {game.title}
+                  </p>
+                  <p className="text-xs text-[#8B8B99] leading-relaxed">
+                    {game.description}
+                  </p>
+                </div>
+                <span
+                  className={`text-[11px] font-mono font-bold ${
+                    isSelected ? 'text-[#00E5FF]' : 'text-[#8B8B99]'
+                  }`}
+                >
+                  {isSelected ? 'Seleccionado' : 'Pulsa para elegir'}
+                </span>
+              </button>
+            </GothicPanel>
           );
         })}
       </div>
@@ -325,15 +353,16 @@ export const SharedChoiceStage: React.FC<SharedChoiceStageProps> = ({
           Ambos debéis bloquear vuestros 2 juegos en secreto para resolver la Etapa {stageNumber}.
         </p>
 
-        <button
+        <GothicButton
           type="button"
+          variant="primary"
+          size="md"
           disabled={submitting || selectedPairDraft.length !== 2}
           onClick={handleConfirmPhase1}
-          className="min-h-[44px] px-6 py-2.5 rounded-full bg-[#00E5FF] text-[#0F0F13] font-extrabold text-xs flex items-center gap-2 cursor-pointer shadow-[0_0_18px_rgba(0,229,255,0.35)] hover:opacity-95 transition-opacity disabled:opacity-45"
         >
           <Sparkles className="w-3.5 h-3.5" />
           <span>Confirmar mis 2 juegos en secreto</span>
-        </button>
+        </GothicButton>
       </div>
     </div>
   );

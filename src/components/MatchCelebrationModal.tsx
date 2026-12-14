@@ -6,6 +6,13 @@ import {
   formatProfileDisciplinesSummary,
   getPrimaryImageUrl,
 } from '../lib/profileUtils';
+import { buildAdQuadratumPath } from '../lib/gothicGeometry';
+import { GothicFrame } from './GothicFrame';
+import {
+  GothicBadge,
+  GothicButton,
+  GothicDivider,
+} from './GothicPrimitives';
 
 interface MatchCelebrationModalProps {
   match: MatchRecord | null;
@@ -126,7 +133,10 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
     return cleanupAudio;
   }, [match]);
 
-  // Ráfaga acotada de partículas deterministas (solo transform/opacity en GPU)
+  const shockwavePath = useMemo(() => buildAdQuadratumPath(288, 2), []);
+  const particlePath = useMemo(() => buildAdQuadratumPath(10, 0.6), []);
+
+  // Ráfaga acotada de partículas geométricas deterministas (solo transform/opacity en GPU)
   const particles = useMemo(
     () =>
       Array.from({ length: 12 }, (_, i) => ({
@@ -134,13 +144,13 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
         left: `${(i * 41 + 7) % 94}%`,
         delay: (i % 6) * 0.14,
         duration: 1.9 + (i % 4) * 0.35,
-        size: 5 + (i % 3) * 2,
+        size: 7 + (i % 3) * 2,
         isCyan: i % 2 === 0,
       })),
     []
   );
 
-  // Barras de ecualizador optimizadas con scaleY (sin reflows de layout)
+  // Agujas de ecualizador gótico animadas con scaleY (sin reflows de layout)
   const eqBars = useMemo(
     () =>
       Array.from({ length: 14 }, (_, i) => ({
@@ -176,57 +186,78 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.22 }}
-          className="fixed inset-0 z-50 bg-[#0F0F13]/92 backdrop-blur-sm flex items-center justify-center p-4 overflow-hidden"
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          className="fixed inset-0 z-50 gothic-modal-backdrop flex items-center justify-center p-4 overflow-y-auto"
         >
-          {/* ONDAS EXPANSIVAS DE NEÓN EN CIAN (#00E5FF) Y MAGENTA (#FF007F) */}
+          {/* ONDAS EXPANSIVAS AD QUADRATUM EN CIAN (#00E5FF) Y MAGENTA (#FF007F) */}
           {!prefersReducedMotion && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
+            <div className="pointer-events-none fixed inset-0 flex items-center justify-center overflow-hidden">
               {[0, 1].map((ringIdx) => (
-                <motion.div
+                <motion.svg
                   key={`ring-cyan-${ringIdx}`}
-                  initial={{ scale: 0.35, opacity: 0.7 }}
-                  animate={{ scale: 2.4, opacity: 0 }}
+                  width={288}
+                  height={288}
+                  viewBox="0 0 288 288"
+                  aria-hidden="true"
+                  initial={{ scale: 0.4, opacity: 0.7 }}
+                  animate={{ scale: 2.3, opacity: 0 }}
                   transition={{
-                    duration: 2.2,
+                    duration: 2.1,
                     repeat: 2,
                     delay: ringIdx * 0.85,
-                    ease: 'easeOut',
+                    ease: [0.22, 1, 0.36, 1],
                   }}
-                  className="absolute w-72 h-72 rounded-full border-2 border-[#00E5FF] shadow-[0_0_24px_rgba(0,229,255,0.55)] will-change-transform"
-                />
+                  className="absolute w-72 h-72 overflow-visible will-change-transform drop-shadow-[0_0_20px_rgba(0,229,255,0.5)]"
+                >
+                  <path
+                    d={shockwavePath}
+                    fill="none"
+                    stroke="#00E5FF"
+                    strokeWidth={1.75}
+                  />
+                </motion.svg>
               ))}
-              <motion.div
+              <motion.svg
                 key="ring-pink-0"
-                initial={{ scale: 0.4, opacity: 0.6 }}
-                animate={{ scale: 2.2, opacity: 0 }}
+                width={288}
+                height={288}
+                viewBox="0 0 288 288"
+                aria-hidden="true"
+                initial={{ scale: 0.45, opacity: 0.6 }}
+                animate={{ scale: 2.15, opacity: 0 }}
                 transition={{
-                  duration: 2.2,
+                  duration: 2.1,
                   repeat: 2,
                   delay: 0.42,
-                  ease: 'easeOut',
+                  ease: [0.22, 1, 0.36, 1],
                 }}
-                className="absolute w-72 h-72 rounded-full border-2 border-[#FF007F] shadow-[0_0_24px_rgba(255,0,127,0.5)] will-change-transform"
-              />
+                className="absolute w-72 h-72 overflow-visible will-change-transform drop-shadow-[0_0_20px_rgba(255,0,127,0.45)]"
+              >
+                <path
+                  d={shockwavePath}
+                  fill="none"
+                  stroke="#FF007F"
+                  strokeWidth={1.75}
+                />
+              </motion.svg>
             </div>
           )}
 
-          {/* RÁFAGA DE PARTÍCULAS Y DESTELLOS LUMINOSOS (FINITA PARA CUIDAR GPU/BATERÍA) */}
+          {/* RÁFAGA DE PARTÍCULAS AD QUADRATUM (FINITA PARA CUIDAR GPU/BATERÍA) */}
           {!prefersReducedMotion && (
-            <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            <div className="pointer-events-none fixed inset-0 overflow-hidden">
               {particles.map((p) => (
-                <motion.span
+                <motion.svg
                   key={p.id}
-                  style={{
-                    left: p.left,
-                    width: p.size,
-                    height: p.size,
-                  }}
-                  initial={{ y: -20, opacity: 0, scale: 0.5 }}
+                  width={p.size}
+                  height={p.size}
+                  viewBox="0 0 10 10"
+                  aria-hidden="true"
+                  style={{ left: p.left }}
+                  initial={{ y: -20, opacity: 0 }}
                   animate={{
                     y: ['0vh', '102vh'],
                     opacity: [0, 0.95, 0.8, 0],
-                    scale: [0.6, 1.15, 0.8],
                   }}
                   transition={{
                     duration: p.duration,
@@ -234,16 +265,19 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
                     delay: p.delay,
                     ease: 'linear',
                   }}
-                  className={`absolute top-0 rounded-full will-change-transform ${
-                    p.isCyan ? 'bg-[#00E5FF]' : 'bg-[#FF007F]'
-                  }`}
-                />
+                  className="absolute top-0 overflow-visible will-change-transform"
+                >
+                  <path
+                    d={particlePath}
+                    fill={p.isCyan ? '#00E5FF' : '#FF007F'}
+                  />
+                </motion.svg>
               ))}
             </div>
           )}
 
-          {/* BARRAS DE ECUALIZADOR DE AUDIO ANIMADAS EN GPU (scaleY, SIN REFLOW) */}
-          <div className="pointer-events-none absolute bottom-0 inset-x-0 h-40 flex items-end justify-center gap-2 px-4 opacity-30">
+          {/* AGUJAS DE ECUALIZADOR GÓTICO ANIMADAS EN GPU (scaleY, SIN REFLOW) */}
+          <div className="pointer-events-none fixed bottom-0 inset-x-0 h-40 flex items-end justify-center gap-2 px-4 opacity-30">
             {eqBars.map((bar) => (
               <motion.div
                 key={bar.id}
@@ -251,13 +285,11 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
                 animate={
                   prefersReducedMotion
                     ? { scaleY: bar.peakScale * 0.7 }
-                    : {
-                        scaleY: [0.2, bar.peakScale, 0.28],
-                      }
+                    : { scaleY: [0.2, bar.peakScale, 0.28] }
                 }
                 transition={
                   prefersReducedMotion
-                    ? { duration: 0.3 }
+                    ? { duration: 0.18 }
                     : {
                         duration: bar.duration,
                         repeat: 5,
@@ -265,7 +297,10 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
                         ease: 'easeInOut',
                       }
                 }
-                className={`w-3 sm:w-4 h-full origin-bottom rounded-t-full will-change-transform ${
+                style={{
+                  clipPath: 'polygon(50% 0%, 100% 16%, 100% 100%, 0% 100%, 0% 16%)',
+                }}
+                className={`w-3 sm:w-4 h-full origin-bottom will-change-transform ${
                   bar.isCyan
                     ? 'bg-gradient-to-t from-[#00E5FF]/20 to-[#00E5FF]'
                     : 'bg-gradient-to-t from-[#FF007F]/20 to-[#FF007F]'
@@ -274,55 +309,62 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
             ))}
           </div>
 
-          {/* TARJETA CENTRAL CON ANIMACIÓN ELÁSTICA */}
+          {/* TARJETA HERO OGIVAL CON TRANSICIÓN SECA GÓTICA */}
           <motion.div
             initial={
               prefersReducedMotion
                 ? { opacity: 0 }
-                : { scale: 0.72, opacity: 0, y: 24 }
+                : { opacity: 0, y: 16 }
             }
-            animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={
-              prefersReducedMotion ? { opacity: 0 } : { scale: 0.9, opacity: 0 }
-            }
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
             transition={{
-              type: 'spring',
-              stiffness: 260,
-              damping: 20,
+              duration: 0.18,
+              ease: [0.22, 1, 0.36, 1],
             }}
-            className="relative z-10 w-full max-w-lg bg-[#1A1A24]/95 border border-[#2A2A35] rounded-[24px] p-7 sm:p-9 text-center shadow-[0_0_56px_rgba(0,229,255,0.22)] space-y-7"
+            className="relative z-10 w-full max-w-lg my-auto"
           >
-            {/* Insignia sonora superior */}
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#0F0F13] border border-[#2A2A35] text-xs font-mono text-[#00E5FF]">
-              <Volume2 className="w-3.5 h-3.5 text-[#FF007F]" />
-              <span>¡ES UN STRAIK! · AFINIDAD CONFIRMADA</span>
-            </div>
+            <GothicFrame
+              variant="ogiveCard"
+              fill="var(--bg-surface)"
+              stroke="var(--accent-cyan)"
+              strokeWidth={1.25}
+              glow="cyan-soft"
+              className="w-full"
+              contentClassName="px-6 sm:px-9 pb-7 sm:pb-9 pt-16 sm:pt-20 text-center space-y-5 sm:space-y-6"
+            >
+              {/* Insignia sonora superior */}
+              <div className="flex justify-center">
+                <GothicBadge tone="surface" className="font-mono text-[#00E5FF] max-w-full">
+                  <Volume2 className="w-3.5 h-3.5 text-[#FF007F] shrink-0" />
+                  <span className="truncate">¡ES UN STRAIK! · AFINIDAD CONFIRMADA</span>
+                </GothicBadge>
+              </div>
 
-            {/* Título gigante con degradado brillante entre #00E5FF y #FF007F */}
-            <div className="space-y-2">
-              <motion.h2
-                initial={prefersReducedMotion ? { opacity: 0 } : { scale: 0.85 }}
-                animate={
-                  prefersReducedMotion
-                    ? { opacity: 1 }
-                    : { scale: [0.88, 1.05, 1] }
-                }
-                transition={{ duration: 0.5, ease: 'easeOut' }}
-                className="text-3xl sm:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-[#00E5FF] via-white to-[#FF007F] bg-clip-text text-transparent"
-              >
-                ¡CONEXIÓN STRAIK!
-              </motion.h2>
-              <p className="text-sm text-[#8B8B99]">
-                Jugad, colaborad y conoceos.
-              </p>
-            </div>
+              {/* Título monumental en Cormorant Garamond */}
+              <div className="space-y-2">
+                <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-wide leading-tight bg-gradient-to-r from-[#00E5FF] via-white to-[#FF007F] bg-clip-text text-transparent">
+                  ¡CONEXIÓN STRAIK!
+                </h2>
+                <p className="text-sm text-[#8B8B99]">
+                  Jugad, colaborad y conoceos.
+                </p>
+              </div>
 
-            {/* AVATARES DE AMBOS PARTICIPANTES UNIDOS POR UN PULSO DE ENERGÍA */}
-            <div className="flex items-center justify-center gap-4 sm:gap-6 py-2">
-              {/* Participante 1 (Usuario actual) */}
-              <div className="flex flex-col items-center gap-2 w-32">
-                <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full p-1 bg-gradient-to-tr from-[#00E5FF] to-[#FF007F] shadow-[0_0_24px_rgba(0,229,255,0.4)]">
-                  <div className="w-full h-full rounded-full bg-[#0F0F13] overflow-hidden flex items-center justify-center">
+              {/* AVATARES AD QUADRATUM CON CLIPPATH UNIDOS POR UN NODO DE ENERGÍA */}
+              <div className="flex items-center justify-center gap-3 sm:gap-6 py-2">
+                {/* Participante 1 (Usuario actual) */}
+                <div className="flex flex-col items-center gap-2 flex-1 min-w-0 max-w-[132px]">
+                  <GothicFrame
+                    variant="adQuadratum"
+                    fill="var(--bg-primary)"
+                    stroke="var(--accent-cyan)"
+                    strokeWidth={1.5}
+                    glow="cyan-soft"
+                    clipContent
+                    className="w-20 h-20 sm:w-28 sm:h-28 shrink-0"
+                    contentClassName="w-full h-full flex items-center justify-center"
+                  >
                     {myAvatarUrl ? (
                       <img
                         src={myAvatarUrl}
@@ -331,44 +373,44 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <Sparkles className="w-9 h-9 text-[#00E5FF]" />
+                      <Sparkles className="w-8 h-8 sm:w-9 sm:h-9 text-[#00E5FF]" />
                     )}
-                  </div>
+                  </GothicFrame>
+                  <p className="text-xs font-bold text-white truncate w-full">
+                    {currentProfile?.full_name || 'Tú'}
+                  </p>
+                  <p className="text-[11px] text-[#00E5FF] truncate w-full">
+                    {myDisciplinesLabel}
+                  </p>
                 </div>
-                <p className="text-xs font-bold text-white truncate w-full">
-                  {currentProfile?.full_name || 'Tú'}
-                </p>
-                <p className="text-[11px] text-[#00E5FF] truncate w-full">
-                  {myDisciplinesLabel}
-                </p>
-              </div>
 
-              {/* Pulso de energía central */}
-              <div className="relative flex items-center justify-center">
-                <motion.div
-                  animate={
-                    prefersReducedMotion
-                      ? undefined
-                      : {
-                          scale: [1, 1.2, 1],
-                          rotate: [0, 10, -10, 0],
-                        }
-                  }
-                  transition={{
-                    duration: 1.3,
-                    repeat: 2,
-                    ease: 'easeInOut',
-                  }}
-                  className="w-12 h-12 rounded-full bg-gradient-to-r from-[#00E5FF] to-[#FF007F] flex items-center justify-center shadow-[0_0_20px_rgba(255,0,127,0.55)] will-change-transform"
-                >
-                  <Zap className="w-6 h-6 text-[#0F0F13] fill-current" />
-                </motion.div>
-              </div>
+                {/* Pulso de energía central Ad Quadratum */}
+                <div className="relative flex items-center justify-center shrink-0">
+                  <GothicFrame
+                    variant="adQuadratum"
+                    fill="var(--accent-cyan)"
+                    stroke="var(--accent-cyan)"
+                    strokeWidth={1.25}
+                    glow="cyan-strong"
+                    className="w-11 h-11 sm:w-12 sm:h-12"
+                    contentClassName="w-full h-full flex items-center justify-center p-[18%]"
+                  >
+                    <Zap className="w-5 h-5 sm:w-6 sm:h-6 text-[#0F0F13] fill-current" />
+                  </GothicFrame>
+                </div>
 
-              {/* Participante 2 (Partner del Straik) */}
-              <div className="flex flex-col items-center gap-2 w-32">
-                <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full p-1 bg-gradient-to-bl from-[#FF007F] to-[#00E5FF] shadow-[0_0_24px_rgba(255,0,127,0.4)]">
-                  <div className="w-full h-full rounded-full bg-[#0F0F13] overflow-hidden flex items-center justify-center">
+                {/* Participante 2 (Partner del Straik) */}
+                <div className="flex flex-col items-center gap-2 flex-1 min-w-0 max-w-[132px]">
+                  <GothicFrame
+                    variant="adQuadratum"
+                    fill="var(--bg-primary)"
+                    stroke="var(--accent-pink)"
+                    strokeWidth={1.5}
+                    glow="pink-soft"
+                    clipContent
+                    className="w-20 h-20 sm:w-28 sm:h-28 shrink-0"
+                    contentClassName="w-full h-full flex items-center justify-center"
+                  >
                     {partnerAvatarUrl ? (
                       <img
                         src={partnerAvatarUrl}
@@ -377,43 +419,49 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <Sparkles className="w-9 h-9 text-[#FF007F]" />
+                      <Sparkles className="w-8 h-8 sm:w-9 sm:h-9 text-[#FF007F]" />
                     )}
-                  </div>
+                  </GothicFrame>
+                  <p className="text-xs font-bold text-white truncate w-full">
+                    {match.partner.full_name}
+                  </p>
+                  <p className="text-[11px] text-[#FF007F] truncate w-full">
+                    {partnerDisciplinesLabel}
+                  </p>
                 </div>
-                <p className="text-xs font-bold text-white truncate w-full">
-                  {match.partner.full_name}
-                </p>
-                <p className="text-[11px] text-[#FF007F] truncate w-full">
-                  {partnerDisciplinesLabel}
-                </p>
               </div>
-            </div>
 
-            {/* BOTONES DE ACCIÓN */}
-            <div className="flex flex-col gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => onStartExperience(match)}
-                className="w-full min-h-[50px] px-6 py-3.5 rounded-full bg-[#00E5FF] text-[#0F0F13] font-extrabold text-sm flex items-center justify-center gap-2.5 shadow-[0_0_30px_rgba(0,229,255,0.6)] hover:opacity-95 transition-opacity cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4 fill-current" />
-                <span>Iniciar experiencia de 5 etapas</span>
-              </button>
+              <GothicDivider accent />
 
-              <button
-                type="button"
-                onClick={onKeepExploring}
-                className="w-full min-h-[46px] px-6 py-3 rounded-full bg-[#0F0F13] border border-[#2A2A35] hover:border-[#00E5FF] text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                <Compass className="w-4 h-4 text-[#00E5FF]" />
-                <span>Seguir explorando</span>
-              </button>
-            </div>
+              {/* BOTONES DE ACCIÓN NAVETA */}
+              <div className="flex flex-col gap-3">
+                <GothicButton
+                  type="button"
+                  variant="primary"
+                  size="lg"
+                  glow="cyan-strong"
+                  fullWidth
+                  onClick={() => onStartExperience(match)}
+                >
+                  <Sparkles className="w-4 h-4 fill-current" />
+                  <span>Iniciar experiencia de 5 etapas</span>
+                </GothicButton>
+
+                <GothicButton
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  fullWidth
+                  onClick={onKeepExploring}
+                >
+                  <Compass className="w-4 h-4 text-[#00E5FF]" />
+                  <span>Seguir explorando</span>
+                </GothicButton>
+              </div>
+            </GothicFrame>
           </motion.div>
         </motion.div>
       )}
     </AnimatePresence>
   );
 };
-

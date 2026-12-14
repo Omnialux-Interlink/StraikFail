@@ -2,6 +2,13 @@ import React, { useState } from 'react';
 import { BrandLogo } from '../BrandLogo';
 import { OfflineIndicator } from '../OfflineIndicator';
 import { SnackbarState } from '../../types/models';
+import { GothicFrame } from '../GothicFrame';
+import {
+  GothicButton,
+  GothicDivider,
+  GothicPanel,
+  GothicSegmentedControl,
+} from '../GothicPrimitives';
 
 export type AuthTab = 'signin' | 'signup' | 'reset';
 export type CookieDecision = 'accepted' | 'rejected';
@@ -61,7 +68,15 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
   return (
     <div className="min-h-screen bg-[#0F0F13] text-white flex flex-col justify-center items-center p-6 relative">
-      <div className="w-full max-w-md bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] p-8 space-y-6">
+      <GothicFrame
+        variant="escociaPanel"
+        fill="var(--bg-surface)"
+        stroke="var(--border-subtle)"
+        strokeWidth={1.25}
+        cornerRadius={14}
+        className="w-full max-w-md"
+        contentClassName="p-7 sm:p-8 space-y-6"
+      >
         <div className="text-center space-y-2">
           <div className="flex justify-center">
             <BrandLogo />
@@ -71,50 +86,45 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </p>
         </div>
 
-        {/* Selector de pestañas: Iniciar sesión | Crear cuenta */}
-        <div className="grid grid-cols-2 p-1 bg-[#0F0F13] rounded-full border border-[#2A2A35]">
-          <button
-            type="button"
-            onClick={() => setAuthTab('signin')}
-            className={`min-h-[40px] rounded-full text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-              authTab === 'signin'
-                ? 'bg-[#00E5FF] text-[#0F0F13]'
-                : 'text-[#8B8B99] hover:text-white'
-            }`}
-          >
-            Iniciar sesión
-          </button>
-          <button
-            type="button"
-            onClick={() => setAuthTab('signup')}
-            className={`min-h-[40px] rounded-full text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-              authTab === 'signup'
-                ? 'bg-[#00E5FF] text-[#0F0F13]'
-                : 'text-[#8B8B99] hover:text-white'
-            }`}
-          >
-            Crear cuenta
-          </button>
-        </div>
+        {/* Selector segmentado concéntrico: Iniciar sesión | Crear cuenta */}
+        <GothicSegmentedControl
+          ariaLabel="Modo de acceso"
+          value={authTab === 'signup' ? 'signup' : 'signin'}
+          onChange={(next) => setAuthTab(next)}
+          className="w-full"
+          options={[
+            { value: 'signin', label: 'Iniciar sesión', accent: 'cyan' },
+            { value: 'signup', label: 'Crear cuenta', accent: 'cyan' },
+          ]}
+        />
 
         {authTab === 'signin' ? (
           /* 1) Iniciar sesión (Email y Contraseña) */
-          <form onSubmit={handleSignInSubmit} className="space-y-5">
+          <form onSubmit={handleSignInSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs text-[#8B8B99] mb-1">
+              <label className="block text-xs text-[#8B8B99] mb-1.5">
                 Correo electrónico
               </label>
-              <input
-                type="email"
-                required
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="tu@correo.com"
-                className="w-full bg-transparent border-0 border-b border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none py-2.5 text-sm text-white transition-colors"
-              />
+              <GothicFrame
+                variant="escociaPanel"
+                fill="var(--bg-primary)"
+                stroke="var(--border-subtle)"
+                cornerRadius={8}
+                className="gothic-field w-full"
+                contentClassName="px-5 py-3"
+              >
+                <input
+                  type="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="tu@correo.com"
+                  className="w-full bg-transparent border-0 focus:outline-none text-sm text-white placeholder-[#8B8B99]"
+                />
+              </GothicFrame>
             </div>
             <div>
-              <div className="flex items-center justify-between mb-1 gap-2">
+              <div className="flex items-center justify-between mb-1.5 gap-2">
                 <label className="block text-xs text-[#8B8B99]">
                   Contraseña
                 </label>
@@ -131,28 +141,39 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   </button>
                 )}
               </div>
-              <input
-                type="password"
-                required
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full bg-transparent border-0 border-b border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none py-2.5 text-sm text-white transition-colors"
-              />
+              <GothicFrame
+                variant="escociaPanel"
+                fill="var(--bg-primary)"
+                stroke="var(--border-subtle)"
+                cornerRadius={8}
+                className="gothic-field w-full"
+                contentClassName="px-5 py-3"
+              >
+                <input
+                  type="password"
+                  required
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full bg-transparent border-0 focus:outline-none text-sm text-white placeholder-[#8B8B99]"
+                />
+              </GothicFrame>
             </div>
-            <button
+            <GothicButton
               type="submit"
+              variant="primary"
+              size="lg"
+              fullWidth
               disabled={authSubmitting}
-              className="w-full min-h-[46px] rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-sm hover:opacity-90 transition-opacity cursor-pointer shadow-[0_0_20px_rgba(0,229,255,0.3)] disabled:opacity-50"
             >
               {authSubmitting ? 'Iniciando sesión...' : 'Iniciar sesión'}
-            </button>
+            </GothicButton>
           </form>
         ) : authTab === 'reset' ? (
           /* 1b) Recuperación de contraseña (Supabase resetPasswordForEmail) */
-          <form onSubmit={handleResetSubmit} className="space-y-5">
+          <form onSubmit={handleResetSubmit} className="space-y-4">
             <div className="space-y-1">
-              <h2 className="text-sm font-bold text-white">
+              <h2 className="font-display text-lg font-bold text-white">
                 Recuperar contraseña
               </h2>
               <p className="text-xs text-[#8B8B99] leading-relaxed">
@@ -160,104 +181,147 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </p>
             </div>
             <div>
-              <label className="block text-xs text-[#8B8B99] mb-1">
+              <label className="block text-xs text-[#8B8B99] mb-1.5">
                 Correo electrónico
               </label>
-              <input
-                type="email"
-                required
-                value={resetEmail}
-                onChange={(e) => setResetEmail(e.target.value)}
-                placeholder="tu@correo.com"
-                className="w-full bg-transparent border-0 border-b border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none py-2.5 text-sm text-white transition-colors"
-              />
+              <GothicFrame
+                variant="escociaPanel"
+                fill="var(--bg-primary)"
+                stroke="var(--border-subtle)"
+                cornerRadius={8}
+                className="gothic-field w-full"
+                contentClassName="px-5 py-3"
+              >
+                <input
+                  type="email"
+                  required
+                  value={resetEmail}
+                  onChange={(e) => setResetEmail(e.target.value)}
+                  placeholder="tu@correo.com"
+                  className="w-full bg-transparent border-0 focus:outline-none text-sm text-white placeholder-[#8B8B99]"
+                />
+              </GothicFrame>
             </div>
             <div className="space-y-2.5">
-              <button
+              <GothicButton
                 type="submit"
+                variant="primary"
+                size="lg"
+                fullWidth
                 disabled={authSubmitting}
-                className="w-full min-h-[46px] rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-sm hover:opacity-90 transition-opacity cursor-pointer shadow-[0_0_20px_rgba(0,229,255,0.3)] disabled:opacity-50"
               >
                 {authSubmitting
                   ? 'Enviando enlace...'
                   : 'Enviar enlace de recuperación'}
-              </button>
-              <button
+              </GothicButton>
+              <GothicButton
                 type="button"
+                variant="tertiary"
+                size="sm"
+                fullWidth
                 disabled={authSubmitting}
                 onClick={() => setAuthTab('signin')}
-                className="w-full min-h-[40px] rounded-full bg-[#0F0F13] border border-[#2A2A35] hover:border-[#00E5FF] text-[#8B8B99] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
               >
                 Volver a iniciar sesión
-              </button>
+              </GothicButton>
             </div>
           </form>
         ) : (
           /* 2) Dar de alta / Crear cuenta (ÚNICAMENTE Nombre, Correo electrónico y Contraseña) */
           <form onSubmit={handleSignUpSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs text-[#8B8B99] mb-1">
+              <label className="block text-xs text-[#8B8B99] mb-1.5">
                 Nombre
               </label>
-              <input
-                type="text"
-                required
-                value={signupName}
-                onChange={(e) => setSignupName(e.target.value)}
-                placeholder="Tu nombre o alias"
-                className="w-full bg-transparent border-0 border-b border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none py-2 text-sm text-white transition-colors"
-              />
+              <GothicFrame
+                variant="escociaPanel"
+                fill="var(--bg-primary)"
+                stroke="var(--border-subtle)"
+                cornerRadius={8}
+                className="gothic-field w-full"
+                contentClassName="px-5 py-3"
+              >
+                <input
+                  type="text"
+                  required
+                  value={signupName}
+                  onChange={(e) => setSignupName(e.target.value)}
+                  placeholder="Tu nombre o alias"
+                  className="w-full bg-transparent border-0 focus:outline-none text-sm text-white placeholder-[#8B8B99]"
+                />
+              </GothicFrame>
             </div>
             <div>
-              <label className="block text-xs text-[#8B8B99] mb-1">
+              <label className="block text-xs text-[#8B8B99] mb-1.5">
                 Correo electrónico
               </label>
-              <input
-                type="email"
-                required
-                value={signupEmail}
-                onChange={(e) => setSignupEmail(e.target.value)}
-                placeholder="tu@correo.com"
-                className="w-full bg-transparent border-0 border-b border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none py-2 text-sm text-white transition-colors"
-              />
+              <GothicFrame
+                variant="escociaPanel"
+                fill="var(--bg-primary)"
+                stroke="var(--border-subtle)"
+                cornerRadius={8}
+                className="gothic-field w-full"
+                contentClassName="px-5 py-3"
+              >
+                <input
+                  type="email"
+                  required
+                  value={signupEmail}
+                  onChange={(e) => setSignupEmail(e.target.value)}
+                  placeholder="tu@correo.com"
+                  className="w-full bg-transparent border-0 focus:outline-none text-sm text-white placeholder-[#8B8B99]"
+                />
+              </GothicFrame>
             </div>
             <div>
-              <label className="block text-xs text-[#8B8B99] mb-1">
+              <label className="block text-xs text-[#8B8B99] mb-1.5">
                 Contraseña
               </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={signupPassword}
-                onChange={(e) => setSignupPassword(e.target.value)}
-                placeholder="Mínimo 6 caracteres"
-                className="w-full bg-transparent border-0 border-b border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none py-2 text-sm text-white transition-colors"
-              />
+              <GothicFrame
+                variant="escociaPanel"
+                fill="var(--bg-primary)"
+                stroke="var(--border-subtle)"
+                cornerRadius={8}
+                className="gothic-field w-full"
+                contentClassName="px-5 py-3"
+              >
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={signupPassword}
+                  onChange={(e) => setSignupPassword(e.target.value)}
+                  placeholder="Mínimo 6 caracteres"
+                  className="w-full bg-transparent border-0 focus:outline-none text-sm text-white placeholder-[#8B8B99]"
+                />
+              </GothicFrame>
             </div>
-            <button
+            <GothicButton
               type="submit"
+              variant="primary"
+              size="lg"
+              fullWidth
               disabled={authSubmitting}
-              className="w-full min-h-[46px] rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-sm hover:opacity-90 transition-opacity cursor-pointer shadow-[0_0_20px_rgba(0,229,255,0.3)] disabled:opacity-50"
             >
               {authSubmitting ? 'Creando cuenta...' : 'Crear cuenta'}
-            </button>
+            </GothicButton>
           </form>
         )}
 
-        <div className="flex items-center gap-3">
-          <div className="h-px flex-1 bg-[#2A2A35]" />
-          <span className="text-xs text-[#8B8B99]">O continúa con</span>
-          <div className="h-px flex-1 bg-[#2A2A35]" />
+        <div className="space-y-3">
+          <GothicDivider />
+          <p className="text-center text-xs text-[#8B8B99]">O continúa con</p>
         </div>
 
         {/* 3) Continuar con Google */}
         <div className="space-y-2.5">
-          <button
+          <GothicButton
             type="button"
+            variant="secondary"
+            size="md"
+            fullWidth
             disabled={authSubmitting}
             onClick={() => void onOAuthLogin('google')}
-            className="w-full min-h-[44px] px-4 py-2.5 rounded-full bg-[#0F0F13] border border-[#2A2A35] hover:border-[#00E5FF] text-white text-xs font-semibold flex items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-50"
           >
             <svg
               className="w-4 h-4 shrink-0"
@@ -282,46 +346,73 @@ export const LoginView: React.FC<LoginViewProps> = ({
               />
             </svg>
             <span>Continuar con Google</span>
-          </button>
+          </GothicButton>
         </div>
-      </div>
+      </GothicFrame>
 
       {/* Banner flotante inferior de Política de Cookies (No bloqueante) */}
       {showCookieBanner && (
         <div className="fixed bottom-4 inset-x-4 z-40 pointer-events-none flex justify-center">
-          <div className="pointer-events-auto max-w-2xl w-full bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] p-4 shadow-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <p className="text-xs text-[#8B8B99] leading-relaxed">
+          <GothicPanel
+            stroke="var(--border-subtle)"
+            className="pointer-events-auto max-w-2xl w-full shadow-2xl"
+            contentClassName="p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+          >
+            <p className="text-xs text-[#8B8B99] leading-relaxed min-w-0">
               <strong className="text-white">Política de Cookies:</strong> Utilizamos almacenamiento local únicamente para mantener tu sesión activa y recordar tus preferencias de privacidad.
             </p>
             <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
-              <button
+              <GothicButton
                 type="button"
+                variant="destructive"
+                size="sm"
                 onClick={() => onCookieDecision('rejected')}
-                className="min-h-[38px] px-4 py-1.5 rounded-full bg-[#0F0F13] border border-[#FF007F] text-[#FF007F] text-xs font-bold hover:bg-[#FF007F] hover:text-white transition-colors cursor-pointer"
               >
                 Rechazar
-              </button>
-              <button
+              </GothicButton>
+              <GothicButton
                 type="button"
+                variant="primary"
+                size="sm"
                 onClick={() => onCookieDecision('accepted')}
-                className="min-h-[38px] px-5 py-1.5 rounded-full bg-[#00E5FF] text-[#0F0F13] text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer"
               >
                 Aceptar
-              </button>
+              </GothicButton>
             </div>
-          </div>
+          </GothicPanel>
         </div>
       )}
 
       {/* SnackBar en pantalla de Login */}
       {snackbar && (
-        <div className="fixed top-6 right-4 z-50 max-w-md bg-[#1A1A24] border border-[#2A2A35] rounded-xl px-4 py-3 shadow-2xl flex items-center gap-3">
-          <div
-            className={`w-2 h-6 rounded-full shrink-0 ${
-              snackbar.type === 'error' ? 'bg-[#FF007F]' : 'bg-[#00E5FF]'
-            }`}
-          />
-          <p className="text-xs font-medium text-white">{snackbar.message}</p>
+        <div className="fixed top-6 right-4 z-[60] max-w-[calc(100vw-2rem)] sm:max-w-md">
+          <GothicPanel
+            stroke={
+              snackbar.type === 'error'
+                ? 'var(--accent-pink)'
+                : 'var(--accent-cyan)'
+            }
+            glow={snackbar.type === 'error' ? 'pink-soft' : 'cyan-soft'}
+            cornerRadius={10}
+            contentClassName="px-5 py-4 flex items-center gap-3"
+          >
+            <GothicFrame
+              variant="adQuadratum"
+              fill={
+                snackbar.type === 'error'
+                  ? 'var(--accent-pink)'
+                  : 'var(--accent-cyan)'
+              }
+              stroke={
+                snackbar.type === 'error'
+                  ? 'var(--accent-pink)'
+                  : 'var(--accent-cyan)'
+              }
+              strokeWidth={1}
+              className="w-3 h-3 shrink-0"
+            />
+            <p className="text-xs font-medium text-white min-w-0 break-words">{snackbar.message}</p>
+          </GothicPanel>
         </div>
       )}
 

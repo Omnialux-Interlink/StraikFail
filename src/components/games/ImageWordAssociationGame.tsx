@@ -36,6 +36,13 @@ import {
   consumeClueWordInPrivateState,
   resolveVisiblePhotos,
 } from '../../lib/imageWordAssociationEngine';
+import { GothicFrame } from '../GothicFrame';
+import {
+  GothicButton,
+  GothicDivider,
+  GothicIconButton,
+  GothicPanel,
+} from '../GothicPrimitives';
 import { MutualForfeitControl } from './MutualForfeitControl';
 
 interface ImageWordAssociationGameProps {
@@ -87,23 +94,37 @@ const HistoricalPhotoCard: React.FC<HistoricalPhotoCardProps> = ({
     setErrored(false);
   }, [photo.id]);
 
+  const cardStroke = isSecretTarget
+    ? 'var(--accent-cyan)'
+    : isSelectedGuess
+      ? 'var(--accent-pink)'
+      : 'var(--border-subtle)';
+
+  const cardGlow = isSecretTarget
+    ? 'cyan-soft'
+    : isSelectedGuess
+      ? 'pink-soft'
+      : 'none';
+
   return (
-    <div
-      className={`group relative rounded-xl overflow-hidden bg-[#0F0F13] border transition-all duration-150 flex flex-col ${
-        isSecretTarget
-          ? 'border-[#00E5FF] ring-2 ring-[#00E5FF]/50 shadow-[0_0_24px_rgba(0,229,255,0.22)]'
-          : isSelectedGuess
-            ? 'border-[#FF007F] ring-2 ring-[#FF007F]/50 shadow-[0_0_24px_rgba(255,0,127,0.25)]'
-            : isInteractive
-              ? 'border-[#2A2A35] hover:border-[#00E5FF]/80'
-              : 'border-[#2A2A35]'
+    <GothicFrame
+      variant="escociaPanel"
+      clipContent
+      fill="var(--bg-primary)"
+      stroke={cardStroke}
+      strokeWidth={isSecretTarget || isSelectedGuess ? 1.75 : 1.25}
+      cornerRadius={10}
+      glow={cardGlow}
+      className={`group relative gothic-transition flex flex-col ${
+        isInteractive ? 'gothic-interactive' : ''
       }`}
+      contentClassName="relative flex flex-col w-full"
     >
       <button
         type="button"
         disabled={!isInteractive}
         onClick={isInteractive ? onSelect : undefined}
-        className={`relative aspect-[4/3] w-full overflow-hidden bg-[#14141C] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00E5FF] ${
+        className={`relative aspect-[4/3] w-full overflow-hidden bg-[#14141C] text-left focus-visible:outline-2 focus-visible:outline-[#00E5FF] ${
           isInteractive ? 'cursor-pointer' : 'cursor-default'
         }`}
         aria-label={
@@ -127,7 +148,7 @@ const HistoricalPhotoCard: React.FC<HistoricalPhotoCardProps> = ({
             referrerPolicy="no-referrer"
             onLoad={() => setLoaded(true)}
             onError={() => setErrored(true)}
-            className={`w-full h-full object-cover transition-transform duration-200 ${
+            className={`w-full h-full object-cover gothic-transition ${
               loaded ? 'opacity-100' : 'opacity-0'
             } ${isInteractive ? 'group-hover:scale-[1.03]' : ''}`}
           />
@@ -144,46 +165,67 @@ const HistoricalPhotoCard: React.FC<HistoricalPhotoCardProps> = ({
         )}
 
         {/* Scrim de contraste medido para legibilidad del pie de fotografía */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent pt-8 pb-2.5 px-3">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/55 to-transparent pt-8 pb-3.5 px-4">
           <p className="text-xs font-bold text-white leading-snug line-clamp-2">
             {photo.title}
           </p>
-          <p className="text-[11px] text-[#D1D1DC]/85 mt-0.5 truncate">
+          <p className="text-[11px] text-[#E5E5F0]/85 mt-0.5 truncate">
             #{slotIndex + 1} · {photo.year} · {photo.category}
           </p>
         </div>
 
         {/* Indicador exclusivo del emisor: fotografía asignada en secreto */}
         {isSecretTarget && (
-          <div className="pointer-events-none absolute top-2 left-2 right-11 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0F0F13]/92 border border-[#00E5FF] text-[#00E5FF] text-[11px] font-bold shadow-lg">
+          <GothicFrame
+            as="span"
+            variant="naveta"
+            fill="rgba(15, 15, 19, 0.92)"
+            stroke="var(--accent-cyan)"
+            strokeWidth={1.25}
+            tip={7}
+            sagita={1.5}
+            className="pointer-events-none absolute top-3.5 left-3.5 max-w-[calc(100%-4.25rem)] text-[#00E5FF]"
+            contentClassName="flex items-center gap-1.5 px-[18px] py-1 text-[11px] font-bold leading-none"
+          >
             <Target className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">Tu foto secreta a señalar</span>
-          </div>
+          </GothicFrame>
         )}
 
         {/* Indicador del adivinador cuando marca una fotografía antes de confirmar */}
         {isSelectedGuess && !isSecretTarget && (
-          <div className="pointer-events-none absolute top-2 left-2 right-11 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0F0F13]/92 border border-[#FF007F] text-[#FF007F] text-[11px] font-bold shadow-lg">
+          <GothicFrame
+            as="span"
+            variant="naveta"
+            fill="var(--accent-pink)"
+            stroke="var(--accent-pink)"
+            strokeWidth={1.25}
+            tip={7}
+            sagita={1.5}
+            className="pointer-events-none absolute top-3.5 left-3.5 max-w-[calc(100%-4.25rem)] text-white"
+            contentClassName="flex items-center gap-1.5 px-[18px] py-1 text-[11px] font-bold leading-none"
+          >
             <Check className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">Seleccionada</span>
-          </div>
+          </GothicFrame>
         )}
       </button>
 
-      {/* Botón discreto de metadatos de autoría y licencia (accesible sin saturar la foto) */}
-      <button
-        type="button"
+      {/* Botón discreto de metadatos de autoría y licencia */}
+      <GothicIconButton
+        size="sm"
+        tone="default"
         onClick={(e) => {
           e.stopPropagation();
           onInspectCredits(photo);
         }}
-        className="absolute top-2 right-2 w-8 h-8 rounded-lg bg-[#0F0F13]/85 border border-[#2A2A35] hover:border-[#00E5FF] text-[#D1D1DC] hover:text-[#00E5FF] flex items-center justify-center transition-colors cursor-pointer"
+        className="absolute top-3.5 right-3.5 z-20"
         title={`Créditos y licencia: ${photo.title}`}
         aria-label={`Ver créditos y licencia de ${photo.title}`}
       >
         <Info className="w-3.5 h-3.5" />
-      </button>
-    </div>
+      </GothicIconButton>
+    </GothicFrame>
   );
 };
 
@@ -310,11 +352,15 @@ export const ImageWordAssociationGame: React.FC<
 
   return (
     <div className="space-y-5">
-      {/* Cabecera limpia de estado de ronda (sin píldoras decorativas) */}
-      <div className="bg-[#0F0F13] border border-[#2A2A35] rounded-2xl p-4 space-y-3">
+      {/* Cabecera limpia de estado de ronda */}
+      <GothicPanel
+        fill="var(--bg-primary)"
+        stroke="var(--border-subtle)"
+        contentClassName="p-6 space-y-3"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="space-y-0.5">
-            <h3 className="text-sm sm:text-base font-bold text-white">
+          <div className="space-y-0.5 min-w-0">
+            <h3 className="font-display text-base sm:text-lg font-bold text-white">
               Ronda {gameState.roundNumber} de {gameState.totalRounds} ·{' '}
               {isClueGiver
                 ? 'Te toca dar la pista'
@@ -332,7 +378,7 @@ export const ImageWordAssociationGame: React.FC<
           </div>
         </div>
 
-        {/* Barra de progreso de 6 rondas */}
+        {/* Barra geométrica de progreso de 6 rondas */}
         <div
           className="grid grid-cols-6 gap-1.5"
           aria-label={`Progreso de rondas: ${gameState.completedRounds.length} de ${gameState.totalRounds}`}
@@ -346,13 +392,13 @@ export const ImageWordAssociationGame: React.FC<
             return (
               <div
                 key={roundNum}
-                className={`h-2 rounded-full transition-colors ${
+                className={`h-2 gothic-transition ${
                   completed
                     ? completed.isHit
                       ? 'bg-[#00E5FF]'
                       : 'bg-[#FF007F]'
                     : isCurrent
-                      ? 'bg-white/60'
+                      ? 'bg-white/65'
                       : 'bg-[#2A2A35]'
                 }`}
                 title={
@@ -364,31 +410,37 @@ export const ImageWordAssociationGame: React.FC<
             );
           })}
         </div>
-      </div>
+      </GothicPanel>
 
       {/* PANEL DE ACCIÓN DEL TURNO ACTUAL */}
       {gameState.turnStep === 'round_summary' && lastCompletedRound ? (
-        <div
-          className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${
+        <GothicPanel
+          fill={
             lastCompletedRound.isHit
-              ? 'bg-[#00E5FF]/8 border-[#00E5FF]/50'
-              : 'bg-[#FF007F]/8 border-[#FF007F]/50'
-          }`}
+              ? 'rgba(0, 229, 255, 0.08)'
+              : 'rgba(255, 0, 127, 0.08)'
+          }
+          stroke={
+            lastCompletedRound.isHit
+              ? 'rgba(0, 229, 255, 0.5)'
+              : 'rgba(255, 0, 127, 0.5)'
+          }
+          contentClassName="p-6 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
               {lastCompletedRound.isHit ? (
                 <CheckCircle2 className="w-5 h-5 text-[#00E5FF] shrink-0" />
               ) : (
                 <XCircle className="w-5 h-5 text-[#FF007F] shrink-0" />
               )}
-              <div>
+              <div className="min-w-0">
                 <h4 className="text-sm font-bold text-white">
                   {lastCompletedRound.isHit
                     ? `¡Acierto en la Ronda ${lastCompletedRound.roundNumber}!`
                     : `Ronda ${lastCompletedRound.roundNumber} resuelta sin coincidencia`}
                 </h4>
-                <p className="text-xs text-[#D1D1DC]">
+                <p className="text-xs text-[#E5E5F0]">
                   Palabra pista:{' '}
                   <strong className="text-white">
                     «{formatAssociationWord(lastCompletedRound.clueWord)}»
@@ -401,28 +453,45 @@ export const ImageWordAssociationGame: React.FC<
               </div>
             </div>
 
-            <button
+            <GothicButton
               type="button"
+              variant="primary"
+              size="md"
               disabled={submitting}
               onClick={handleStartNextRound}
-              className="min-h-[42px] px-5 py-2 rounded-full bg-[#00E5FF] text-[#0F0F13] font-extrabold text-xs flex items-center gap-1.5 cursor-pointer hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 disabled:opacity-50"
+              className="shrink-0"
             >
               <span>
                 Pasar a la Ronda {gameState.roundNumber + 1} (cambian papeles)
               </span>
               <ArrowRight className="w-4 h-4" />
-            </button>
+            </GothicButton>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             {lastTargetPhoto && (
-              <div className="rounded-xl bg-[#0F0F13] border border-[#2A2A35] p-3 flex items-center gap-3">
-                <img
-                  src={lastTargetPhoto.imageUrl}
-                  alt={lastTargetPhoto.alt}
-                  referrerPolicy="no-referrer"
-                  className="w-16 h-12 rounded-lg object-cover shrink-0 bg-[#1A1A24]"
-                />
+              <GothicPanel
+                fill="var(--bg-primary)"
+                stroke="var(--border-subtle)"
+                cornerRadius={8}
+                contentClassName="p-4 flex items-center gap-3"
+              >
+                <GothicFrame
+                  variant="adQuadratum"
+                  clipContent
+                  fill="var(--bg-surface)"
+                  stroke="var(--accent-cyan)"
+                  strokeWidth={1}
+                  className="w-14 h-14 shrink-0"
+                  contentClassName="w-full h-full"
+                >
+                  <img
+                    src={lastTargetPhoto.imageUrl}
+                    alt={lastTargetPhoto.alt}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                </GothicFrame>
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold text-[#00E5FF]">
                     Fotografía señalada
@@ -434,17 +503,32 @@ export const ImageWordAssociationGame: React.FC<
                     {lastTargetPhoto.year} · {lastTargetPhoto.author}
                   </p>
                 </div>
-              </div>
+              </GothicPanel>
             )}
 
             {!lastCompletedRound.isHit && lastGuessedPhoto ? (
-              <div className="rounded-xl bg-[#0F0F13] border border-[#2A2A35] p-3 flex items-center gap-3">
-                <img
-                  src={lastGuessedPhoto.imageUrl}
-                  alt={lastGuessedPhoto.alt}
-                  referrerPolicy="no-referrer"
-                  className="w-16 h-12 rounded-lg object-cover shrink-0 bg-[#1A1A24]"
-                />
+              <GothicPanel
+                fill="var(--bg-primary)"
+                stroke="var(--border-subtle)"
+                cornerRadius={8}
+                contentClassName="p-4 flex items-center gap-3"
+              >
+                <GothicFrame
+                  variant="adQuadratum"
+                  clipContent
+                  fill="var(--bg-surface)"
+                  stroke="var(--accent-pink)"
+                  strokeWidth={1}
+                  className="w-14 h-14 shrink-0"
+                  contentClassName="w-full h-full"
+                >
+                  <img
+                    src={lastGuessedPhoto.imageUrl}
+                    alt={lastGuessedPhoto.alt}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                </GothicFrame>
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold text-[#FF007F]">
                     Fotografía elegida
@@ -456,15 +540,30 @@ export const ImageWordAssociationGame: React.FC<
                     {lastGuessedPhoto.year}
                   </p>
                 </div>
-              </div>
+              </GothicPanel>
             ) : lastReplacementPhoto ? (
-              <div className="rounded-xl bg-[#0F0F13] border border-[#2A2A35] p-3 flex items-center gap-3">
-                <img
-                  src={lastReplacementPhoto.imageUrl}
-                  alt={lastReplacementPhoto.alt}
-                  referrerPolicy="no-referrer"
-                  className="w-16 h-12 rounded-lg object-cover shrink-0 bg-[#1A1A24]"
-                />
+              <GothicPanel
+                fill="var(--bg-primary)"
+                stroke="var(--border-subtle)"
+                cornerRadius={8}
+                contentClassName="p-4 flex items-center gap-3"
+              >
+                <GothicFrame
+                  variant="adQuadratum"
+                  clipContent
+                  fill="var(--bg-surface)"
+                  stroke="var(--border-subtle)"
+                  strokeWidth={1}
+                  className="w-14 h-14 shrink-0"
+                  contentClassName="w-full h-full"
+                >
+                  <img
+                    src={lastReplacementPhoto.imageUrl}
+                    alt={lastReplacementPhoto.alt}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                </GothicFrame>
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold text-[#8B8B99]">
                     Nueva fotografía en mesa (hueco #{lastCompletedRound.replacedSlotIndex + 1})
@@ -476,20 +575,24 @@ export const ImageWordAssociationGame: React.FC<
                     {lastReplacementPhoto.year}
                   </p>
                 </div>
-              </div>
+              </GothicPanel>
             ) : null}
           </div>
-        </div>
+        </GothicPanel>
       ) : gameState.turnStep === 'choose_clue' ? (
         isClueGiver ? (
-          <div className="bg-[#0F0F13] border border-[#00E5FF]/45 rounded-2xl p-4 sm:p-5 space-y-4">
+          <GothicPanel
+            fill="var(--bg-primary)"
+            stroke="rgba(0, 229, 255, 0.45)"
+            contentClassName="p-6 space-y-4"
+          >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0">
                 <div className="flex items-center gap-2 text-xs font-bold text-[#00E5FF]">
                   <Target className="w-4 h-4 shrink-0" />
                   <span>Paso 1 · Elige 1 de tus 3 palabras secretas</span>
                 </div>
-                <p className="text-xs text-[#D1D1DC] leading-relaxed">
+                <p className="text-xs text-[#E5E5F0] leading-relaxed">
                   El sistema te ha asignado en secreto la fotografía resaltada en cian
                   {privateTargetPhoto ? (
                     <>
@@ -507,7 +610,7 @@ export const ImageWordAssociationGame: React.FC<
             </div>
 
             {/* Las 3 palabras secretas del jugador actual (nunca expuestas al compañero) */}
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <div className="flex items-center justify-between text-[11px] text-[#8B8B99]">
                 <span className="flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5 text-[#00E5FF]" />
@@ -521,16 +624,15 @@ export const ImageWordAssociationGame: React.FC<
                 {privateState.currentHand.map((word) => {
                   const active = selectedWord === word;
                   return (
-                    <button
+                    <GothicButton
                       key={word}
                       type="button"
+                      variant={active ? 'primary' : 'secondary'}
+                      size="lg"
+                      fullWidth
                       disabled={submitting}
                       onClick={() => setSelectedWord(word)}
-                      className={`min-h-[48px] px-4 py-3 rounded-xl border text-sm font-bold transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                        active
-                          ? 'bg-[#00E5FF] text-[#0F0F13] border-[#00E5FF] shadow-[0_0_20px_rgba(0,229,255,0.3)]'
-                          : 'bg-[#1A1A24] text-white border-[#2A2A35] hover:border-[#00E5FF]'
-                      }`}
+                      contentClassName="justify-between"
                     >
                       <span className="truncate">
                         {formatAssociationWord(word)}
@@ -540,7 +642,7 @@ export const ImageWordAssociationGame: React.FC<
                       ) : (
                         <Sparkles className="w-3.5 h-3.5 text-[#8B8B99] shrink-0" />
                       )}
-                    </button>
+                    </GothicButton>
                   );
                 })}
               </div>
@@ -550,24 +652,37 @@ export const ImageWordAssociationGame: React.FC<
               <p className="text-[11px] text-[#8B8B99]">
                 Al enviar, {partnerName} verá únicamente la palabra elegida y nunca tus otras 2 palabras ni cuál foto está marcada.
               </p>
-              <button
+              <GothicButton
                 type="button"
+                variant="primary"
+                size="md"
                 disabled={submitting || !selectedWord}
                 onClick={handleConfirmClue}
-                className="min-h-[44px] px-6 py-2.5 rounded-full bg-[#00E5FF] text-[#0F0F13] font-extrabold text-xs flex items-center gap-2 cursor-pointer shadow-[0_0_18px_rgba(0,229,255,0.35)] hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 disabled:opacity-45"
+                className="shrink-0"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Enviar palabra pista</span>
-              </button>
+              </GothicButton>
             </div>
-          </div>
+          </GothicPanel>
         ) : (
-          <div className="bg-[#0F0F13] border border-[#2A2A35] rounded-2xl p-4 sm:p-5 space-y-3">
+          <GothicPanel
+            fill="var(--bg-primary)"
+            stroke="var(--border-subtle)"
+            contentClassName="p-6 space-y-3"
+          >
             <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#1A1A24] border border-[#2A2A35] flex items-center justify-center shrink-0">
+              <GothicFrame
+                variant="adQuadratum"
+                fill="var(--bg-surface)"
+                stroke="var(--border-subtle)"
+                strokeWidth={1.25}
+                className="w-10 h-10 shrink-0"
+                contentClassName="w-full h-full p-[18%] flex items-center justify-center"
+              >
                 <Eye className="w-4 h-4 text-[#00E5FF]" />
-              </div>
-              <div className="space-y-1">
+              </GothicFrame>
+              <div className="space-y-1 min-w-0">
                 <h4 className="text-sm font-bold text-white">
                   Esperando la palabra pista de {partnerName}
                 </h4>
@@ -577,8 +692,10 @@ export const ImageWordAssociationGame: React.FC<
               </div>
             </div>
 
+            <GothicDivider />
+
             {/* Vista privada de tus propias 3 palabras reservadas para tu próximo turno */}
-            <div className="pt-2 border-t border-[#2A2A35] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-[#8B8B99] flex items-center gap-1.5">
                 <Lock className="w-3.5 h-3.5 text-[#00E5FF]" />
                 <span>Tus 3 palabras secretas para tu siguiente turno:</span>
@@ -589,17 +706,21 @@ export const ImageWordAssociationGame: React.FC<
                   .join(' · ')}
               </span>
             </div>
-          </div>
+          </GothicPanel>
         )
       ) : gameState.turnStep === 'guess_photo' ? (
         isGuesser ? (
-          <div className="bg-[#0F0F13] border border-[#FF007F]/50 rounded-2xl p-4 sm:p-5 space-y-3.5">
+          <GothicPanel
+            fill="var(--bg-primary)"
+            stroke="rgba(255, 0, 127, 0.5)"
+            contentClassName="p-6 space-y-3.5"
+          >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0">
                 <p className="text-xs font-semibold text-[#FF007F]">
                   Paso 2 · {partnerName} te envía esta palabra pista:
                 </p>
-                <p className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+                <p className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
                   «{formatAssociationWord(gameState.publishedClueWord || '')}»
                 </p>
                 <p className="text-xs text-[#8B8B99]">
@@ -607,20 +728,27 @@ export const ImageWordAssociationGame: React.FC<
                 </p>
               </div>
 
-              <button
+              <GothicButton
                 type="button"
+                variant="destructive"
+                size="md"
+                glow="pink-strong"
                 disabled={submitting || !selectedPhotoId}
                 onClick={handleConfirmGuess}
-                className="min-h-[44px] px-6 py-2.5 rounded-full bg-[#FF007F] text-white font-extrabold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_20px_rgba(255,0,127,0.35)] hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 disabled:opacity-45"
+                className="shrink-0"
               >
                 <Check className="w-4 h-4" />
                 <span>Confirmar fotografía</span>
-              </button>
+              </GothicButton>
             </div>
-          </div>
+          </GothicPanel>
         ) : (
-          <div className="bg-[#0F0F13] border border-[#00E5FF]/40 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-1">
+          <GothicPanel
+            fill="var(--bg-primary)"
+            stroke="rgba(0, 229, 255, 0.45)"
+            contentClassName="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="space-y-1 min-w-0">
               <p className="text-xs font-bold text-[#00E5FF]">
                 Pista enviada: «
                 {formatAssociationWord(gameState.publishedClueWord || '')}»
@@ -636,11 +764,15 @@ export const ImageWordAssociationGame: React.FC<
             <div className="text-xs font-mono text-[#8B8B99] shrink-0">
               Esperando elección...
             </div>
-          </div>
+          </GothicPanel>
         )
       ) : gameState.turnStep === 'confirm_reveal' ? (
-        <div className="bg-[#0F0F13] border border-[#00E5FF]/45 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1">
+        <GothicPanel
+          fill="var(--bg-primary)"
+          stroke="rgba(0, 229, 255, 0.45)"
+          contentClassName="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="space-y-1 min-w-0">
             <h4 className="text-sm font-bold text-white">
               {isClueGiver
                 ? `${partnerName} ya eligió una fotografía`
@@ -650,15 +782,17 @@ export const ImageWordAssociationGame: React.FC<
               Verificando el objetivo secreto en servidor y actualizando la mesa con una nueva fotografía histórica...
             </p>
           </div>
-          <button
+          <GothicButton
             type="button"
+            variant="primary"
+            size="md"
             disabled={submitting}
             onClick={handleManualResolveRound}
-            className="min-h-[42px] px-5 py-2 rounded-full bg-[#00E5FF] text-[#0F0F13] font-extrabold text-xs cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+            className="shrink-0"
           >
             Revelar resultado ahora
-          </button>
-        </div>
+          </GothicButton>
+        </GothicPanel>
       ) : null}
 
       {/* GALERÍA PRINCIPAL DE 6 FOTOGRAFÍAS HISTÓRICAS VISIBLES */}
@@ -710,7 +844,11 @@ export const ImageWordAssociationGame: React.FC<
 
       {/* HISTORIAL DE RONDAS COMPLETADAS */}
       {gameState.completedRounds.length > 0 && (
-        <div className="bg-[#0F0F13] border border-[#2A2A35] rounded-2xl p-4 space-y-2.5">
+        <GothicPanel
+          fill="var(--bg-primary)"
+          stroke="var(--border-subtle)"
+          contentClassName="p-6 space-y-2.5"
+        >
           <div className="flex items-center justify-between gap-2">
             <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
               <History className="w-3.5 h-3.5 text-[#00E5FF]" />
@@ -743,7 +881,7 @@ export const ImageWordAssociationGame: React.FC<
                       «{formatAssociationWord(round.clueWord)}»
                     </strong>
                     <span className="text-[#8B8B99] hidden sm:inline">→</span>
-                    <span className="text-[#D1D1DC] truncate max-w-[220px] sm:max-w-[300px]">
+                    <span className="text-[#E5E5F0] truncate max-w-[220px] sm:max-w-[300px]">
                       {target?.title || round.targetPhotoId}
                     </span>
                   </div>
@@ -758,7 +896,7 @@ export const ImageWordAssociationGame: React.FC<
               );
             })}
           </div>
-        </div>
+        </GothicPanel>
       )}
 
       {/* PIE CON CONTROL NO BLOQUEANTE Y PRIVACIDAD */}
@@ -784,14 +922,21 @@ export const ImageWordAssociationGame: React.FC<
       {/* MODAL LIGERO DE CRÉDITOS, AUTORÍA Y LICENCIA DE LA FOTOGRAFÍA */}
       {creditsPhoto && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 gothic-modal-backdrop overflow-y-auto flex items-center justify-center p-4"
           onClick={() => setCreditsPhoto(null)}
           role="dialog"
           aria-modal="true"
           aria-label={`Créditos de ${creditsPhoto.title}`}
         >
-          <div
-            className="w-full max-w-lg bg-[#1A1A24] border border-[#2A2A35] rounded-2xl overflow-hidden shadow-2xl"
+          <GothicFrame
+            variant="escociaPanel"
+            clipContent
+            fill="var(--bg-surface)"
+            stroke="var(--border-subtle)"
+            strokeWidth={1.25}
+            cornerRadius={14}
+            className="w-full max-w-lg my-auto shadow-2xl"
+            contentClassName="w-full"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="relative aspect-[16/10] bg-[#0F0F13]">
@@ -801,26 +946,29 @@ export const ImageWordAssociationGame: React.FC<
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-contain bg-[#0F0F13]"
               />
-              <button
-                type="button"
+              <GothicIconButton
+                size="sm"
+                tone="default"
                 onClick={() => setCreditsPhoto(null)}
-                className="absolute top-3 right-3 w-9 h-9 rounded-full bg-[#0F0F13]/90 border border-[#2A2A35] hover:border-[#00E5FF] text-white flex items-center justify-center cursor-pointer"
+                className="absolute top-5 right-5"
                 aria-label="Cerrar ficha de fotografía"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </GothicIconButton>
             </div>
-            <div className="p-5 space-y-3 text-xs">
+            <div className="p-6 space-y-3.5 text-xs">
               <div>
                 <p className="text-[#00E5FF] font-mono text-[11px]">
                   {creditsPhoto.category} · {creditsPhoto.year}
                 </p>
-                <h4 className="text-base font-bold text-white mt-0.5">
+                <h4 className="font-display text-lg font-bold text-white mt-0.5">
                   {creditsPhoto.title}
                 </h4>
               </div>
 
-              <div className="space-y-1.5 text-[#D1D1DC] border-t border-[#2A2A35] pt-3">
+              <GothicDivider />
+
+              <div className="space-y-1.5 text-[#E5E5F0]">
                 <p>
                   <span className="text-[#8B8B99]">Autoría:</span>{' '}
                   {creditsPhoto.author}
@@ -838,7 +986,9 @@ export const ImageWordAssociationGame: React.FC<
                 </p>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-[#2A2A35]">
+              <GothicDivider />
+
+              <div className="flex items-center justify-between gap-2">
                 <a
                   href={creditsPhoto.sourceUrl}
                   target="_blank"
@@ -848,16 +998,17 @@ export const ImageWordAssociationGame: React.FC<
                   <span>Ficha original en Wikimedia Commons</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
-                <button
+                <GothicButton
                   type="button"
+                  variant="secondary"
+                  size="xs"
                   onClick={() => setCreditsPhoto(null)}
-                  className="min-h-[36px] px-4 py-1.5 rounded-full bg-[#0F0F13] border border-[#2A2A35] hover:border-[#00E5FF] text-white font-semibold cursor-pointer"
                 >
                   Cerrar
-                </button>
+                </GothicButton>
               </div>
             </div>
-          </div>
+          </GothicFrame>
         </div>
       )}
     </div>

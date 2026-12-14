@@ -528,6 +528,53 @@ describe('Soporte de Supabase Vault, rotación de claves y verificación de segu
     );
     expect(OPEN_DISCOVERY_SQL).toMatch(/NOTIFY pgrst, 'reload schema';\s*$/i);
   });
+
+  it('purga triggers residuales en public.profiles, crea public.unmatch_straik y limpia swipes mutuos en 20260509', () => {
+    const UNMATCH_MIGRATION_PATH = path.join(
+      ROOT_DIR,
+      'supabase/migrations/20260509_unmatch_reset_and_profile_trigger_cleanup.sql'
+    );
+    expect(fs.existsSync(UNMATCH_MIGRATION_PATH)).toBe(true);
+    const UNMATCH_SQL = fs.readFileSync(UNMATCH_MIGRATION_PATH, 'utf8');
+
+    for (const content of [SCHEMA_SQL, UNMATCH_SQL]) {
+      // Bloque de purga de triggers residuales en public.profiles
+      expect(content).toMatch(
+        /tgrelid\s*=\s*'public\.profiles'::regclass[\s\S]*?NOT tgisinternal/i
+      );
+      expect(content).toMatch(
+        /DROP TRIGGER IF EXISTS %I ON public\.profiles;/i
+      );
+      // Ningún CREATE TRIGGER sobre public.profiles
+      expect(content).not.toMatch(/CREATE\s+TRIGGER\s+\S+[\s\S]{0,120}ON\s+public\.profiles\b/i);
+
+      // RPC public.unmatch_straik(UUID) segura con limpieza de matches y swipes mutuos
+      expect(content).toMatch(
+        /CREATE OR REPLACE FUNCTION public\.unmatch_straik\(\s*p_match_id UUID\s*\)\s*RETURNS VOID/i
+      );
+      expect(content).toMatch(/SET search_path = public, pg_catalog/i);
+      expect(content).toMatch(/Straik no encontrado o no autorizado/i);
+      expect(content).toMatch(
+        /DELETE FROM public\.swipes\s*WHERE\s*\(swiper_id = v_user1 AND swiped_id = v_user2\)\s*OR\s*\(swiper_id = v_user2 AND swiped_id = v_user1\)/i
+      );
+      expect(content).toMatch(
+        /REVOKE ALL ON FUNCTION public\.unmatch_straik\(UUID\) FROM PUBLIC, anon/i
+      );
+      expect(content).toMatch(
+        /GRANT EXECUTE ON FUNCTION public\.unmatch_straik\(UUID\) TO authenticated/i
+      );
+
+      // handle_new_user_block limpia matches y también swipes mutuos
+      expect(content).toMatch(
+        /DELETE FROM public\.swipes\s*WHERE\s*\(swiper_id = NEW\.blocker_id AND swiped_id = NEW\.blocked_id\)\s*OR\s*\(swiper_id = NEW\.blocked_id AND swiped_id = NEW\.blocker_id\)/i
+      );
+      expect(content).toMatch(/NOTIFY pgrst, 'reload schema';\s*$/i);
+    }
+
+    // verify_security.sql verifica autorización de unmatch_straik y limpieza de matches/swipes
+    expect(VERIFY_SECURITY_SQL).toMatch(/public\.unmatch_straik\(/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/tgrelid\s*=\s*'public\.profiles'::regclass/i);
+  });
 });
 
 

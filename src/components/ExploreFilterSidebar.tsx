@@ -8,6 +8,13 @@ import {
 } from 'lucide-react';
 import { DisciplineSelection } from '../types/models';
 import { CategorySelector } from './CategorySelector';
+import {
+  GothicBadge,
+  GothicButton,
+  GothicDivider,
+  GothicIconButton,
+  GothicPanel,
+} from './GothicPrimitives';
 
 interface ExploreFilterSidebarProps {
   selectedDisciplines: DisciplineSelection[];
@@ -35,55 +42,62 @@ export const ExploreFilterSidebar: React.FC<ExploreFilterSidebarProps> = ({
   const sidebarContent = (
     <div className="flex flex-col gap-5">
       {/* Cabecera del panel lateral de filtros */}
-      <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#2A2A35]">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <SlidersHorizontal className="w-4 h-4 text-[#00E5FF] shrink-0" />
-          <h2 className="text-sm font-bold text-white tracking-tight">
+          <h2 className="font-display text-lg font-bold text-white tracking-wide truncate">
             Filtros de Afinidad
           </h2>
           {activeCount > 0 && (
-            <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#00E5FF] text-[#0F0F13]">
+            <GothicBadge tone="cyan-solid" className="font-mono shrink-0">
               {activeCount}
-            </span>
+            </GothicBadge>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {activeCount > 0 && (
-            <button
+            <GothicButton
               type="button"
+              variant="tertiary"
+              size="xs"
               onClick={onClearFilters}
-              className="text-[11px] font-semibold text-[#FF007F] hover:opacity-80 flex items-center gap-1 transition-opacity cursor-pointer"
+              className="text-[#FF007F] hover:text-[#FF007F]"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Limpiar</span>
-            </button>
+            </GothicButton>
           )}
-          <button
-            type="button"
+          <GothicIconButton
+            size="sm"
             onClick={onCloseMobile}
-            className="lg:hidden w-8 h-8 rounded-full bg-[#0F0F13] border border-[#2A2A35] text-[#8B8B99] hover:text-white flex items-center justify-center cursor-pointer"
+            className="lg:hidden"
             aria-label="Cerrar filtros"
           >
             <X className="w-4 h-4" />
-          </button>
+          </GothicIconButton>
         </div>
       </div>
 
+      <GothicDivider />
+
       {/* Aviso claro del modo de descubrimiento activo */}
-      <div
-        className={`rounded-xl px-3.5 py-2.5 border text-xs leading-relaxed flex items-start gap-2.5 ${
+      <GothicPanel
+        fill={
           browseAllUsers
-            ? 'bg-[#FF007F]/10 border-[#FF007F]/45 text-white'
-            : 'bg-[#00E5FF]/10 border-[#00E5FF]/40 text-white'
-        }`}
+            ? 'rgba(255, 0, 127, 0.10)'
+            : 'rgba(0, 229, 255, 0.08)'
+        }
+        stroke={browseAllUsers ? 'var(--accent-pink)' : 'var(--accent-cyan)'}
+        cornerRadius={12}
+        contentClassName="p-5 text-xs leading-relaxed flex items-start gap-2.5"
       >
         {browseAllUsers ? (
           <Globe className="w-4 h-4 text-[#FF007F] shrink-0 mt-0.5" />
         ) : (
           <Sparkles className="w-4 h-4 text-[#00E5FF] shrink-0 mt-0.5" />
         )}
-        <div className="space-y-0.5">
+        <div className="space-y-0.5 min-w-0">
           <p className="font-bold text-white">
             {browseAllUsers
               ? 'Modo activo: Ver a todo el mundo'
@@ -95,23 +109,26 @@ export const ExploreFilterSidebar: React.FC<ExploreFilterSidebarProps> = ({
               : 'Solo aparecen perfiles que encajan con tu "Qué busco" y que también buscan lo que ofreces.'}
           </p>
         </div>
-      </div>
+      </GothicPanel>
 
       {/* Acceso rápido a preferencias guardadas en "Qué busco" */}
       {profileSeekingCount > 0 && onApplyProfileSeeking && (
-        <button
+        <GothicButton
           type="button"
+          variant="surface-cyan"
+          size="sm"
+          fullWidth
           onClick={onApplyProfileSeeking}
-          className="w-full min-h-[38px] px-3 py-2 rounded-xl bg-[#0F0F13] border border-[#00E5FF]/45 hover:border-[#00E5FF] hover:bg-[#00E5FF]/10 text-[#00E5FF] text-xs font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer"
+          contentClassName="justify-between"
         >
           <span className="flex items-center gap-1.5 truncate">
             <Sparkles className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">Usar mi &ldquo;Qué busco&rdquo;</span>
           </span>
-          <span className="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-[#00E5FF]/15 text-[#00E5FF] shrink-0">
+          <span className="font-mono text-[11px] font-bold text-[#00E5FF] shrink-0">
             {profileSeekingCount}
           </span>
-        </button>
+        </GothicButton>
       )}
 
       {/* Selector jerárquico de categorías y disciplinas (Música, Deportes y Cultura y expresión) */}
@@ -128,11 +145,12 @@ export const ExploreFilterSidebar: React.FC<ExploreFilterSidebarProps> = ({
               ? 'Opcional: selecciona disciplinas concretas para filtrar dentro de todos los perfiles disponibles.'
               : 'Filtra dentro de Música, Deportes y Cultura y expresión con su nivel correspondiente.'
           }
-          className="border-[#2A2A35]"
         />
       </div>
 
-      <p className="text-[11px] text-[#8B8B99] leading-relaxed pt-2 border-t border-[#2A2A35]">
+      <GothicDivider />
+
+      <p className="text-[11px] text-[#8B8B99] leading-relaxed">
         {browseAllUsers
           ? activeCount === 0
             ? 'Descubrimiento abierto: exploras todos los perfiles disponibles sin exigir intereses previos en tu perfil.'
@@ -147,23 +165,32 @@ export const ExploreFilterSidebar: React.FC<ExploreFilterSidebarProps> = ({
   return (
     <>
       {/* Sidebar fijo en escritorio (lg+) */}
-      <aside className="hidden lg:block w-80 xl:w-[360px] shrink-0 bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] p-5 self-start max-h-[calc(100vh-5.5rem)] overflow-y-auto">
-        {sidebarContent}
+      <aside className="hidden lg:block sticky top-[4.5rem] w-80 xl:w-[360px] shrink-0 self-start">
+        <GothicPanel contentClassName="p-6 max-h-[calc(100vh-5.5rem)] overflow-y-auto">
+          {sidebarContent}
+        </GothicPanel>
       </aside>
 
       {/* Drawer / Modal lateral en pantallas móviles y tablets (< lg) */}
       {mobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex justify-end">
-          <div className="w-full max-w-sm sm:max-w-md bg-[#1A1A24] border-l border-[#2A2A35] h-full p-5 overflow-y-auto flex flex-col justify-between">
+        <div className="lg:hidden fixed inset-0 z-50 gothic-modal-backdrop flex justify-end p-2 sm:p-4">
+          <GothicPanel
+            stroke="var(--border-subtle)"
+            className="w-full max-w-sm sm:max-w-md h-full"
+            contentClassName="p-6 h-full overflow-y-auto flex flex-col justify-between gap-6"
+          >
             {sidebarContent}
-            <button
+            <GothicButton
               type="button"
+              variant="primary"
+              size="md"
+              fullWidth
               onClick={onCloseMobile}
-              className="mt-6 min-h-[44px] w-full rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-xs cursor-pointer shadow-[0_0_16px_rgba(0,229,255,0.35)] shrink-0"
+              className="shrink-0"
             >
               Ver resultados
-            </button>
-          </div>
+            </GothicButton>
+          </GothicPanel>
         </div>
       )}
     </>

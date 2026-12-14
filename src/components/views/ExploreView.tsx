@@ -17,6 +17,13 @@ import {
   DiscoveryFeedItem,
   SwipeDirection,
 } from '../../types/models';
+import { GothicFrame } from '../GothicFrame';
+import {
+  GothicButton,
+  GothicDivider,
+  GothicPanel,
+  GothicSegmentedControl,
+} from '../GothicPrimitives';
 
 export interface ExploreViewProps {
   hasDiscoveryDisciplines: boolean;
@@ -111,10 +118,21 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
       {!hasDiscoveryDisciplines && !browseAllUsers ? (
         /* Estado Inicial: faltan disciplinas en "Mi perfil" y/o "Qué busco", con acceso directo a "Ver a todo el mundo" */
         <div className="flex-1 flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] p-8 text-center space-y-5">
-            <div className="w-14 h-14 rounded-full bg-[#0F0F13] border border-[#00E5FF] flex items-center justify-center mx-auto">
+          <GothicPanel
+            className="max-w-md w-full"
+            contentClassName="p-8 text-center space-y-5"
+          >
+            <GothicFrame
+              variant="adQuadratum"
+              fill="var(--bg-primary)"
+              stroke="var(--accent-cyan)"
+              strokeWidth={1.25}
+              glow="cyan-soft"
+              className="w-14 h-14 mx-auto"
+              contentClassName="w-full h-full flex items-center justify-center p-[18%]"
+            >
               <Sparkles className="w-6 h-6 text-[#00E5FF]" />
-            </div>
+            </GothicFrame>
             <div className="space-y-2">
               <p className="text-base font-medium text-white leading-relaxed">
                 {missingProfileMessage}
@@ -123,32 +141,48 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                 También puedes explorar libremente sin configurar intereses usando el modo abierto y descubrir a todas las personas disponibles.
               </p>
             </div>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
-              <button
+            <GothicDivider />
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+              <GothicButton
                 type="button"
+                variant="primary"
+                size="md"
                 onClick={() => onChangeBrowseAllUsers(true)}
-                className="w-full sm:w-auto min-h-[46px] px-6 py-3 rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-sm hover:opacity-90 transition-opacity cursor-pointer shadow-[0_0_20px_rgba(0,229,255,0.35)] flex items-center justify-center gap-2"
+                className="w-full sm:w-auto"
               >
                 <Users className="w-4 h-4 shrink-0" />
                 <span>Ver a todo el mundo</span>
-              </button>
-              <button
+              </GothicButton>
+              <GothicButton
                 type="button"
+                variant="secondary"
+                size="md"
                 onClick={onOpenProfileEditor}
-                className="w-full sm:w-auto min-h-[46px] px-6 py-3 rounded-full bg-[#0F0F13] border border-[#2A2A35] hover:border-[#00E5FF] text-white font-bold text-sm transition-colors cursor-pointer"
+                className="w-full sm:w-auto"
               >
                 Configurar mi perfil
-              </button>
+              </GothicButton>
             </div>
-          </div>
+          </GothicPanel>
         </div>
       ) : !hasProfileCity && !isAllSpain ? (
         /* Estado informativo: sin municipio configurado para búsqueda por radio km, pero puede activar "Toda España" */
         <div className="flex-1 flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] p-8 text-center space-y-5">
-            <div className="w-14 h-14 rounded-full bg-[#0F0F13] border border-[#00E5FF] flex items-center justify-center mx-auto">
+          <GothicPanel
+            className="max-w-md w-full"
+            contentClassName="p-8 text-center space-y-5"
+          >
+            <GothicFrame
+              variant="adQuadratum"
+              fill="var(--bg-primary)"
+              stroke="var(--accent-cyan)"
+              strokeWidth={1.25}
+              glow="cyan-soft"
+              className="w-14 h-14 mx-auto"
+              contentClassName="w-full h-full flex items-center justify-center p-[18%]"
+            >
               <MapPin className="w-6 h-6 text-[#00E5FF]" />
-            </div>
+            </GothicFrame>
             <div className="space-y-2">
               <p className="text-base font-semibold text-white leading-relaxed">
                 Para filtrar por distancia en kilómetros necesitas elegir tu municipio en tu perfil.
@@ -157,23 +191,28 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                 Si prefieres explorar ya sin configurar ubicación, puedes activar el modo nacional &ldquo;Toda España&rdquo;.
               </p>
             </div>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
-              <button
+            <GothicDivider />
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+              <GothicButton
                 type="button"
+                variant="primary"
+                size="md"
                 onClick={onOpenProfileEditor}
-                className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-xs hover:opacity-90 transition-opacity cursor-pointer shadow-[0_0_18px_rgba(0,229,255,0.35)]"
+                className="w-full sm:w-auto"
               >
                 Elegir mi municipio
-              </button>
-              <button
+              </GothicButton>
+              <GothicButton
                 type="button"
+                variant="surface-cyan"
+                size="md"
                 onClick={onEnableAllSpain}
-                className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-full bg-[#0F0F13] border border-[#00E5FF] text-[#00E5FF] font-bold text-xs hover:bg-[#00E5FF] hover:text-[#0F0F13] transition-colors cursor-pointer"
+                className="w-full sm:w-auto"
               >
                 Explorar toda España
-              </button>
+              </GothicButton>
             </div>
-          </div>
+          </GothicPanel>
         </div>
       ) : (
         <div className="flex-1 flex flex-col lg:flex-row items-center lg:items-start justify-center p-4 md:p-6 max-w-6xl mx-auto w-full gap-6">
@@ -190,47 +229,48 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
           />
 
           {/* Columna principal de descubrimiento */}
-          <div className="flex-1 flex flex-col items-center justify-between w-full max-w-2xl gap-4 self-stretch">
-            {/* Barra superior: selector de modo (Compatibles / Todo el mundo) + radio máximo + Toda España + Filtros móvil */}
-            <div className="w-full bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] px-5 py-3.5 flex flex-col gap-3">
-              {/* Selector segmentado de modo de descubrimiento accesible en móvil y escritorio */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#2A2A35]">
+          <div className="flex-1 min-w-0 flex flex-col items-center justify-between w-full max-w-2xl gap-4 self-stretch">
+            {/* Barra superior: selector de modo concéntrico + radio máximo + Toda España + Filtros móvil */}
+            <GothicPanel
+              className="w-full"
+              contentClassName="p-6 flex flex-col gap-3.5"
+            >
+              {/* Selector segmentado concéntrico (p = 3.5px) de modo de descubrimiento */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8B8B99]">
                   Modo de descubrimiento
                 </span>
-                <div
-                  role="group"
-                  aria-label="Modo de descubrimiento"
-                  className="inline-flex items-center p-1 rounded-full bg-[#0F0F13] border border-[#2A2A35]"
-                >
-                  <button
-                    type="button"
-                    aria-pressed={!browseAllUsers}
-                    onClick={() => onChangeBrowseAllUsers(false)}
-                    className={`min-h-[32px] px-3.5 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                      !browseAllUsers
-                        ? 'bg-[#00E5FF] text-[#0F0F13] shadow-[0_0_12px_rgba(0,229,255,0.35)]'
-                        : 'text-[#8B8B99] hover:text-white'
-                    }`}
-                  >
-                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                    <span>Compatibles</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={browseAllUsers}
-                    onClick={() => onChangeBrowseAllUsers(true)}
-                    className={`min-h-[32px] px-3.5 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                      browseAllUsers
-                        ? 'bg-[#FF007F] text-white shadow-[0_0_12px_rgba(255,0,127,0.4)]'
-                        : 'text-[#8B8B99] hover:text-white'
-                    }`}
-                  >
-                    <Globe className="w-3.5 h-3.5 shrink-0" />
-                    <span>Todo el mundo</span>
-                  </button>
-                </div>
+                <GothicSegmentedControl
+                  ariaLabel="Modo de descubrimiento"
+                  value={browseAllUsers ? 'all' : 'compatible'}
+                  onChange={(next) => onChangeBrowseAllUsers(next === 'all')}
+                  className="w-full sm:w-auto"
+                  options={[
+                    {
+                      value: 'compatible',
+                      accent: 'cyan',
+                      label: (
+                        <>
+                          <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                          <span>Compatibles</span>
+                        </>
+                      ),
+                    },
+                    {
+                      value: 'all',
+                      accent: 'pink',
+                      label: (
+                        <>
+                          <Globe className="w-3.5 h-3.5 shrink-0" />
+                          <span>Todo el mundo</span>
+                        </>
+                      ),
+                    },
+                  ]}
+                />
               </div>
+
+              <GothicDivider />
 
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="flex items-center justify-between md:justify-start gap-2.5">
@@ -248,7 +288,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
 
                 <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 flex-1 justify-end">
                   <div
-                    className={`flex items-center gap-2.5 flex-1 min-w-[160px] transition-opacity ${
+                    className={`flex items-center gap-2.5 flex-1 min-w-[160px] gothic-transition transition-opacity ${
                       isAllSpain ? 'opacity-40' : 'opacity-100'
                     }`}
                   >
@@ -274,42 +314,42 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    {/* Botón Pill "Toda España" */}
-                    <button
+                    {/* Botón Naveta "Toda España" */}
+                    <GothicButton
                       type="button"
+                      variant={isAllSpain ? 'primary' : 'secondary'}
+                      size="sm"
                       onClick={onToggleAllSpain}
-                      className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                        isAllSpain
-                          ? 'bg-[#00E5FF] text-[#0F0F13] border-[#00E5FF] shadow-[0_0_16px_rgba(0,229,255,0.45)]'
-                          : 'bg-[#0F0F13] text-white border-[#2A2A35] hover:border-[#00E5FF]'
-                      }`}
+                      className="shrink-0"
                     >
                       Toda España
-                    </button>
+                    </GothicButton>
 
                     {/* Botón para abrir el panel lateral de filtros en pantallas móviles/tablets (< lg) */}
-                    <button
+                    <GothicButton
                       type="button"
-                      onClick={() => onSetMobileFiltersOpen(true)}
-                      className={`lg:hidden min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                      variant={
                         activeDiscoveryFilterCount > 0
-                          ? 'bg-[#00E5FF]/15 text-[#00E5FF] border-[#00E5FF] shadow-[0_0_14px_rgba(0,229,255,0.28)]'
-                          : 'bg-[#0F0F13] text-white border-[#2A2A35] hover:border-[#00E5FF]'
-                      }`}
+                          ? 'surface-cyan'
+                          : 'secondary'
+                      }
+                      size="sm"
+                      onClick={() => onSetMobileFiltersOpen(true)}
+                      className="lg:hidden shrink-0"
                       aria-label="Abrir filtros de disciplinas y nivel"
                     >
                       <SlidersHorizontal className="w-3.5 h-3.5 text-[#00E5FF]" />
                       <span>Filtros</span>
                       {activeDiscoveryFilterCount > 0 && (
-                        <span className="font-mono text-[11px] font-bold px-1.5 py-0.2 rounded-full bg-[#00E5FF] text-[#0F0F13]">
-                          {activeDiscoveryFilterCount}
+                        <span className="font-mono text-[11px] font-bold text-[#00E5FF]">
+                          ({activeDiscoveryFilterCount})
                         </span>
                       )}
-                    </button>
+                    </GothicButton>
                   </div>
                 </div>
               </div>
-            </div>
+            </GothicPanel>
 
             {loadingFeed ? (
               <div className="flex-1 flex items-center justify-center min-h-[420px]">
@@ -317,65 +357,73 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
               </div>
             ) : discoveryFeed.length === 0 ? (
               <div className="flex-1 flex items-center justify-center w-full min-h-[420px]">
-                <div className="max-w-md w-full bg-[#1A1A24] border border-[#2A2A35] rounded-[16px] p-8 text-center space-y-4">
-                  <p className="text-base font-semibold text-white">
+                <GothicPanel
+                  className="max-w-md w-full"
+                  contentClassName="p-8 text-center space-y-4"
+                >
+                  <p className="font-display text-xl font-bold text-white">
                     {emptyFeedTitle}
                   </p>
                   <p className="text-xs text-[#8B8B99]">{emptyFeedSubtitle}</p>
-                  <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  <GothicDivider />
+                  <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
                     {activeDiscoveryFilterCount > 0 && (
-                      <button
+                      <GothicButton
                         type="button"
+                        variant="destructive"
+                        size="sm"
                         onClick={onClearDiscoveryFilters}
-                        className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#0F0F13] border border-[#FF007F] text-[#FF007F] font-bold text-xs cursor-pointer hover:bg-[#FF007F] hover:text-white transition-colors"
                       >
                         Limpiar filtros ({activeDiscoveryFilterCount})
-                      </button>
+                      </GothicButton>
                     )}
                     {!browseAllUsers && (
-                      <button
+                      <GothicButton
                         type="button"
+                        variant="surface-pink"
+                        size="sm"
                         onClick={() => onChangeBrowseAllUsers(true)}
-                        className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#0F0F13] border border-[#FF007F] text-[#FF007F] font-bold text-xs cursor-pointer hover:bg-[#FF007F] hover:text-white transition-colors"
                       >
                         Ver a todo el mundo
-                      </button>
+                      </GothicButton>
                     )}
                     {!isAllSpain && (
-                      <button
+                      <GothicButton
                         type="button"
+                        variant="surface-cyan"
+                        size="sm"
                         onClick={onEnableAllSpain}
-                        className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#0F0F13] border border-[#00E5FF] text-[#00E5FF] font-bold text-xs cursor-pointer"
                       >
                         Activar Toda España
-                      </button>
+                      </GothicButton>
                     )}
-                    <button
+                    <GothicButton
                       type="button"
+                      variant="primary"
+                      size="sm"
                       onClick={onRefreshFeed}
-                      className="min-h-[44px] px-6 py-2.5 rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-xs flex items-center gap-2 cursor-pointer"
                     >
                       <RefreshCw className="w-4 h-4" />
                       <span>Actualizar búsqueda</span>
-                    </button>
+                    </GothicButton>
                   </div>
-                </div>
+                </GothicPanel>
               </div>
             ) : (
               <>
-                {/* Pila de tarjetas deslizables con animación de entrada suave (fade-in + desplazamiento hacia arriba) */}
-                <div className="relative w-full max-w-[440px] h-[540px] md:h-[580px] flex items-center justify-center">
+                {/* Pila de tarjetas deslizables con entrada seca gótica */}
+                <div className="relative w-full max-w-[440px] h-[540px] md:h-[580px] flex items-center justify-center overflow-visible">
                   {discoveryFeed[1] && (
                     <div
                       key={`preview-${discoveryFeed[1].id}`}
-                      className="absolute inset-0 scale-[0.95] translate-y-3 opacity-45 pointer-events-none transition-all duration-300 ease-out"
+                      className="absolute inset-0 translate-y-3 opacity-40 pointer-events-none gothic-transition"
                     >
                       <SwipeCard profile={discoveryFeed[1]} isPreview />
                     </div>
                   )}
                   <div
                     key={discoveryFeed[0].id}
-                    className="relative w-full h-full z-10 animate-card-enter"
+                    className="relative w-full h-full z-10 animate-card-enter overflow-visible"
                   >
                     <SwipeCard
                       profile={discoveryFeed[0]}
@@ -384,25 +432,29 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
                   </div>
                 </div>
 
-                {/* Botones de acción Pill (Pass con resplandor #FF007F y Like con resplandor #00E5FF) */}
-                <div className="flex items-center justify-center gap-6 pb-2">
-                  <button
+                {/* Botones de acción Naveta: Pass (#FF007F + #FFFFFF) y Like (#00E5FF + #0F0F13) */}
+                <div className="flex items-center justify-center gap-6 py-2 overflow-visible">
+                  <GothicButton
                     type="button"
+                    variant="destructive"
+                    size="lg"
+                    glow="pink-strong"
                     onClick={() => onSwipe(discoveryFeed[0], 'pass')}
-                    className="min-h-[48px] px-8 py-3 rounded-full bg-[#1A1A24] border border-[#FF007F] text-white font-bold text-sm flex items-center gap-2.5 shadow-[0_0_20px_rgba(255,0,127,0.32)] hover:bg-[#FF007F] transition-colors cursor-pointer"
                   >
-                    <X className="w-5 h-5 text-[#FF007F]" />
+                    <X className="w-5 h-5 text-white" />
                     <span>Pass</span>
-                  </button>
+                  </GothicButton>
 
-                  <button
+                  <GothicButton
                     type="button"
+                    variant="primary"
+                    size="lg"
+                    glow="cyan-strong"
                     onClick={() => onSwipe(discoveryFeed[0], 'like')}
-                    className="min-h-[48px] px-8 py-3 rounded-full bg-[#00E5FF] border border-[#00E5FF] text-[#0F0F13] font-bold text-sm flex items-center gap-2.5 shadow-[0_0_22px_rgba(0,229,255,0.42)] hover:opacity-95 transition-opacity cursor-pointer"
                   >
                     <Heart className="w-5 h-5 fill-current" />
                     <span>Like</span>
-                  </button>
+                  </GothicButton>
                 </div>
               </>
             )}

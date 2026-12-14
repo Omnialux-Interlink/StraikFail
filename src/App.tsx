@@ -37,6 +37,12 @@ import { LoginView } from './components/views/LoginView';
 import { ExploreView } from './components/views/ExploreView';
 import { MatchesView } from './components/views/MatchesView';
 import { ProfileEditorView } from './components/views/ProfileEditorView';
+import { GothicFrame } from './components/GothicFrame';
+import {
+  GothicButton,
+  GothicDivider,
+  GothicPanel,
+} from './components/GothicPrimitives';
 
 type MainSection = 'explore' | 'matches' | 'profile';
 
@@ -98,6 +104,9 @@ export default function App() {
     (blockedId: string, targetMatchId: string) => void
   >(() => {});
   const onRealtimeUserBlockedRef = useRef<(otherId: string) => void>(() => {});
+  const onUnmatchSuccessRef = useRef<(partnerId: string | null) => void>(
+    () => {}
+  );
 
   const showSnackbar = useCallback(
     (message: string, type: 'info' | 'error' = 'info') => {
@@ -229,10 +238,14 @@ export default function App() {
   const matchesState = useMatchesAndPresence({
     currentUserId: auth.currentUserId,
     blockedUserIdsRef: discovery.blockedUserIdsRef,
+    swipedIdsRef: discovery.swipedIdsRef,
     fetchBidirectionalBlockedIds: discovery.fetchBidirectionalBlockedIds,
     onShowSnackbar: showSnackbar,
     onRealtimeUserBlocked: useCallback((otherId: string) => {
       onRealtimeUserBlockedRef.current(otherId);
+    }, []),
+    onUnmatchSuccess: useCallback((partnerId: string | null) => {
+      onUnmatchSuccessRef.current(partnerId);
     }, []),
   });
 
@@ -250,6 +263,14 @@ export default function App() {
     setInspectedPartnerProfile((prev) =>
       prev?.id === otherId ? null : prev
     );
+  };
+  onUnmatchSuccessRef.current = (partnerId: string | null) => {
+    discovery.handlePartnerUnmatched(partnerId);
+    if (partnerId) {
+      setInspectedPartnerProfile((prev) =>
+        prev?.id === partnerId ? null : prev
+      );
+    }
   };
   resetDownstreamSessionRef.current = () => {
     partnerProfileReqSeqRef.current += 1;
@@ -420,7 +441,7 @@ export default function App() {
       <header
         className={`${
           isMobileExperienceActive ? 'hidden md:flex' : 'flex'
-        } sticky top-0 z-30 h-14 px-6 bg-[#0F0F13]/95 backdrop-blur-md border-b border-[#2A2A35] items-center justify-between gap-8 shrink-0`}
+        } sticky top-0 z-30 h-14 px-4 sm:px-6 bg-[#0F0F13]/95 backdrop-blur-md border-b border-[#2A2A35] items-center justify-between gap-4 lg:gap-8 shrink-0`}
       >
         <button
           type="button"
@@ -430,7 +451,7 @@ export default function App() {
           <BrandLogo />
         </button>
 
-        <nav className="hidden md:flex items-center gap-8 text-sm font-medium">
+        <nav className="hidden md:flex items-center gap-5 lg:gap-8 text-sm font-medium">
           <button
             type="button"
             onClick={() => setActiveSection('explore')}
@@ -471,14 +492,16 @@ export default function App() {
 
         <div className="flex items-center gap-2.5 shrink-0">
           <PWAInstallButton />
-          <button
+          <GothicButton
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={auth.handleSignOut}
-            className="min-h-[38px] px-4 py-1.5 rounded-full bg-[#1A1A24] border border-[#2A2A35] hover:border-[#00E5FF] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="shrink-0"
           >
             <LogOut className="w-3.5 h-3.5 text-[#00E5FF]" />
             <span>Cerrar Sesión</span>
-          </button>
+          </GothicButton>
         </div>
       </header>
 
@@ -639,13 +662,16 @@ export default function App() {
         <div className="flex-1 min-h-0">
           <SwipeCard profile={profileEditor.previewProfileItem} isPreview />
         </div>
-        <button
+        <GothicButton
           type="button"
+          variant="primary"
+          size="md"
+          fullWidth
           onClick={() => setIsPreviewModalOpen(false)}
-          className="min-h-[44px] w-full rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-sm cursor-pointer shrink-0"
+          className="shrink-0"
         >
           Cerrar vista previa
-        </button>
+        </GothicButton>
       </ModalDialog>
 
       {/* MODAL PARA VER EL PERFIL DEL USUARIO DESDE UN STRAIK (SOLO LECTURA) */}
@@ -663,13 +689,16 @@ export default function App() {
             <div className="flex-1 min-h-0">
               <SwipeCard profile={inspectedPartnerProfile} isPreview />
             </div>
-            <button
+            <GothicButton
               type="button"
+              variant="primary"
+              size="md"
+              fullWidth
               onClick={() => setInspectedPartnerProfile(null)}
-              className="min-h-[44px] w-full rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-sm cursor-pointer shrink-0"
+              className="shrink-0"
             >
               Cerrar perfil
-            </button>
+            </GothicButton>
           </>
         )}
       </ModalDialog>
@@ -697,15 +726,26 @@ export default function App() {
         contentClassName="w-full max-w-md"
       >
         {discovery.matchToBlock && (
-          <div className="w-full bg-[#1A1A24] border border-red-500/60 rounded-[16px] p-6 space-y-4 shadow-2xl">
+          <GothicPanel
+            stroke="var(--status-danger-border)"
+            className="w-full shadow-2xl"
+            contentClassName="p-6 space-y-4"
+          >
             <div className="flex items-center gap-3 text-red-400">
-              <div className="w-10 h-10 rounded-full bg-red-500/10 border border-red-500/30 flex items-center justify-center shrink-0">
+              <GothicFrame
+                variant="adQuadratum"
+                fill="rgba(220, 38, 38, 0.14)"
+                stroke="var(--status-danger-border)"
+                strokeWidth={1.25}
+                className="w-10 h-10 shrink-0"
+                contentClassName="w-full h-full flex items-center justify-center p-[18%]"
+              >
                 <Ban className="w-5 h-5 text-red-400" />
-              </div>
-              <div>
+              </GothicFrame>
+              <div className="min-w-0">
                 <h3
                   id="block-user-modal-title"
-                  className="text-base font-bold text-white"
+                  className="font-display text-lg font-bold text-white leading-snug break-words"
                 >
                   ¿Bloquear a {discovery.matchToBlock.partner.full_name}?
                 </h3>
@@ -714,23 +754,26 @@ export default function App() {
                 </p>
               </div>
             </div>
+            <GothicDivider />
             <p className="text-xs text-[#8B8B99] leading-relaxed">
               Al confirmar el bloqueo, se cerrará e interrumpirá inmediatamente esta experiencia compartida, se eliminará el Straik y ninguno de los dos volverá a aparecer en la sección Explorar ni en la lista de Straiks.
             </p>
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+              <GothicButton
                 type="button"
+                variant="secondary"
+                size="sm"
                 disabled={discovery.blockingUser}
                 onClick={() => discovery.setMatchToBlock(null)}
-                className="min-h-[42px] px-5 py-2 rounded-full bg-[#0F0F13] border border-[#2A2A35] hover:border-[#8B8B99] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
               >
                 Cancelar
-              </button>
-              <button
+              </GothicButton>
+              <GothicButton
                 type="button"
+                variant="danger"
+                size="sm"
                 disabled={discovery.blockingUser}
                 onClick={discovery.handleConfirmBlockUser}
-                className="min-h-[42px] px-5 py-2 rounded-full bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer shadow-[0_0_16px_rgba(220,38,38,0.4)] disabled:opacity-50"
               >
                 <Ban className="w-3.5 h-3.5 shrink-0" />
                 <span>
@@ -738,9 +781,9 @@ export default function App() {
                     ? 'Bloqueando...'
                     : 'Confirmar bloqueo'}
                 </span>
-              </button>
+              </GothicButton>
             </div>
-          </div>
+          </GothicPanel>
         )}
       </ModalDialog>
 
@@ -753,14 +796,18 @@ export default function App() {
         closeOnBackdropClick={false}
         contentClassName="w-full max-w-md"
       >
-        <form
+        <GothicPanel
+          as="form"
+          stroke="var(--accent-cyan)"
+          glow="cyan-soft"
           onSubmit={auth.handleCompletePasswordRecovery}
-          className="w-full bg-[#1A1A24] border border-[#00E5FF]/60 rounded-[16px] p-6 space-y-4 shadow-2xl"
+          className="w-full shadow-2xl"
+          contentClassName="p-6 space-y-4"
         >
           <div className="space-y-1">
             <h3
               id="password-recovery-modal-title"
-              className="text-base font-bold text-white"
+              className="font-display text-lg font-bold text-white"
             >
               Restablecer contraseña
             </h3>
@@ -768,54 +815,75 @@ export default function App() {
               Introduce tu nueva contraseña para completar la recuperación de tu cuenta.
             </p>
           </div>
+          <GothicDivider />
           <div className="space-y-3">
             <div>
-              <label className="block text-xs text-[#8B8B99] mb-1">
+              <label className="block text-xs text-[#8B8B99] mb-1.5">
                 Nueva contraseña
               </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={auth.newPassword}
-                onChange={(e) => auth.setNewPassword(e.target.value)}
-                placeholder="Mínimo 6 caracteres"
-                className="w-full bg-transparent border-0 border-b border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none py-2 text-sm text-white transition-colors"
-              />
+              <GothicFrame
+                variant="escociaPanel"
+                fill="var(--bg-primary)"
+                stroke="var(--border-subtle)"
+                cornerRadius={8}
+                className="gothic-field w-full"
+                contentClassName="px-5 py-3"
+              >
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={auth.newPassword}
+                  onChange={(e) => auth.setNewPassword(e.target.value)}
+                  placeholder="Mínimo 6 caracteres"
+                  className="w-full bg-transparent border-0 focus:outline-none text-sm text-white placeholder-[#8B8B99]"
+                />
+              </GothicFrame>
             </div>
             <div>
-              <label className="block text-xs text-[#8B8B99] mb-1">
+              <label className="block text-xs text-[#8B8B99] mb-1.5">
                 Confirmar contraseña
               </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={auth.confirmNewPassword}
-                onChange={(e) => auth.setConfirmNewPassword(e.target.value)}
-                placeholder="Repite la nueva contraseña"
-                className="w-full bg-transparent border-0 border-b border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none py-2 text-sm text-white transition-colors"
-              />
+              <GothicFrame
+                variant="escociaPanel"
+                fill="var(--bg-primary)"
+                stroke="var(--border-subtle)"
+                cornerRadius={8}
+                className="gothic-field w-full"
+                contentClassName="px-5 py-3"
+              >
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={auth.confirmNewPassword}
+                  onChange={(e) => auth.setConfirmNewPassword(e.target.value)}
+                  placeholder="Repite la nueva contraseña"
+                  className="w-full bg-transparent border-0 focus:outline-none text-sm text-white placeholder-[#8B8B99]"
+                />
+              </GothicFrame>
             </div>
           </div>
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <button
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+            <GothicButton
               type="button"
+              variant="secondary"
+              size="sm"
               disabled={auth.updatingPassword}
               onClick={auth.handleClosePasswordRecovery}
-              className="min-h-[42px] px-5 py-2 rounded-full bg-[#0F0F13] border border-[#2A2A35] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
             >
               Cancelar
-            </button>
-            <button
+            </GothicButton>
+            <GothicButton
               type="submit"
+              variant="primary"
+              size="sm"
               disabled={auth.updatingPassword}
-              className="min-h-[42px] px-5 py-2 rounded-full bg-[#00E5FF] text-[#0F0F13] text-xs font-bold cursor-pointer shadow-[0_0_16px_rgba(0,229,255,0.35)] disabled:opacity-50"
             >
               {auth.updatingPassword ? 'Guardando...' : 'Actualizar contraseña'}
-            </button>
+            </GothicButton>
           </div>
-        </form>
+        </GothicPanel>
       </ModalDialog>
 
       {/* MODAL DE CONFIRMACIÓN PARA ELIMINAR CUENTA DEFINITIVAMENTE */}
@@ -827,49 +895,86 @@ export default function App() {
         closeOnBackdropClick={false}
         contentClassName="w-full max-w-md"
       >
-        <div className="w-full bg-[#1A1A24] border border-[#FF007F] rounded-[16px] p-6 space-y-4">
-          <div className="flex items-center gap-3 text-[#FF007F]">
-            <AlertTriangle className="w-6 h-6 shrink-0" />
+        <GothicPanel
+          stroke="var(--status-danger-border)"
+          className="w-full shadow-2xl"
+          contentClassName="p-6 space-y-4"
+        >
+          <div className="flex items-center gap-3 text-red-400">
+            <GothicFrame
+              variant="adQuadratum"
+              fill="rgba(220, 38, 38, 0.14)"
+              stroke="var(--status-danger-border)"
+              strokeWidth={1.25}
+              className="w-10 h-10 shrink-0"
+              contentClassName="w-full h-full flex items-center justify-center p-[18%]"
+            >
+              <AlertTriangle className="w-5 h-5 text-red-400 shrink-0" />
+            </GothicFrame>
             <h3
               id="delete-account-modal-title"
-              className="text-base font-bold text-white"
+              className="font-display text-lg font-bold text-white min-w-0 leading-snug"
             >
               ¿Eliminar mi cuenta definitivamente?
             </h3>
           </div>
+          <GothicDivider />
           <p className="text-xs text-[#8B8B99] leading-relaxed">
             Esta acción eliminará permanentemente tu cuenta, perfil, archivos multimedia, swipes, Straiks y experiencias compartidas. No se puede deshacer.
           </p>
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <button
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+            <GothicButton
               type="button"
+              variant="secondary"
+              size="sm"
               disabled={auth.deletingAccount}
               onClick={() => auth.setIsDeleteAccountModalOpen(false)}
-              className="min-h-[42px] px-5 py-2 rounded-full bg-[#0F0F13] border border-[#2A2A35] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
             >
               Cancelar
-            </button>
-            <button
+            </GothicButton>
+            <GothicButton
               type="button"
+              variant="danger"
+              size="sm"
               disabled={auth.deletingAccount}
               onClick={auth.handleDeleteOwnAccount}
-              className="min-h-[42px] px-5 py-2 rounded-full bg-[#FF007F] text-white text-xs font-bold cursor-pointer shadow-[0_0_16px_rgba(255,0,127,0.4)] disabled:opacity-50"
             >
               {auth.deletingAccount ? 'Eliminando...' : 'Sí, eliminar cuenta'}
-            </button>
+            </GothicButton>
           </div>
-        </div>
+        </GothicPanel>
       </ModalDialog>
 
       {/* SNACKBAR FLOTANTE */}
       {snackbar && (
-        <div className="fixed top-16 right-4 z-50 max-w-md bg-[#1A1A24] border border-[#2A2A35] rounded-xl px-4 py-3 shadow-2xl flex items-center gap-3">
-          <div
-            className={`w-2 h-6 rounded-full shrink-0 ${
-              snackbar.type === 'error' ? 'bg-[#FF007F]' : 'bg-[#00E5FF]'
-            }`}
-          />
-          <p className="text-xs font-medium text-white">{snackbar.message}</p>
+        <div className="fixed top-16 right-4 z-[60] max-w-[calc(100vw-2rem)] sm:max-w-md">
+          <GothicPanel
+            stroke={
+              snackbar.type === 'error'
+                ? 'var(--accent-pink)'
+                : 'var(--accent-cyan)'
+            }
+            glow={snackbar.type === 'error' ? 'pink-soft' : 'cyan-soft'}
+            cornerRadius={10}
+            contentClassName="px-5 py-4 flex items-center gap-3"
+          >
+            <GothicFrame
+              variant="adQuadratum"
+              fill={
+                snackbar.type === 'error'
+                  ? 'var(--accent-pink)'
+                  : 'var(--accent-cyan)'
+              }
+              stroke={
+                snackbar.type === 'error'
+                  ? 'var(--accent-pink)'
+                  : 'var(--accent-cyan)'
+              }
+              strokeWidth={1}
+              className="w-3 h-3 shrink-0"
+            />
+            <p className="text-xs font-medium text-white min-w-0 break-words">{snackbar.message}</p>
+          </GothicPanel>
         </div>
       )}
 

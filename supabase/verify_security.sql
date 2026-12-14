@@ -17,7 +17,9 @@ DECLARE
     v_raw_u2 UUID := gen_random_uuid();
     v_user_a UUID;
     v_user_b UUID;
+    v_user_c UUID := gen_random_uuid();
     v_match_id UUID := gen_random_uuid();
+    v_unmatch_test_id UUID := gen_random_uuid();
     v_exp public.straik_experiences;
     v_blocked BOOLEAN;
     v_secret_plain JSONB;
@@ -26,6 +28,9 @@ DECLARE
     v_leaked_count INTEGER;
     v_updated_rows INTEGER;
     v_saved_contacts JSONB;
+    v_remaining_matches INTEGER;
+    v_remaining_swipes INTEGER;
+    v_profile_trigger_count INTEGER;
 BEGIN
     -- Ordenar UUIDs para respetar chk_ordered_match_users (user1_id < user2_id)
     IF v_raw_u1 < v_raw_u2 THEN
@@ -895,7 +900,121 @@ BEGIN
         RAISE EXCEPTION 'FALLO [8]: No se pudo desbloquear correctamente al usuario en public.user_blocks.';
     END IF;
 
+    -- ------------------------------------------------------------------------
+    -- 11. Verificación de `public.unmatch_straik(UUID)`, limpieza mutua de
+    --     `public.swipes` y ausencia de triggers no internos en `public.profiles`
+    -- ------------------------------------------------------------------------
     RESET ROLE;
+
+    SELECT COUNT(*)
+    INTO v_profile_trigger_count
+    FROM pg_trigger
+    WHERE tgrelid = 'public.profiles'::regclass
+      AND NOT tgisinternal;
+
+    IF v_profile_trigger_count <> 0 THEN
+        RAISE EXCEPTION 'FALLO [11]: Existen % triggers no internos residuales en public.profiles.', v_profile_trigger_count;
+    END IF;
+
+    -- Crear un tercer usuario ajeno al match y un match nuevo con swipes mutuos entre A y B
+    INSERT INTO auth.users (
+        instance_id,
+        id,
+        aud,
+        role,
+        email,
+        encrypted_password,
+        email_confirmed_at,
+        raw_app_meta_data,
+        raw_user_meta_data,
+        created_at,
+        updated_at
+    )
+    VALUES (
+        '00000000-0000-0000-0000-000000000000',
+        v_user_c,
+        'authenticated',
+        'authenticated',
+        'verify-c-' || replace(v_user_c::text, '-', '') || '@straikfail.invalid',
+        md5(gen_random_uuid()::text),
+        NOW(),
+        '{"provider":"email","providers":["email"]}'::jsonb,
+        '{"full_name":"Usuario Verificacion C"}'::jsonb,
+        NOW(),
+        NOW()
+    );
+
+    INSERT INTO public.swipes (swiper_id, swiped_id, direction)
+    VALUES
+        (v_user_a, v_user_b, 'like'),
+        (v_user_b, v_user_a, 'like')
+    ON CONFLICT (swiper_id, swiped_id) DO UPDATE SET direction = EXCLUDED.direction;
+
+    SELECT id
+    INTO v_unmatch_test_id
+    FROM public.matches
+    WHERE user1_id = v_user_a
+      AND user2_id = v_user_b
+    LIMIT 1;
+
+    IF v_unmatch_test_id IS NULL THEN
+        v_unmatch_test_id := gen_random_uuid();
+        INSERT INTO public.matches (id, user1_id, user2_id)
+        VALUES (v_unmatch_test_id, v_user_a, v_user_b);
+    END IF;
+
+    -- (a) Un tercer usuario ajeno al match DEBE recibir excepción al invocar unmatch_straik
+    PERFORM set_config('request.jwt.claim.sub', v_user_c::text, true);
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_c::text, 'role', 'authenticated')::text,
+        true
+    );
+    SET LOCAL ROLE authenticated;
+
+    v_blocked := FALSE;
+    BEGIN
+        PERFORM public.unmatch_straik(v_unmatch_test_id);
+    EXCEPTION
+        WHEN raise_exception THEN
+            v_blocked := TRUE;
+    END;
+
+    IF NOT v_blocked THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO DE SEGURIDAD [11]: Un tercer usuario pudo invocar unmatch_straik sobre un match ajeno.';
+    END IF;
+
+    -- (b) Un participante autorizado elimina correctamente el match y los swipes mutuos
+    PERFORM set_config('request.jwt.claim.sub', v_user_a::text, true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_a::text, 'role', 'authenticated')::text,
+        true
+    );
+
+    PERFORM public.unmatch_straik(v_unmatch_test_id);
+
+    RESET ROLE;
+
+    SELECT COUNT(*)
+    INTO v_remaining_matches
+    FROM public.matches
+    WHERE id = v_unmatch_test_id;
+
+    SELECT COUNT(*)
+    INTO v_remaining_swipes
+    FROM public.swipes
+    WHERE (swiper_id = v_user_a AND swiped_id = v_user_b)
+       OR (swiper_id = v_user_b AND swiped_id = v_user_a);
+
+    IF v_remaining_matches <> 0 OR v_remaining_swipes <> 0 THEN
+        RAISE EXCEPTION 'FALLO [11]: unmatch_straik dejó residuos (matches=%, swipes=%).',
+            v_remaining_matches,
+            v_remaining_swipes;
+    END IF;
+
     RAISE NOTICE 'OK: Todas las comprobaciones de seguridad RLS, cifrado y RPC pasaron correctamente.';
 END $$;
 

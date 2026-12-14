@@ -26,6 +26,13 @@ import {
   StraikPlanProposal,
   StraikStageNumber,
 } from '../types/straikExperience';
+import { GothicFrame } from './GothicFrame';
+import {
+  GothicButton,
+  GothicDivider,
+  GothicIconButton,
+  GothicPanel,
+} from './GothicPrimitives';
 
 export interface ProgressiveUnlockStatus {
   stage: StraikStageNumber;
@@ -156,13 +163,17 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
       const partnerPhoto =
         partnerUnlockedRewards?.favorite_photo_url ?? null;
       return (
-        <div className="bg-[#0F0F13] border border-[#00E5FF]/40 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#00E5FF]">
+        <GothicPanel
+          fill="var(--bg-primary)"
+          stroke="var(--accent-cyan)"
+          contentClassName="p-6 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#00E5FF] min-w-0">
               <ImageIcon className="w-4 h-4 shrink-0" />
-              <span>Desbloqueo Etapa 1 · Foto favorita</span>
+              <span className="truncate">Desbloqueo Etapa 1 · Foto favorita</span>
             </div>
-            <span className="text-[10px] font-mono text-[#8B8B99]">
+            <span className="text-[10px] font-mono text-[#8B8B99] shrink-0">
               PERFIL PERMANENTE
             </span>
           </div>
@@ -181,16 +192,18 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
                 isMe: true,
               },
             ].map((item) => (
-              <div
+              <GothicPanel
                 key={`unlock-s1-${item.label}`}
-                className="rounded-xl bg-[#1A1A24] border border-[#2A2A35] overflow-hidden flex flex-col"
+                fill="var(--bg-surface)"
+                cornerRadius={10}
+                contentClassName="p-5 space-y-3 flex flex-col"
               >
-                <div className="px-3 py-2 border-b border-[#2A2A35] flex items-center justify-between">
-                  <span className="text-xs font-bold text-white truncate">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-white truncate min-w-0">
                     {item.label}
                   </span>
                   <span
-                    className={`text-[10px] font-mono ${
+                    className={`text-[10px] font-mono shrink-0 ${
                       item.isMe ? 'text-[#00E5FF]' : 'text-[#FF007F]'
                     }`}
                   >
@@ -198,14 +211,22 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
                   </span>
                 </div>
                 {item.url ? (
-                  <div className="h-44 bg-[#0F0F13]">
+                  <GothicFrame
+                    variant="ogiveCard"
+                    fill="var(--bg-media)"
+                    stroke="var(--border-subtle)"
+                    strokeWidth={1}
+                    clipContent
+                    className="h-44 w-full"
+                    contentClassName="w-full h-full"
+                  >
                     <img
                       src={item.url}
                       alt={`Foto favorita de ${item.label}`}
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />
-                  </div>
+                  </GothicFrame>
                 ) : (
                   <div className="h-32 p-3 flex flex-col items-center justify-center text-center gap-2 text-xs text-[#8B8B99]">
                     <span>
@@ -214,20 +235,21 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
                         : `${partner.full_name} aún no ha añadido su foto favorita.`}
                     </span>
                     {item.isMe && (
-                      <button
+                      <GothicButton
                         type="button"
+                        variant="surface-cyan"
+                        size="xs"
                         onClick={onOpenProfileEditor}
-                        className="px-3 py-1 rounded-full bg-[#0F0F13] border border-[#00E5FF] text-[#00E5FF] text-[11px] font-bold cursor-pointer"
                       >
                         Añadir en mi perfil
-                      </button>
+                      </GothicButton>
                     )}
                   </div>
                 )}
-              </div>
+              </GothicPanel>
             ))}
           </div>
-        </div>
+        </GothicPanel>
       );
     }
 
@@ -238,13 +260,17 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
       const partnerCaption =
         partnerUnlockedRewards?.proud_photo_caption ?? null;
       return (
-        <div className="bg-[#0F0F13] border border-[#FF007F]/45 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#FF007F]">
+        <GothicPanel
+          fill="var(--bg-primary)"
+          stroke="var(--accent-pink)"
+          contentClassName="p-6 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#FF007F] min-w-0">
               <Trophy className="w-4 h-4 shrink-0" />
-              <span>Desbloqueo Etapa 2 · Foto de logro o experiencia</span>
+              <span className="truncate">Desbloqueo Etapa 2 · Foto de logro o experiencia</span>
             </div>
-            <span className="text-[10px] font-mono text-[#8B8B99]">
+            <span className="text-[10px] font-mono text-[#8B8B99] shrink-0">
               PERFIL PERMANENTE
             </span>
           </div>
@@ -265,16 +291,18 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
                 isMe: true,
               },
             ].map((item) => (
-              <div
+              <GothicPanel
                 key={`unlock-s2-${item.label}`}
-                className="rounded-xl bg-[#1A1A24] border border-[#2A2A35] overflow-hidden flex flex-col"
+                fill="var(--bg-surface)"
+                cornerRadius={10}
+                contentClassName="p-5 space-y-3 flex flex-col"
               >
-                <div className="px-3 py-2 border-b border-[#2A2A35] flex items-center justify-between">
-                  <span className="text-xs font-bold text-white truncate">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-white truncate min-w-0">
                     {item.label}
                   </span>
                   <span
-                    className={`text-[10px] font-mono ${
+                    className={`text-[10px] font-mono shrink-0 ${
                       item.isMe ? 'text-[#00E5FF]' : 'text-[#FF007F]'
                     }`}
                   >
@@ -283,16 +311,24 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
                 </div>
                 {item.url ? (
                   <>
-                    <div className="h-44 bg-[#0F0F13]">
+                    <GothicFrame
+                      variant="ogiveCard"
+                      fill="var(--bg-media)"
+                      stroke="var(--border-subtle)"
+                      strokeWidth={1}
+                      clipContent
+                      className="h-44 w-full"
+                      contentClassName="w-full h-full"
+                    >
                       <img
                         src={item.url}
                         alt={`Foto de logro personal de ${item.label}`}
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
                       />
-                    </div>
+                    </GothicFrame>
                     {item.caption && (
-                      <p className="px-3 py-2 text-[11px] text-[#D1D1DC] border-t border-[#2A2A35]">
+                      <p className="text-[11px] text-[#D1D1DC]">
                         {item.caption}
                       </p>
                     )}
@@ -305,20 +341,21 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
                         : `${partner.full_name} aún no ha añadido esta foto.`}
                     </span>
                     {item.isMe && (
-                      <button
+                      <GothicButton
                         type="button"
+                        variant="surface-pink"
+                        size="xs"
                         onClick={onOpenProfileEditor}
-                        className="px-3 py-1 rounded-full bg-[#0F0F13] border border-[#FF007F] text-[#FF007F] text-[11px] font-bold cursor-pointer"
                       >
                         Añadir en mi perfil
-                      </button>
+                      </GothicButton>
                     )}
                   </div>
                 )}
-              </div>
+              </GothicPanel>
             ))}
           </div>
-        </div>
+        </GothicPanel>
       );
     }
 
@@ -327,13 +364,17 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
       const partnerWork =
         partnerUnlockedRewards?.favorite_cultural_work ?? null;
       return (
-        <div className="bg-[#0F0F13] border border-[#00E5FF]/40 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#00E5FF]">
+        <GothicPanel
+          fill="var(--bg-primary)"
+          stroke="var(--accent-cyan)"
+          contentClassName="p-6 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#00E5FF] min-w-0">
               <Film className="w-4 h-4 shrink-0" />
-              <span>Desbloqueo Etapa 3 · Obra cultural favorita</span>
+              <span className="truncate">Desbloqueo Etapa 3 · Obra cultural favorita</span>
             </div>
-            <span className="text-[10px] font-mono text-[#8B8B99]">
+            <span className="text-[10px] font-mono text-[#8B8B99] shrink-0">
               PERFIL PERMANENTE
             </span>
           </div>
@@ -352,16 +393,18 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
                 isMe: true,
               },
             ].map((item) => (
-              <div
+              <GothicPanel
                 key={`unlock-s3-${item.label}`}
-                className="rounded-xl bg-[#1A1A24] border border-[#2A2A35] p-3.5 space-y-2"
+                fill="var(--bg-surface)"
+                cornerRadius={10}
+                contentClassName="p-5 space-y-2"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-white truncate">
+                  <span className="text-xs font-bold text-white truncate min-w-0">
                     {item.label}
                   </span>
                   <span
-                    className={`text-[10px] font-mono ${
+                    className={`text-[10px] font-mono shrink-0 ${
                       item.isMe ? 'text-[#00E5FF]' : 'text-[#FF007F]'
                     }`}
                   >
@@ -390,20 +433,21 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
                         : `${partner.full_name} aún no ha configurado su obra cultural favorita.`}
                     </p>
                     {item.isMe && (
-                      <button
+                      <GothicButton
                         type="button"
+                        variant="surface-cyan"
+                        size="xs"
                         onClick={onOpenProfileEditor}
-                        className="px-3 py-1 rounded-full bg-[#0F0F13] border border-[#00E5FF] text-[#00E5FF] text-[11px] font-bold cursor-pointer"
                       >
                         Añadir en mi perfil
-                      </button>
+                      </GothicButton>
                     )}
                   </div>
                 )}
-              </div>
+              </GothicPanel>
             ))}
           </div>
-        </div>
+        </GothicPanel>
       );
     }
 
@@ -411,23 +455,31 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
       const ownPlan = revealedPlans[currentUserId] || ownPlanProposal;
       const partnerPlan = revealedPlans[partner.id] || null;
       return (
-        <div className="bg-[#0F0F13] border border-[#FF007F]/50 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#FF007F]">
+        <GothicPanel
+          fill="var(--bg-primary)"
+          stroke="var(--accent-pink)"
+          contentClassName="p-6 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#FF007F] min-w-0">
               <CalendarHeart className="w-4 h-4 shrink-0" />
-              <span>Desbloqueo Etapa 4 · Propuesta de plan de este Straik</span>
+              <span className="truncate">Desbloqueo Etapa 4 · Propuesta de plan de este Straik</span>
             </div>
-            <span className="text-[10px] font-mono text-[#8B8B99]">
+            <span className="text-[10px] font-mono text-[#8B8B99] shrink-0">
               EXCLUSIVO DE ESTE STRAIK
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="rounded-xl bg-[#1A1A24] border border-[#2A2A35] p-3.5 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-white">
+            <GothicPanel
+              fill="var(--bg-surface)"
+              cornerRadius={10}
+              contentClassName="p-5 space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-white truncate min-w-0">
                   Plan de {partner.full_name}
                 </span>
-                <span className="text-[10px] font-mono text-[#FF007F]">
+                <span className="text-[10px] font-mono text-[#FF007F] shrink-0">
                   STRAIK
                 </span>
               </div>
@@ -436,22 +488,26 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
                   ? `"${partnerPlan.plan_text}"`
                   : `${partner.full_name} todavía no ha escrito su propuesta de plan para este Straik.`}
               </p>
-            </div>
-            <div className="rounded-xl bg-[#1A1A24] border border-[#2A2A35] p-3.5 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-white">
+            </GothicPanel>
+            <GothicPanel
+              fill="var(--bg-surface)"
+              cornerRadius={10}
+              contentClassName="p-5 space-y-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-white truncate min-w-0">
                   Tu plan propuesto
                 </span>
-                <span className="text-[10px] font-mono text-[#00E5FF]">TÚ</span>
+                <span className="text-[10px] font-mono text-[#00E5FF] shrink-0">TÚ</span>
               </div>
               <p className="text-xs sm:text-sm text-[#D1D1DC] leading-relaxed">
                 {ownPlan?.plan_text
                   ? `"${ownPlan.plan_text}"`
                   : 'No escribiste un plan previo para este Straik.'}
               </p>
-            </div>
+            </GothicPanel>
           </div>
-        </div>
+        </GothicPanel>
       );
     }
 
@@ -464,15 +520,20 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
     );
 
     return (
-      <div className="bg-[#0F0F13] border border-[#00E5FF]/55 rounded-2xl p-4 space-y-3 shadow-[0_0_24px_rgba(0,229,255,0.12)]">
+      <GothicPanel
+        fill="var(--bg-primary)"
+        stroke="var(--accent-cyan)"
+        glow="cyan-soft"
+        contentClassName="p-6 space-y-3"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-bold text-[#00E5FF]">
+          <div className="flex items-center gap-2 text-xs font-bold text-[#00E5FF] min-w-0">
             <Link2 className="w-4 h-4 shrink-0" />
             <span>
               Desbloqueo Etapa 5 · Contacto externo para seguir fuera de la app
             </span>
           </div>
-          <span className="text-[10px] font-mono text-[#00E5FF]">
+          <span className="text-[10px] font-mono text-[#00E5FF] shrink-0">
             CIERRE DEL RECORRIDO
           </span>
         </div>
@@ -496,16 +557,18 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
               isMe: true,
             },
           ].map((block) => (
-            <div
+            <GothicPanel
               key={`unlock-s5-${block.badge}`}
-              className="rounded-xl bg-[#1A1A24] border border-[#2A2A35] p-3.5 space-y-2.5"
+              fill="var(--bg-surface)"
+              cornerRadius={10}
+              contentClassName="p-5 space-y-2.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-white truncate">
+                <span className="text-xs font-bold text-white truncate min-w-0">
                   {block.label}
                 </span>
                 <span
-                  className={`text-[10px] font-mono ${
+                  className={`text-[10px] font-mono shrink-0 ${
                     block.isMe ? 'text-[#00E5FF]' : 'text-[#FF007F]'
                   }`}
                 >
@@ -519,9 +582,11 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
                     const copyId = `${block.badge}-${ch.key}`;
                     const isCopied = copiedKey === copyId;
                     return (
-                      <div
+                      <GothicPanel
                         key={copyId}
-                        className="rounded-xl bg-[#0F0F13] border border-[#2A2A35] px-3 py-2 flex items-center justify-between gap-2"
+                        fill="var(--bg-primary)"
+                        cornerRadius={8}
+                        contentClassName="px-4 py-3 flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
                           <p className="text-[10px] font-mono uppercase tracking-wider text-[#8B8B99]">
@@ -532,12 +597,11 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
                           </p>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
+                          <GothicIconButton
+                            size="sm"
                             onClick={() =>
                               void handleCopyContact(copyId, ch.displayValue)
                             }
-                            className="w-8 h-8 rounded-full bg-[#1A1A24] border border-[#2A2A35] hover:border-[#00E5FF] text-[#8B8B99] hover:text-[#00E5FF] flex items-center justify-center transition-colors cursor-pointer"
                             title={`Copiar ${ch.platformLabel}`}
                             aria-label={`Copiar ${ch.platformLabel}`}
                           >
@@ -546,20 +610,31 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
                             ) : (
                               <Copy className="w-3.5 h-3.5" />
                             )}
-                          </button>
+                          </GothicIconButton>
                           {ch.href && (
-                            <a
-                              href={ch.href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="min-h-[32px] px-2.5 py-1 rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-[11px] flex items-center gap-1 hover:opacity-90 transition-opacity"
+                            <GothicFrame
+                              variant="naveta"
+                              fill="var(--accent-cyan)"
+                              stroke="var(--accent-cyan)"
+                              strokeWidth={1}
+                              tip={7}
+                              sagita={1.5}
+                              className="gothic-interactive gothic-btn-primary gothic-transition shrink-0"
+                              contentClassName="flex items-center"
                             >
-                              <span>Abrir</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
+                              <a
+                                href={ch.href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="min-h-[32px] px-[18px] py-1 text-[#0F0F13] font-bold text-[11px] leading-none whitespace-nowrap flex items-center gap-1"
+                              >
+                                <span>Abrir</span>
+                                <ExternalLink className="w-3 h-3 shrink-0" />
+                              </a>
+                            </GothicFrame>
                           )}
                         </div>
-                      </div>
+                      </GothicPanel>
                     );
                   })}
                 </div>
@@ -571,20 +646,21 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
                       : `${partner.full_name} aún no ha añadido sus enlaces de contacto externo en su perfil.`}
                   </p>
                   {block.isMe && (
-                    <button
+                    <GothicButton
                       type="button"
+                      variant="surface-cyan"
+                      size="xs"
                       onClick={onOpenProfileEditor}
-                      className="px-3 py-1 rounded-full bg-[#0F0F13] border border-[#00E5FF] text-[#00E5FF] text-[11px] font-bold cursor-pointer"
                     >
                       Añadir contactos en mi perfil
-                    </button>
+                    </GothicButton>
                   )}
                 </div>
               )}
-            </div>
+            </GothicPanel>
           ))}
         </div>
-      </div>
+      </GothicPanel>
     );
   };
 
@@ -599,12 +675,18 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
   const unlockedCount = statuses.filter((s) => s.unlocked).length;
 
   return (
-    <div className="bg-[#0F0F13] border border-[#00E5FF]/40 rounded-2xl p-4 space-y-4">
+    <GothicPanel
+      fill="var(--bg-primary)"
+      stroke="var(--accent-cyan)"
+      contentClassName="p-6 space-y-4"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5 min-w-0">
-          <h4 className="text-xs font-bold text-white flex items-center gap-2">
+          <h4 className="font-display text-base font-bold text-white flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-[#00E5FF] shrink-0" />
-            <span>Desbloqueos progresivos de este Straik ({unlockedCount}/5)</span>
+            <span>
+              Desbloqueos progresivos de este Straik ({unlockedCount}/5)
+            </span>
           </h4>
           {partnerDisciplineSummary && (
             <p className="text-[11px] text-[#8B8B99] truncate">
@@ -617,16 +699,18 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
         </span>
       </div>
 
+      <GothicDivider />
+
       {/* Mapa de estado de los 5 hitos */}
       <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
         {statuses.map((item) => (
-          <div
+          <GothicPanel
             key={`vault-status-${item.stage}`}
-            className={`rounded-xl border px-3 py-2.5 flex items-center justify-between sm:flex-col sm:items-start gap-1 ${
-              item.unlocked
-                ? 'bg-[#1A1A24] border-[#00E5FF]/50'
-                : 'bg-[#1A1A24]/40 border-[#2A2A35] opacity-70'
-            }`}
+            fill={item.unlocked ? 'var(--bg-surface)' : 'var(--bg-cell-inactive)'}
+            stroke={item.unlocked ? 'var(--accent-cyan)' : 'var(--border-subtle)'}
+            cornerRadius={6}
+            className={item.unlocked ? '' : 'opacity-75'}
+            contentClassName="px-3.5 py-3.5 flex items-center justify-between sm:flex-col sm:items-start gap-1"
           >
             <div className="flex items-center gap-1.5">
               {item.unlocked ? (
@@ -634,14 +718,14 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
               ) : (
                 <Lock className="w-3.5 h-3.5 text-[#8B8B99] shrink-0" />
               )}
-              <span className="font-mono text-[10px] font-bold text-[#8B8B99]">
+              <span className="font-mono text-[10px] font-bold text-[#8B8B99] whitespace-nowrap">
                 ETAPA {item.stage}
               </span>
             </div>
             <p className="text-[11px] font-semibold text-white leading-tight">
               {item.label}
             </p>
-          </div>
+          </GothicPanel>
         ))}
       </div>
 
@@ -657,9 +741,12 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
                 {renderUnlockedStageCard(item.stage)}
               </div>
             ) : (
-              <div
+              <GothicPanel
                 key={`vault-locked-${item.stage}`}
-                className="rounded-xl bg-[#1A1A24]/50 border border-[#2A2A35] px-4 py-3 flex items-center justify-between gap-2 text-xs text-[#8B8B99]"
+                fill="var(--bg-surface)"
+                cornerRadius={8}
+                className="opacity-75"
+                contentClassName="px-5 py-3.5 flex items-center justify-between gap-2 text-xs text-[#8B8B99]"
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <Lock className="w-3.5 h-3.5 text-[#8B8B99] shrink-0" />
@@ -671,11 +758,11 @@ export const StraikUnlockablesVault: React.FC<StraikUnlockablesVaultProps> = ({
                 <span className="font-mono text-[10px] shrink-0">
                   Bloqueado hasta completar Etapa {item.stage}
                 </span>
-              </div>
+              </GothicPanel>
             )
           )}
         </div>
       )}
-    </div>
+    </GothicPanel>
   );
 };

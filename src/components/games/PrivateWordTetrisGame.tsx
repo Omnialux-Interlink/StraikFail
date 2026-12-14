@@ -25,6 +25,9 @@ import {
   resolveSmartAnchorPlacement,
   rotateCells,
 } from '../../lib/wordTetrisEngine';
+import { buildAdQuadratumPath } from '../../lib/gothicGeometry';
+import { GothicFrame } from '../GothicFrame';
+import { GothicBadge, GothicButton, GothicPanel } from '../GothicPrimitives';
 import { MutualForfeitControl } from './MutualForfeitControl';
 
 interface PrivateWordTetrisGameProps {
@@ -83,37 +86,52 @@ const PolyominoPreview: React.FC<PolyominoPreviewProps> = ({
     return { rows: maxR + 1, cols: maxC + 1, cellSet: set };
   }, [cells]);
 
+  const miniCellPath = useMemo(
+    () => buildAdQuadratumPath(cellSize, 0.75),
+    [cellSize]
+  );
+
   return (
-    <div
-      className="inline-grid gap-[3px] p-1.5 rounded-lg bg-[#0F0F13] border border-[#2A2A35]"
-      style={{
-        gridTemplateColumns: `repeat(${cols}, ${cellSize}px)`,
-        gridTemplateRows: `repeat(${rows}, ${cellSize}px)`,
-      }}
-      aria-label={`Pieza de ${piece.size} cuadrados`}
+    <GothicPanel
+      fill="var(--bg-primary)"
+      stroke="var(--border-subtle)"
+      cornerRadius={6}
+      className="inline-flex"
+      contentClassName="p-3.5"
     >
-      {Array.from({ length: rows * cols }).map((_, idx) => {
-        const r = Math.floor(idx / cols);
-        const c = idx % cols;
-        const filled = cellSet.has(coordKey(r, c));
-        return (
-          <span
-            key={idx}
-            className="rounded-[3px] block"
-            style={
-              filled
-                ? {
-                    backgroundColor: piece.colorHex,
-                    boxShadow: `0 0 8px ${piece.colorHex}55`,
-                  }
-                : {
-                    backgroundColor: 'transparent',
-                  }
-            }
-          />
-        );
-      })}
-    </div>
+      <div
+        className="inline-grid gap-[3px]"
+        style={{
+          gridTemplateColumns: `repeat(${cols}, ${cellSize}px)`,
+          gridTemplateRows: `repeat(${rows}, ${cellSize}px)`,
+        }}
+        aria-label={`Pieza de ${piece.size} cuadrados`}
+      >
+        {Array.from({ length: rows * cols }).map((_, idx) => {
+          const r = Math.floor(idx / cols);
+          const c = idx % cols;
+          const filled = cellSet.has(coordKey(r, c));
+          if (!filled) {
+            return <span key={idx} className="block" />;
+          }
+          return (
+            <svg
+              key={idx}
+              width={cellSize}
+              height={cellSize}
+              viewBox={`0 0 ${cellSize} ${cellSize}`}
+              aria-hidden="true"
+              className="block overflow-visible"
+              style={{
+                filter: `drop-shadow(0 0 6px ${piece.colorHex}66)`,
+              }}
+            >
+              <path d={miniCellPath} fill={piece.colorHex} />
+            </svg>
+          );
+        })}
+      </div>
+    </GothicPanel>
   );
 };
 
@@ -140,6 +158,8 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
     pieces.forEach((p) => map.set(p.id, p));
     return map;
   }, [pieces]);
+
+  const boardCellPath = useMemo(() => buildAdQuadratumPath(48, 1.5), []);
 
   // Borrador local de los 3 nombres privados en fase `naming`
   const [nameDrafts, setNameDrafts] = useState<Record<string, string>>(() => ({
@@ -543,7 +563,11 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
   if (gameState.phase === 'naming') {
     return (
       <div className="space-y-5">
-        <div className="bg-[#0F0F13] border border-[#2A2A35] rounded-2xl p-4 space-y-2">
+        <GothicPanel
+          fill="var(--bg-primary)"
+          stroke="var(--border-subtle)"
+          contentClassName="p-6 space-y-2"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-bold text-[#00E5FF]">
               <Lock className="w-4 h-4 shrink-0" />
@@ -556,13 +580,17 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
           <p className="text-xs text-[#8B8B99] leading-relaxed">
             Ambos veis exactamente las mismas 3 piezas geométricas. Inventa un nombre personal para cada una (por ejemplo «martillo», «lechuga», «rayo»). {partnerName} no verá tus palabras: durante la partida solo recibirá la palabra que pidas y tendrá que intuir a qué pieza te refieres.
           </p>
-        </div>
+        </GothicPanel>
 
         {hasNamedSelf ? (
-          <div className="bg-[#0F0F13] border border-[#00E5FF]/45 rounded-2xl p-5 space-y-4">
+          <GothicPanel
+            fill="var(--bg-primary)"
+            stroke="rgba(0, 229, 255, 0.45)"
+            contentClassName="p-6 space-y-4"
+          >
             <div className="flex items-center gap-2.5">
               <CheckCircle2 className="w-5 h-5 text-[#00E5FF] shrink-0" />
-              <div>
+              <div className="min-w-0">
                 <h4 className="text-sm font-bold text-white">
                   Tus 3 nombres privados están guardados y ocultos
                 </h4>
@@ -576,9 +604,12 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {pieces.map((piece) => (
-                <div
+                <GothicPanel
                   key={piece.id}
-                  className="rounded-xl bg-[#1A1A24] border border-[#2A2A35] p-3 flex flex-col items-center gap-2.5 text-center"
+                  fill="var(--bg-surface)"
+                  stroke="var(--border-subtle)"
+                  cornerRadius={12}
+                  contentClassName="p-5 flex flex-col items-center gap-2.5 text-center"
                 >
                   <PolyominoPreview piece={piece} cellSize={15} />
                   <div>
@@ -589,32 +620,37 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
                       {piece.size} cuadrados · Solo visible para ti
                     </p>
                   </div>
-                </div>
+                </GothicPanel>
               ))}
             </div>
 
             <p className="text-[11px] text-[#8B8B99]">
               Ambos debéis bloquear vuestros 3 nombres privados para iniciar el tablero y poder resolver la Etapa 1.
             </p>
-          </div>
+          </GothicPanel>
         ) : (
           <form onSubmit={handleSubmitPrivateNames} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {pieces.map((piece, idx) => (
-                <div
+                <GothicPanel
                   key={piece.id}
-                  className="rounded-2xl bg-[#0F0F13] border border-[#2A2A35] p-4 flex flex-col justify-between gap-3"
+                  fill="var(--bg-primary)"
+                  stroke="var(--border-subtle)"
+                  cornerRadius={12}
+                  contentClassName="p-5 flex flex-col justify-between gap-3 h-full"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-white">
                       Pieza {idx + 1}
                     </span>
-                    <span
-                      className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#1A1A24] border border-[#2A2A35]"
-                      style={{ color: piece.colorHex }}
-                    >
-                      {piece.size} cuadros
-                    </span>
+                    <GothicBadge tone="surface">
+                      <span
+                        className="font-mono text-[10px] font-bold"
+                        style={{ color: piece.colorHex }}
+                      >
+                        {piece.size} cuadros
+                      </span>
+                    </GothicBadge>
                   </div>
 
                   <div className="flex items-center justify-center py-2 min-h-[84px]">
@@ -622,26 +658,35 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] text-[#8B8B99] mb-1">
+                    <label className="block text-[11px] text-[#8B8B99] mb-1.5">
                       Tu nombre secreto
                     </label>
-                    <input
-                      type="text"
-                      required
-                      maxLength={24}
-                      value={nameDrafts[piece.id] || ''}
-                      onChange={(e) => {
-                        setNamingError(null);
-                        setNameDrafts((prev) => ({
-                          ...prev,
-                          [piece.id]: e.target.value,
-                        }));
-                      }}
-                      placeholder={EXAMPLE_PLACEHOLDERS[idx]}
-                      className="w-full bg-transparent border-0 border-b border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none py-1.5 text-sm text-white transition-colors"
-                    />
+                    <GothicFrame
+                      variant="escociaPanel"
+                      fill="var(--bg-surface)"
+                      stroke="var(--border-subtle)"
+                      cornerRadius={8}
+                      className="gothic-field w-full"
+                      contentClassName="px-4 py-2.5"
+                    >
+                      <input
+                        type="text"
+                        required
+                        maxLength={24}
+                        value={nameDrafts[piece.id] || ''}
+                        onChange={(e) => {
+                          setNamingError(null);
+                          setNameDrafts((prev) => ({
+                            ...prev,
+                            [piece.id]: e.target.value,
+                          }));
+                        }}
+                        placeholder={EXAMPLE_PLACEHOLDERS[idx]}
+                        className="w-full bg-transparent border-0 focus:outline-none text-sm text-white placeholder:text-[#8B8B99]"
+                      />
+                    </GothicFrame>
                   </div>
-                </div>
+                </GothicPanel>
               ))}
             </div>
 
@@ -656,10 +701,11 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
                 Tus nombres secretos permanecerán ocultos hasta que completéis esta etapa.
               </p>
 
-              <button
+              <GothicButton
                 type="submit"
+                variant="primary"
+                size="md"
                 disabled={submitting}
-                className="min-h-[44px] px-6 py-2.5 rounded-full bg-[#00E5FF] text-[#0F0F13] font-extrabold text-xs flex items-center gap-2 cursor-pointer shadow-[0_0_18px_rgba(0,229,255,0.35)] disabled:opacity-45"
               >
                 <Lock className="w-3.5 h-3.5" />
                 <span>
@@ -667,7 +713,7 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
                     ? 'Guardando vocabulario...'
                     : 'Confirmar mis 3 nombres secretos'}
                 </span>
-              </button>
+              </GothicButton>
             </div>
           </form>
         )}
@@ -681,29 +727,40 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
   return (
     <div className="space-y-4">
       {/* Cabecera de estado del turno y progreso del tablero */}
-      <div className="bg-[#0F0F13] border border-[#2A2A35] rounded-2xl p-4 space-y-3">
+      <GothicPanel
+        fill="var(--bg-primary)"
+        stroke="var(--border-subtle)"
+        contentClassName="p-6 space-y-3"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Grid className="w-4 h-4 text-[#00E5FF]" />
-            <span className="text-xs font-bold text-white">
+            <span className="text-xs font-bold text-white tabular-nums">
               Turno {gameState.turnNumber} · {filledTargetCells}/{totalTargetCells} cuadros ({progressPercent}%)
             </span>
           </div>
-          <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-[#1A1A24] border border-[#2A2A35] text-[#00E5FF]">
-            Tablero validado · {gameState.board.solutionCount >= 2 ? 'Múltiples soluciones' : 'Resoluble'}
-          </span>
+          <GothicBadge tone="cyan">
+            <span className="font-mono text-[10px]">
+              Tablero validado · {gameState.board.solutionCount >= 2 ? 'Múltiples soluciones' : 'Resoluble'}
+            </span>
+          </GothicBadge>
         </div>
 
-        {/* Barra de progreso visual */}
-        <div className="w-full h-1.5 rounded-full bg-[#1A1A24] overflow-hidden">
+        {/* Barra de progreso visual sin bordes redondeados */}
+        <div className="w-full h-1.5 bg-[#1A1A24] border-y border-[#2A2A35] overflow-hidden">
           <div
-            className="h-full bg-gradient-to-r from-[#00E5FF] to-[#FF007F] transition-all duration-300"
+            className="h-full bg-gradient-to-r from-[#00E5FF] to-[#FF007F] gothic-transition"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
 
         {/* Instrucción clara del sub-paso actual */}
-        <div className="rounded-xl bg-[#1A1A24] border border-[#2A2A35] px-3.5 py-2.5 text-xs text-[#D1D1DC] leading-relaxed">
+        <GothicPanel
+          fill="var(--bg-surface)"
+          stroke="var(--border-subtle)"
+          cornerRadius={8}
+          contentClassName="px-5 py-3.5 text-xs text-[#E5E5F0] leading-relaxed"
+        >
           {gameState.turnStep === 'request_word' ? (
             isRequester ? (
               <span>
@@ -736,13 +793,18 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
               <strong className="text-white">«{gameState.requestedWord}»</strong>. Esperando a que la coloque en el tablero...
             </span>
           )}
-        </div>
-      </div>
+        </GothicPanel>
+      </GothicPanel>
 
       {/* Layout principal: Tablero 6x6 + Panel de turno */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* TABLERO COMPARTIDO 6x6 */}
-        <div className="lg:col-span-6 bg-[#0F0F13] border border-[#2A2A35] rounded-2xl p-4 space-y-3">
+        {/* TABLERO COMPARTIDO 6x6 (Celdas 1:1 Ad Quadratum) */}
+        <GothicPanel
+          fill="var(--bg-primary)"
+          stroke="var(--border-subtle)"
+          className="lg:col-span-6"
+          contentClassName="p-6 space-y-3"
+        >
           <div className="flex items-center justify-between text-[11px] text-[#8B8B99]">
             <span className="font-semibold text-white">Tablero compartido</span>
             {canPlaceNow && (
@@ -753,7 +815,7 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
           </div>
 
           <div
-            className="grid gap-1.5 mx-auto max-w-[290px] sm:max-w-[320px] select-none touch-manipulation"
+            className="grid gap-1.5 mx-auto max-w-[296px] sm:max-w-[324px] select-none touch-manipulation"
             style={{
               gridTemplateColumns: `repeat(${gameState.board.cols}, minmax(0, 1fr))`,
             }}
@@ -773,11 +835,40 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
                 return (
                   <div
                     key={key}
-                    className="aspect-square rounded-lg bg-[#0B0B0F] border border-[#2A2A35]/25"
+                    className="aspect-square flex items-center justify-center"
                     aria-hidden="true"
-                  />
+                  >
+                    <svg
+                      viewBox="0 0 48 48"
+                      className="w-full h-full overflow-visible"
+                    >
+                      <path
+                        d={boardCellPath}
+                        fill="var(--bg-cell-inactive)"
+                        stroke="rgba(42, 42, 53, 0.35)"
+                        strokeWidth={1.25}
+                      />
+                    </svg>
+                  </div>
                 );
               }
+
+              const cellFill = placedInfo
+                ? placedInfo.colorHex
+                : isPreview && assignedPiece
+                  ? `${assignedPiece.colorHex}55`
+                  : 'var(--bg-surface)';
+
+              const cellStroke = placedInfo
+                ? 'rgba(255, 255, 255, 0.3)'
+                : isPreview
+                  ? 'var(--accent-cyan)'
+                  : 'var(--border-subtle)';
+
+              const placedTextClass =
+                placedInfo?.colorHex.toUpperCase() === '#FF007F'
+                  ? 'text-white'
+                  : 'text-[#0F0F13]';
 
               return (
                 <button
@@ -786,69 +877,81 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
                   disabled={!canPlaceNow || Boolean(placedInfo)}
                   onMouseEnter={() => handleCellHover(r, c)}
                   onClick={() => handleCellClick(r, c)}
-                  className={`aspect-square rounded-lg border transition-all flex items-center justify-center text-[10px] font-mono font-bold ${
+                  className={`relative aspect-square gothic-transition flex items-center justify-center text-[10px] font-mono font-bold focus-visible:outline-2 focus-visible:outline-[#00E5FF] ${
                     placedInfo
-                      ? 'border-white/25 text-[#0F0F13] cursor-default'
-                      : isPreview
-                        ? 'border-[#00E5FF] scale-[1.03] cursor-pointer'
-                        : canPlaceNow
-                          ? 'bg-[#1A1A24] border-[#2A2A35] hover:border-[#00E5FF] cursor-pointer'
-                          : 'bg-[#1A1A24] border-[#2A2A35] cursor-default'
+                      ? `${placedTextClass} cursor-default`
+                      : isPreview || canPlaceNow
+                        ? 'cursor-pointer'
+                        : 'cursor-default'
                   }`}
                   style={
-                    placedInfo
+                    isPreview && assignedPiece
                       ? {
-                          backgroundColor: placedInfo.colorHex,
-                          boxShadow: `inset 0 0 0 1px rgba(255,255,255,0.2)`,
+                          filter: `drop-shadow(0 0 10px ${assignedPiece.colorHex}77)`,
                         }
-                      : isPreview && assignedPiece
-                        ? {
-                            backgroundColor: `${assignedPiece.colorHex}55`,
-                            boxShadow: `0 0 14px ${assignedPiece.colorHex}55`,
-                          }
-                        : undefined
+                      : undefined
                   }
                   aria-label={`Celda fila ${r + 1} columna ${c + 1}`}
                 >
-                  {placedInfo ? `T${placedInfo.turnNumber}` : ''}
+                  <svg
+                    viewBox="0 0 48 48"
+                    aria-hidden="true"
+                    className="absolute inset-0 w-full h-full pointer-events-none overflow-visible"
+                  >
+                    <path
+                      d={boardCellPath}
+                      fill={cellFill}
+                      stroke={cellStroke}
+                      strokeWidth={isPreview ? 2 : 1.5}
+                    />
+                  </svg>
+                  <span className="relative z-10 leading-none">
+                    {placedInfo ? `T${placedInfo.turnNumber}` : ''}
+                  </span>
                 </button>
               );
             })}
           </div>
 
           {canPlaceNow && assignedPiece && (
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-              <button
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              <GothicButton
                 type="button"
+                variant="surface-cyan"
+                size="sm"
                 onClick={() => {
                   setRotation((prev) => (((prev + 90) % 360) as 0 | 90 | 180 | 270));
                   setSelectedPlacement(null);
                   setHoveredPlacement(null);
                 }}
-                className="min-h-[40px] px-4 py-2 rounded-full bg-[#1A1A24] border border-[#00E5FF] text-[#00E5FF] hover:bg-[#00E5FF] hover:text-[#0F0F13] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <RotateCw className="w-3.5 h-3.5" />
                 <span>Rotar 90°</span>
-              </button>
+              </GothicButton>
 
-              <button
+              <GothicButton
                 type="button"
+                variant="primary"
+                size="sm"
                 disabled={submitting || !selectedPlacement}
                 onClick={() => void handleConfirmPlacement()}
-                className="min-h-[40px] px-5 py-2 rounded-full bg-[#00E5FF] text-[#0F0F13] font-extrabold text-xs flex items-center gap-1.5 shadow-[0_0_16px_rgba(0,229,255,0.35)] cursor-pointer disabled:opacity-40"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>Confirmar colocación</span>
-              </button>
+              </GothicButton>
             </div>
           )}
-        </div>
+        </GothicPanel>
 
         {/* PANEL INTERACTIVO DEL TURNO ACTUAL */}
         <div className="lg:col-span-6 space-y-4">
           {/* Sub-paso A: El jugador activo pide una pieza con su palabra secreta */}
           {gameState.turnStep === 'request_word' && isRequester && (
-            <div className="bg-[#0F0F13] border border-[#00E5FF]/40 rounded-2xl p-4 space-y-3">
+            <GothicPanel
+              fill="var(--bg-primary)"
+              stroke="rgba(0, 229, 255, 0.45)"
+              contentClassName="p-6 space-y-3"
+            >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-bold text-white flex items-center gap-1.5">
                   <Send className="w-3.5 h-3.5 text-[#00E5FF]" />
@@ -870,45 +973,57 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
                   ).length;
 
                   return (
-                    <button
+                    <GothicPanel
                       key={piece.id}
-                      type="button"
-                      disabled={submitting}
-                      onClick={() => void handleRequestWord(secretWord)}
-                      className="w-full p-3 rounded-xl bg-[#1A1A24] border border-[#2A2A35] hover:border-[#00E5FF] transition-all flex items-center justify-between gap-3 text-left cursor-pointer disabled:opacity-50"
+                      fill="var(--bg-surface)"
+                      stroke="var(--border-subtle)"
+                      cornerRadius={10}
+                      className="gothic-interactive gothic-transition"
+                      contentClassName="p-0"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <PolyominoPreview piece={piece} cellSize={12} />
-                        <div className="min-w-0">
-                          <p className="text-sm font-extrabold text-white truncate">
-                            «{secretWord}»
-                          </p>
-                          <p className="text-[11px] text-[#8B8B99]">
-                            {piece.size} cuadros ·{' '}
-                            {fitsCount > 0
-                              ? `${fitsCount} encajes posibles`
-                              : 'Sin hueco actual'}
-                          </p>
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => void handleRequestWord(secretWord)}
+                        className="w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#00E5FF]"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <PolyominoPreview piece={piece} cellSize={12} />
+                          <div className="min-w-0">
+                            <p className="text-sm font-extrabold text-white truncate">
+                              «{secretWord}»
+                            </p>
+                            <p className="text-[11px] text-[#8B8B99]">
+                              {piece.size} cuadros ·{' '}
+                              {fitsCount > 0
+                                ? `${fitsCount} encajes posibles`
+                                : 'Sin hueco actual'}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                      <span className="px-3 py-1.5 rounded-full bg-[#00E5FF] text-[#0F0F13] text-[11px] font-extrabold shrink-0">
-                        Pedir
-                      </span>
-                    </button>
+                        <GothicBadge tone="cyan-solid" className="shrink-0">
+                          Pedir
+                        </GothicBadge>
+                      </button>
+                    </GothicPanel>
                   );
                 })}
               </div>
-            </div>
+            </GothicPanel>
           )}
 
           {/* Sub-paso B: El compañero recibe la palabra y elige qué pieza asignar */}
           {gameState.turnStep === 'interpret_assign' && isResponder && (
-            <div className="bg-[#0F0F13] border border-[#FF007F]/50 rounded-2xl p-4 space-y-3.5">
+            <GothicPanel
+              fill="var(--bg-primary)"
+              stroke="rgba(255, 0, 127, 0.5)"
+              contentClassName="p-6 space-y-3.5"
+            >
               <div className="space-y-1">
                 <p className="text-[11px] font-mono uppercase text-[#FF007F]">
                   Palabra recibida de {partnerName}
                 </p>
-                <p className="text-xl font-extrabold text-white">
+                <p className="font-display text-2xl font-bold text-white">
                   «{gameState.requestedWord}»
                 </p>
                 <p className="text-xs text-[#8B8B99]">
@@ -920,47 +1035,63 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
                 {pieces.map((piece, idx) => {
                   const selected = selectedAssignPieceId === piece.id;
                   return (
-                    <button
+                    <GothicPanel
                       key={piece.id}
-                      type="button"
-                      onClick={() => setSelectedAssignPieceId(piece.id)}
-                      className={`p-3 rounded-xl border flex flex-col items-center justify-between gap-2 transition-all cursor-pointer ${
-                        selected
-                          ? 'bg-[#FF007F]/15 border-[#FF007F] shadow-[0_0_16px_rgba(255,0,127,0.28)]'
-                          : 'bg-[#1A1A24] border-[#2A2A35] hover:border-[#00E5FF]'
-                      }`}
+                      fill={
+                        selected ? 'rgba(255, 0, 127, 0.15)' : 'var(--bg-surface)'
+                      }
+                      stroke={
+                        selected ? 'var(--accent-pink)' : 'var(--border-subtle)'
+                      }
+                      glow={selected ? 'pink-soft' : 'none'}
+                      cornerRadius={8}
+                      className="gothic-interactive gothic-transition"
+                      contentClassName="p-0 h-full"
                     >
-                      <span className="text-[10px] font-mono text-[#8B8B99]">
-                        Pieza {idx + 1}
-                      </span>
-                      <div className="min-h-[60px] flex items-center justify-center">
-                        <PolyominoPreview piece={piece} cellSize={12} />
-                      </div>
-                      <span className="text-[10px] font-bold text-white">
-                        {piece.size} cuadros
-                      </span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAssignPieceId(piece.id)}
+                        className="w-full h-full p-4 flex flex-col items-center justify-between gap-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#00E5FF]"
+                      >
+                        <span className="text-[10px] font-mono text-[#8B8B99]">
+                          Pieza {idx + 1}
+                        </span>
+                        <div className="min-h-[60px] flex items-center justify-center">
+                          <PolyominoPreview piece={piece} cellSize={12} />
+                        </div>
+                        <span className="text-[10px] font-bold text-white">
+                          {piece.size} cuadros
+                        </span>
+                      </button>
+                    </GothicPanel>
                   );
                 })}
               </div>
 
-              <button
+              <GothicButton
                 type="button"
+                variant="destructive"
+                size="md"
+                fullWidth
+                glow="pink-strong"
                 disabled={submitting || !selectedAssignPieceId}
                 onClick={() => void handleConfirmAssignPiece()}
-                className="w-full min-h-[44px] px-5 py-2.5 rounded-full bg-[#FF007F] text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-[0_0_18px_rgba(255,0,127,0.35)] cursor-pointer disabled:opacity-45"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>Asignar pieza interpretada a {partnerName}</span>
-              </button>
-            </div>
+              </GothicButton>
+            </GothicPanel>
           )}
 
           {/* Sub-paso C: El solicitante coloca EXCLUSIVAMENTE la pieza asignada */}
           {gameState.turnStep === 'place_piece' &&
             isRequester &&
             assignedPiece && (
-              <div className="bg-[#0F0F13] border border-[#00E5FF]/45 rounded-2xl p-4 space-y-3">
+              <GothicPanel
+                fill="var(--bg-primary)"
+                stroke="rgba(0, 229, 255, 0.45)"
+                contentClassName="p-6 space-y-3"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-white">
                     Pieza asignada para «{gameState.requestedWord}»
@@ -970,13 +1101,18 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
                   </span>
                 </div>
 
-                <div className="rounded-xl bg-[#1A1A24] border border-[#2A2A35] p-4 flex items-center justify-between gap-4">
+                <GothicPanel
+                  fill="var(--bg-surface)"
+                  stroke="var(--border-subtle)"
+                  cornerRadius={12}
+                  contentClassName="p-5 flex items-center justify-between gap-4"
+                >
                   <PolyominoPreview
                     piece={assignedPiece}
                     rotation={rotation}
                     cellSize={18}
                   />
-                  <div className="space-y-1 text-xs text-[#8B8B99] flex-1">
+                  <div className="space-y-1 text-xs text-[#8B8B99] flex-1 min-w-0">
                     <p className="text-white font-bold">
                       {assignedPiece.size} cuadrados · Rotación {rotation}°
                     </p>
@@ -990,35 +1126,50 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
                       </span>
                     </p>
                   </div>
-                </div>
-              </div>
+                </GothicPanel>
+              </GothicPanel>
             )}
 
           {/* Vista de espera cuando le toca actuar al compañero */}
           {((gameState.turnStep === 'request_word' && !isRequester) ||
             (gameState.turnStep === 'interpret_assign' && !isResponder) ||
             (gameState.turnStep === 'place_piece' && !isRequester)) && (
-            <div className="bg-[#0F0F13] border border-[#2A2A35] rounded-2xl p-5 text-center space-y-2">
-              <div className="w-10 h-10 rounded-full bg-[#1A1A24] border border-[#00E5FF]/50 flex items-center justify-center mx-auto">
+            <GothicPanel
+              fill="var(--bg-primary)"
+              stroke="var(--border-subtle)"
+              contentClassName="p-6 text-center space-y-2.5"
+            >
+              <GothicFrame
+                variant="adQuadratum"
+                fill="var(--bg-surface)"
+                stroke="rgba(0, 229, 255, 0.5)"
+                strokeWidth={1.25}
+                className="w-10 h-10 mx-auto"
+                contentClassName="w-full h-full p-[18%] flex items-center justify-center"
+              >
                 <Lock className="w-4 h-4 text-[#00E5FF]" />
-              </div>
+              </GothicFrame>
               <p className="text-xs font-bold text-white">
                 Esperando jugada de {partnerName}
               </p>
               <p className="text-[11px] text-[#8B8B99] leading-relaxed">
                 El tablero y los turnos se sincronizan en tiempo real en cuanto {partnerName} confirme su acción.
               </p>
-            </div>
+            </GothicPanel>
           )}
 
           {/* Historial de turnos para deducir vocabularios en vivo */}
           {gameState.turnHistory.length > 0 && (
-            <div className="bg-[#0F0F13] border border-[#2A2A35] rounded-2xl p-3.5 space-y-2">
+            <GothicPanel
+              fill="var(--bg-primary)"
+              stroke="var(--border-subtle)"
+              contentClassName="p-6 space-y-2.5"
+            >
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#8B8B99]">
                 <History className="w-3.5 h-3.5 text-[#00E5FF]" />
                 <span>Historial de interpretaciones</span>
               </div>
-              <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+              <div className="max-h-36 overflow-y-auto divide-y divide-[#2A2A35] pr-1">
                 {[...gameState.turnHistory].reverse().map((entry) => {
                   const whoAsked =
                     entry.requesterId === currentUserId ? 'Tú' : partnerName;
@@ -1026,9 +1177,9 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
                   return (
                     <div
                       key={`log-${entry.turnNumber}`}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#1A1A24] border border-[#2A2A35] flex items-center justify-between gap-2 text-[11px]"
+                      className="py-2 flex items-center justify-between gap-2 text-[11px]"
                     >
-                      <span className="text-[#D1D1DC] truncate">
+                      <span className="text-[#E5E5F0] truncate">
                         <strong className="text-white">T{entry.turnNumber}</strong>{' '}
                         · {whoAsked} pidió{' '}
                         <strong className="text-[#00E5FF]">
@@ -1045,7 +1196,7 @@ export const PrivateWordTetrisGame: React.FC<PrivateWordTetrisGameProps> = ({
                   );
                 })}
               </div>
-            </div>
+            </GothicPanel>
           )}
 
           {/* Cierre consensuado por abandono (requiere confirmación de ambos participantes) */}

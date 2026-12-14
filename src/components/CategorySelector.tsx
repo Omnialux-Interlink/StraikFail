@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  Check,
   ChevronRight,
   Compass,
   Layers,
@@ -27,6 +26,17 @@ import {
   CategorySelectorMode,
   DisciplineSelection,
 } from '../types/models';
+import { GothicFrame } from './GothicFrame';
+import {
+  GothicBadge,
+  GothicButton,
+  GothicCheckbox,
+  GothicDivider,
+  GothicIconButton,
+  GothicPanel,
+  GothicRadio,
+  GothicSegmentedControl,
+} from './GothicPrimitives';
 
 export interface CategorySelectorProps {
   ownDisciplines: DisciplineSelection[];
@@ -261,42 +271,56 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
     const isExpanded = !effectiveNoLevel && expandedItemId === descriptor.id;
     const spanFull = Boolean(options?.forceFullWidth || isExpanded);
 
+    const cardFill = descriptor.isAnyBranch
+      ? 'var(--bg-wildcard)'
+      : 'var(--bg-surface)';
+    const cardStroke = isExpanded
+      ? 'var(--accent-cyan)'
+      : selected
+        ? 'var(--accent-cyan)'
+        : descriptor.isAnyBranch
+          ? 'rgba(0, 229, 255, 0.45)'
+          : 'var(--border-subtle)';
+
     return (
-      <div
+      <GothicPanel
         key={descriptor.id}
-        className={`rounded-xl border transition-all duration-200 ${
-          spanFull ? 'col-span-full' : ''
-        } ${
-          isExpanded
-            ? 'border-[#00E5FF] bg-[#1A1A24] shadow-[0_0_24px_rgba(0,229,255,0.14)]'
-            : selected
-              ? 'border-[#00E5FF]/70 bg-[#1A1A24] shadow-[0_0_16px_rgba(0,229,255,0.08)]'
-              : descriptor.isAnyBranch
-                ? 'border-[#00E5FF]/35 bg-[#151824] hover:border-[#00E5FF]/70 hover:bg-[#1A1A24]'
-                : 'border-[#2A2A35] bg-[#1A1A24] hover:border-[#00E5FF]/50 hover:bg-[#20202C]'
-        }`}
+        fill={cardFill}
+        stroke={cardStroke}
+        glow={isExpanded ? 'cyan-soft' : 'none'}
+        cornerRadius={10}
+        className={`gothic-transition ${spanFull ? 'col-span-full' : ''}`}
+        contentClassName="p-0"
       >
         <button
           type="button"
           onClick={() => handleSelectableCardClick(descriptor)}
           aria-expanded={!descriptor.noLevel ? isExpanded : undefined}
-          className={`flex w-full items-center justify-between gap-3 text-left transition-colors ${
-            compact ? 'px-3 py-2.5' : 'px-3.5 py-3'
+          className={`flex w-full items-center justify-between gap-3 text-left gothic-transition transition-colors cursor-pointer ${
+            compact ? 'px-[18px] py-3.5' : 'px-5 py-3.5'
           }`}
         >
           <div className="flex min-w-0 items-center gap-2.5">
-            <span
-              className={`flex shrink-0 items-center justify-center rounded-lg border text-base ${
-                descriptor.isAnyBranch
-                  ? 'h-9 w-9 border-[#00E5FF]/40 bg-[#00E5FF]/10'
-                  : selected
-                    ? 'h-9 w-9 border-[#00E5FF]/40 bg-[#00E5FF]/10'
-                    : 'h-9 w-9 border-[#2A2A35] bg-[#0F0F13]'
-              }`}
+            <GothicFrame
+              as="span"
+              variant="adQuadratum"
+              fill={
+                selected || descriptor.isAnyBranch
+                  ? 'rgba(0, 229, 255, 0.10)'
+                  : 'var(--bg-primary)'
+              }
+              stroke={
+                selected || descriptor.isAnyBranch
+                  ? 'var(--accent-cyan)'
+                  : 'var(--border-subtle)'
+              }
+              strokeWidth={1.1}
+              className="h-9 w-9 shrink-0"
+              contentClassName="w-full h-full flex items-center justify-center p-[18%] text-sm leading-none"
               aria-hidden="true"
             >
               {descriptor.icon}
-            </span>
+            </GothicFrame>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 {descriptor.isAnyBranch && (
@@ -319,18 +343,24 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            {selected ? (
-              <span className="inline-flex items-center gap-1 rounded-md border border-[#00E5FF]/50 bg-[#00E5FF]/15 px-2 py-0.5 font-mono text-[11px] font-medium text-[#00E5FF]">
-                <Check className="h-3 w-3" />
+          <div className="flex shrink-0 items-center gap-2">
+            {descriptor.noLevel ? (
+              <>
+                <span className="font-mono text-[11px] font-semibold text-[#00E5FF]">
+                  {selected ? 'Activo' : 'Añadir'}
+                </span>
+                <GothicCheckbox
+                  decorative
+                  checked={Boolean(selected)}
+                  size={20}
+                />
+              </>
+            ) : selected ? (
+              <GothicBadge tone="cyan" className="font-mono">
                 {selected.level ?? 'Activo'}
-              </span>
-            ) : descriptor.noLevel ? (
-              <span className="rounded-md border border-[#2A2A35] bg-[#0F0F13] px-2 py-0.5 font-mono text-[11px] text-[#8B8B99]">
-                Añadir
-              </span>
+              </GothicBadge>
             ) : (
-              <span className="rounded-md border border-[#2A2A35] bg-[#0F0F13] px-2 py-0.5 font-mono text-[11px] text-[#8B8B99]">
+              <span className="font-mono text-[11px] text-[#8B8B99]">
                 Nivel
               </span>
             )}
@@ -338,56 +368,81 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
         </button>
 
         {isExpanded && (
-          <div className="border-t border-[#2A2A35] bg-[#0F0F13]/85 px-3.5 py-3">
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-[#8B8B99]">
+          <div className="px-5 pb-5 pt-1 space-y-3">
+            <GothicDivider />
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-[#8B8B99] min-w-0">
                 {currentMode === 'seeking'
                   ? 'Nivel que buscas en esta disciplina'
                   : 'Tu nivel en esta disciplina'}
               </span>
-              <button
-                type="button"
+              <GothicIconButton
+                size="sm"
                 onClick={() => setExpandedItemId(null)}
                 aria-label="Cerrar selector de nivel"
-                className="rounded-md p-1 text-[#8B8B99] transition-colors hover:bg-[#1A1A24] hover:text-white"
               >
                 <X className="h-3.5 w-3.5" />
-              </button>
+              </GothicIconButton>
             </div>
 
             <div className="flex flex-wrap gap-2">
               {itemAllowedLevels.map((levelOption) => {
                 const isActiveLevel = selected?.level === levelOption;
                 return (
-                  <button
+                  <GothicFrame
                     key={levelOption}
+                    as="button"
                     type="button"
-                    onClick={() => handleSelectLevel(descriptor, levelOption)}
-                    className={`min-h-[40px] flex-1 basis-[110px] rounded-lg border px-3 py-2 font-mono text-xs font-semibold transition-all ${
+                    variant="naveta"
+                    tip={10}
+                    sagita={1.75}
+                    fill={
                       isActiveLevel
-                        ? 'border-[#00E5FF] bg-[#00E5FF] text-[#0F0F13] shadow-[0_0_16px_rgba(0,229,255,0.28)]'
-                        : 'border-[#2A2A35] bg-[#1A1A24] text-[#E5E5F0] hover:border-[#00E5FF]/60 hover:text-[#00E5FF]'
-                    }`}
+                        ? 'rgba(0, 229, 255, 0.12)'
+                        : 'var(--bg-primary)'
+                    }
+                    stroke={
+                      isActiveLevel
+                        ? 'var(--accent-cyan)'
+                        : 'var(--border-subtle)'
+                    }
+                    strokeWidth={1.25}
+                    glow={isActiveLevel ? 'cyan-soft' : 'none'}
+                    onClick={() => handleSelectLevel(descriptor, levelOption)}
+                    className="gothic-interactive gothic-btn-secondary gothic-transition min-h-[40px] flex-1 basis-[130px] cursor-pointer"
+                    contentClassName="flex items-center justify-center gap-2 px-[22px] py-2 font-mono text-xs font-semibold text-white whitespace-nowrap leading-none"
                   >
-                    {levelOption}
-                  </button>
+                    <GothicRadio
+                      decorative
+                      checked={isActiveLevel}
+                      size={18}
+                    />
+                    <span
+                      className={
+                        isActiveLevel ? 'text-[#00E5FF]' : 'text-[#E5E5F0]'
+                      }
+                    >
+                      {levelOption}
+                    </span>
+                  </GothicFrame>
                 );
               })}
 
               {selected && (
-                <button
+                <GothicButton
                   type="button"
+                  variant="destructive"
+                  size="sm"
                   onClick={() => removeSelection(descriptor.id)}
-                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-[#FF007F]/50 bg-[#FF007F]/12 px-3 py-2 font-mono text-xs font-semibold text-[#FF007F] transition-colors hover:border-[#FF007F] hover:bg-[#FF007F]/20"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Quitar
-                </button>
+                  <span>Quitar</span>
+                </GothicButton>
               )}
             </div>
           </div>
         )}
-      </div>
+      </GothicPanel>
     );
   };
 
@@ -396,15 +451,18 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
     : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5';
 
   return (
-    <section
-      className={`rounded-2xl border border-[#2A2A35] bg-[#0F0F13] text-white ${
-        compact ? 'p-3.5' : 'p-4 sm:p-5'
-      } ${className}`}
+    <GothicPanel
+      as="section"
+      fill="var(--bg-primary)"
+      stroke="var(--border-subtle)"
+      cornerRadius={compact ? 12 : 14}
+      className={`text-white ${className}`}
+      contentClassName={compact ? 'p-5' : 'p-6'}
     >
       {(heading || description) && (
         <div className="mb-4">
           {heading && (
-            <h3 className="text-base font-bold tracking-tight text-white sm:text-lg">
+            <h3 className="font-display text-xl font-bold tracking-wide text-white">
               {heading}
             </h3>
           )}
@@ -416,62 +474,44 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
         </div>
       )}
 
-      {/* Conmutador de modo dual: Mi perfil vs Qué busco */}
+      {/* Conmutador concéntrico de modo dual: Mi perfil vs Qué busco */}
       {!lockedMode && (
         <div className="mb-4">
-          <div
-            role="tablist"
-            aria-label="Modo de selección de disciplinas"
-            className="grid grid-cols-2 gap-2 rounded-xl border border-[#2A2A35] bg-[#1A1A24] p-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={currentMode === 'profile'}
-              onClick={() => handleModeSwitch('profile')}
-              className={`flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-all sm:text-sm ${
-                currentMode === 'profile'
-                  ? 'bg-[#00E5FF] text-[#0F0F13] shadow-[0_0_20px_rgba(0,229,255,0.22)]'
-                  : 'text-[#B8B8C7] hover:bg-[#0F0F13]/60 hover:text-white'
-              }`}
-            >
-              <User className="h-4 w-4 shrink-0" />
-              <span>Mi perfil</span>
-              <span
-                className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold ${
-                  currentMode === 'profile'
-                    ? 'bg-[#0F0F13]/15 text-[#0F0F13]'
-                    : 'bg-[#0F0F13] text-[#00E5FF]'
-                }`}
-              >
-                {ownDisciplines.length}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={currentMode === 'seeking'}
-              onClick={() => handleModeSwitch('seeking')}
-              className={`flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-all sm:text-sm ${
-                currentMode === 'seeking'
-                  ? 'bg-[#00E5FF] text-[#0F0F13] shadow-[0_0_20px_rgba(0,229,255,0.22)]'
-                  : 'text-[#B8B8C7] hover:bg-[#0F0F13]/60 hover:text-white'
-              }`}
-            >
-              <Compass className="h-4 w-4 shrink-0" />
-              <span>Qué busco</span>
-              <span
-                className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold ${
-                  currentMode === 'seeking'
-                    ? 'bg-[#0F0F13]/15 text-[#0F0F13]'
-                    : 'bg-[#0F0F13] text-[#00E5FF]'
-                }`}
-              >
-                {seekingDisciplines.length}
-              </span>
-            </button>
-          </div>
+          <GothicSegmentedControl
+            isTablist
+            ariaLabel="Modo de selección de disciplinas"
+            value={currentMode}
+            onChange={(next) => handleModeSwitch(next)}
+            className="w-full"
+            options={[
+              {
+                value: 'profile',
+                accent: 'cyan',
+                label: (
+                  <>
+                    <User className="h-4 w-4 shrink-0" />
+                    <span>Mi perfil</span>
+                    <span className="font-mono text-[11px] font-bold">
+                      ({ownDisciplines.length})
+                    </span>
+                  </>
+                ),
+              },
+              {
+                value: 'seeking',
+                accent: 'cyan',
+                label: (
+                  <>
+                    <Compass className="h-4 w-4 shrink-0" />
+                    <span>Qué busco</span>
+                    <span className="font-mono text-[11px] font-bold">
+                      ({seekingDisciplines.length})
+                    </span>
+                  </>
+                ),
+              },
+            ]}
+          />
 
           <p className="mt-2 font-mono text-[11px] text-[#8B8B99]">
             {currentMode === 'seeking'
@@ -482,29 +522,33 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
       )}
 
       {/* Barra superior de seleccionadas */}
-      <div className="mb-4 rounded-xl border border-[#2A2A35] bg-[#1A1A24]/90 p-3">
+      <GothicPanel
+        fill="var(--bg-surface)"
+        cornerRadius={12}
+        className="mb-4"
+        contentClassName="p-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Layers className="h-4 w-4 text-[#00E5FF]" />
             <span className="text-xs font-semibold uppercase tracking-wider text-[#E5E5F0]">
-              {currentMode === 'seeking'
-                ? 'Buscando'
-                : 'Mis disciplinas'}
+              {currentMode === 'seeking' ? 'Buscando' : 'Mis disciplinas'}
             </span>
-            <span className="rounded-md border border-[#00E5FF]/35 bg-[#00E5FF]/10 px-2 py-0.5 font-mono text-xs font-bold text-[#00E5FF]">
+            <GothicBadge tone="cyan" className="font-mono">
               {activeSelections.length}
-            </span>
+            </GothicBadge>
           </div>
 
           {activeSelections.length > 0 && (
-            <button
+            <GothicButton
               type="button"
+              variant="destructive"
+              size="xs"
               onClick={clearAllSelections}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#FF007F]/45 bg-[#FF007F]/12 px-2.5 py-1 font-mono text-xs font-semibold text-[#FF007F] transition-colors hover:border-[#FF007F] hover:bg-[#FF007F]/20"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Borrar todo
-            </button>
+              <span>Borrar todo</span>
+            </GothicButton>
           )}
         </div>
 
@@ -517,10 +561,17 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                   : undefined;
 
               return (
-                <div
+                <GothicFrame
                   key={selection.id}
+                  variant="naveta"
+                  fill="var(--bg-primary)"
+                  stroke="rgba(0, 229, 255, 0.45)"
+                  strokeWidth={1.1}
+                  tip={7}
+                  sagita={1.5}
                   title={pathTooltip}
-                  className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-[#00E5FF]/40 bg-[#0F0F13] py-1 pl-2.5 pr-1.5 text-xs text-white"
+                  className="max-w-full"
+                  contentClassName="inline-flex max-w-full items-center gap-1.5 py-1 px-[18px] text-xs text-white"
                 >
                   <span aria-hidden="true" className="shrink-0">
                     {selection.icon}
@@ -535,7 +586,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                       onClick={() => cycleSelectionLevel(selection)}
                       title="Pulsa para rotar el nivel"
                       aria-label={`Cambiar nivel de ${selection.label}. Actual: ${selection.level}`}
-                      className="shrink-0 rounded-md border border-[#00E5FF]/40 bg-[#00E5FF]/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#00E5FF] transition-colors hover:border-[#00E5FF] hover:bg-[#00E5FF]/25"
+                      className="shrink-0 border-l border-[#2A2A35] pl-1.5 font-mono text-[11px] font-semibold text-[#00E5FF] hover:text-white gothic-transition cursor-pointer"
                     >
                       {selection.level}
                     </button>
@@ -545,11 +596,11 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                     type="button"
                     onClick={() => removeSelection(selection.id)}
                     aria-label={`Quitar ${selection.label}`}
-                    className="ml-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[#8B8B99] transition-colors hover:bg-[#FF007F]/20 hover:text-[#FF007F]"
+                    className="ml-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-[#8B8B99] hover:text-[#FF007F] gothic-transition cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
-                </div>
+                </GothicFrame>
               );
             })}
           </div>
@@ -568,15 +619,20 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
         )}
 
         {limitNotice && (
-          <p className="mt-2 rounded-lg border border-[#FF007F]/40 bg-[#FF007F]/10 px-2.5 py-1.5 font-mono text-xs text-[#FF007F]">
-            {limitNotice}
-          </p>
+          <p className="mt-2 font-mono text-xs text-[#FF007F]">{limitNotice}</p>
         )}
-      </div>
+      </GothicPanel>
 
-      {/* Buscador directo */}
-      <div className="relative mb-4">
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8B8B99]" />
+      {/* Buscador directo en Escocia Panel */}
+      <GothicFrame
+        variant="escociaPanel"
+        fill="var(--bg-surface)"
+        stroke="var(--border-subtle)"
+        cornerRadius={8}
+        className="gothic-field w-full mb-4"
+        contentClassName="px-5 py-3 flex items-center gap-2.5"
+      >
+        <Search className="h-4 w-4 text-[#8B8B99] shrink-0 pointer-events-none" />
         <input
           type="text"
           value={searchQuery}
@@ -586,7 +642,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
           }}
           placeholder="Buscar disciplina o rama (ej. guitarra, jazz, pádel, fotografía, inglés, rol...)"
           aria-label="Buscar disciplinas"
-          className="w-full rounded-xl border border-[#2A2A35] bg-[#1A1A24] py-2.5 pl-10 pr-10 text-sm text-white placeholder-[#8B8B99] outline-none transition-colors focus:border-[#00E5FF]"
+          className="w-full bg-transparent border-0 text-sm text-white placeholder-[#8B8B99] focus:outline-none"
         />
         {isSearching && (
           <button
@@ -596,12 +652,12 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
               setExpandedItemId(null);
             }}
             aria-label="Limpiar búsqueda"
-            className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-[#8B8B99] transition-colors hover:bg-[#0F0F13] hover:text-white"
+            className="flex h-7 w-7 shrink-0 items-center justify-center text-[#8B8B99] hover:text-white cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         )}
-      </div>
+      </GothicFrame>
 
       {/* Contenido: resultados de búsqueda o navegación jerárquica */}
       {isSearching ? (
@@ -610,9 +666,9 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
             <span className="font-mono text-xs text-[#8B8B99]">
               Resultados para &ldquo;{trimmedQuery}&rdquo;
             </span>
-            <span className="rounded-md border border-[#2A2A35] bg-[#1A1A24] px-2 py-0.5 font-mono text-[11px] text-[#00E5FF]">
+            <GothicBadge tone="cyan" className="font-mono">
               {searchResults.length}
-            </span>
+            </GothicBadge>
           </div>
 
           {searchResults.length > 0 ? (
@@ -633,36 +689,47 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
               )}
             </div>
           ) : (
-            <div className="rounded-xl border border-dashed border-[#2A2A35] bg-[#1A1A24]/50 px-4 py-8 text-center">
+            <GothicPanel
+              fill="var(--bg-surface)"
+              cornerRadius={12}
+              contentClassName="px-5 py-8 text-center space-y-3"
+            >
               <p className="text-sm font-medium text-white">
                 No hemos encontrado disciplinas para &ldquo;{trimmedQuery}&rdquo;
               </p>
-              <p className="mt-1 text-xs text-[#8B8B99]">
+              <p className="text-xs text-[#8B8B99]">
                 Prueba con un término más general o navega por las ramas principales.
               </p>
-              <button
+              <GothicButton
                 type="button"
+                variant="surface-cyan"
+                size="xs"
                 onClick={() => setSearchQuery('')}
-                className="mt-3 rounded-lg border border-[#00E5FF]/50 bg-[#00E5FF]/10 px-3 py-1.5 font-mono text-xs font-semibold text-[#00E5FF] transition-colors hover:bg-[#00E5FF]/20"
               >
                 Ver todas las categorías
-              </button>
-            </div>
+              </GothicButton>
+            </GothicPanel>
           )}
         </div>
       ) : (
         <div>
           {/* Cabecera de navegación: Volver + migas de pan */}
-          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[#2A2A35] bg-[#1A1A24]/70 px-3 py-2">
+          <GothicPanel
+            fill="var(--bg-surface)"
+            cornerRadius={8}
+            className="mb-3"
+            contentClassName="px-4 py-3 flex flex-wrap items-center gap-2"
+          >
             {pathIds.length > 0 && (
-              <button
+              <GothicButton
                 type="button"
+                variant="secondary"
+                size="xs"
                 onClick={handleStepBack}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A2A35] bg-[#0F0F13] px-2.5 py-1 text-xs font-semibold text-[#E5E5F0] transition-colors hover:border-[#00E5FF]/60 hover:text-[#00E5FF]"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                Volver
-              </button>
+                <span>Volver</span>
+              </GothicButton>
             )}
 
             <nav
@@ -672,7 +739,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
               <button
                 type="button"
                 onClick={() => handleBreadcrumbClick(0)}
-                className={`rounded-md px-1.5 py-0.5 font-mono transition-colors ${
+                className={`px-1.5 py-0.5 font-mono gothic-transition cursor-pointer ${
                   pathNodes.length === 0
                     ? 'font-semibold text-[#00E5FF]'
                     : 'text-[#8B8B99] hover:text-white'
@@ -689,7 +756,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                     <button
                       type="button"
                       onClick={() => handleBreadcrumbClick(index + 1)}
-                      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono transition-colors ${
+                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 font-mono gothic-transition cursor-pointer ${
                         isLast
                           ? 'font-semibold text-[#00E5FF]'
                           : 'text-[#8B8B99] hover:text-white'
@@ -702,11 +769,11 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                 );
               })}
             </nav>
-          </div>
+          </GothicPanel>
 
           {/* Grid responsive de ramas y hojas */}
           <div className={gridClassName}>
-            {/* Tarjeta superior destacada para seleccionar toda la rama actual (salvo si ya existe una opción explícita como "Todos") */}
+            {/* Tarjeta superior destacada para seleccionar toda la rama actual */}
             {currentBranch &&
               !currentBranch.disableAnyBranch &&
               currentBranch.children &&
@@ -737,51 +804,69 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
                   );
 
                   return (
-                    <button
+                    <GothicPanel
                       key={node.id}
-                      type="button"
-                      onClick={() => handleEnterBranch(node.id)}
-                      className={`group flex w-full items-center justify-between gap-3 rounded-xl border text-left transition-all duration-200 ${
-                        compact ? 'px-3 py-2.5' : 'px-3.5 py-3'
-                      } ${
+                      fill="var(--bg-surface)"
+                      stroke={
                         selectedInBranch > 0
-                          ? 'border-[#00E5FF]/55 bg-[#1A1A24] shadow-[0_0_16px_rgba(0,229,255,0.08)]'
-                          : 'border-[#2A2A35] bg-[#1A1A24] hover:border-[#00E5FF]/50 hover:bg-[#20202C]'
-                      }`}
+                          ? 'var(--accent-cyan)'
+                          : 'var(--border-subtle)'
+                      }
+                      cornerRadius={10}
+                      className="gothic-interactive gothic-btn-secondary gothic-transition"
+                      contentClassName="p-0"
                     >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          aria-hidden="true"
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border text-base ${
-                            selectedInBranch > 0
-                              ? 'border-[#00E5FF]/40 bg-[#00E5FF]/10'
-                              : 'border-[#2A2A35] bg-[#0F0F13]'
-                          }`}
-                        >
-                          {node.icon}
-                        </span>
-                        <div className="min-w-0">
-                          <span className="block truncate text-sm font-semibold text-white">
-                            {node.label}
-                          </span>
-                          <span className="mt-0.5 block font-mono text-[11px] text-[#8B8B99]">
-                            {node.children.length}{' '}
-                            {node.children.length === 1
-                              ? 'opción'
-                              : 'opciones'}
-                          </span>
+                      <button
+                        type="button"
+                        onClick={() => handleEnterBranch(node.id)}
+                        className={`group flex w-full items-center justify-between gap-3 text-left cursor-pointer ${
+                          compact ? 'px-[18px] py-3.5' : 'px-5 py-3.5'
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <GothicFrame
+                            as="span"
+                            variant="adQuadratum"
+                            fill={
+                              selectedInBranch > 0
+                                ? 'rgba(0, 229, 255, 0.10)'
+                                : 'var(--bg-primary)'
+                            }
+                            stroke={
+                              selectedInBranch > 0
+                                ? 'var(--accent-cyan)'
+                                : 'var(--border-subtle)'
+                            }
+                            strokeWidth={1.1}
+                            className="h-9 w-9 shrink-0"
+                            contentClassName="w-full h-full flex items-center justify-center p-[18%] text-sm leading-none"
+                            aria-hidden="true"
+                          >
+                            {node.icon}
+                          </GothicFrame>
+                          <div className="min-w-0">
+                            <span className="block truncate text-sm font-semibold text-white">
+                              {node.label}
+                            </span>
+                            <span className="mt-0.5 block font-mono text-[11px] text-[#8B8B99]">
+                              {node.children.length}{' '}
+                              {node.children.length === 1
+                                ? 'opción'
+                                : 'opciones'}
+                            </span>
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {selectedInBranch > 0 && (
-                          <span className="rounded-md border border-[#00E5FF]/50 bg-[#00E5FF]/15 px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#00E5FF]">
-                            {selectedInBranch}
-                          </span>
-                        )}
-                        <ChevronRight className="h-4 w-4 text-[#8B8B99] transition-transform group-hover:translate-x-0.5 group-hover:text-[#00E5FF]" />
-                      </div>
-                    </button>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {selectedInBranch > 0 && (
+                            <GothicBadge tone="cyan" className="font-mono">
+                              {selectedInBranch}
+                            </GothicBadge>
+                          )}
+                          <ChevronRight className="h-4 w-4 text-[#8B8B99] gothic-transition group-hover:translate-x-0.5 group-hover:text-[#00E5FF]" />
+                        </div>
+                      </button>
+                    </GothicPanel>
                   );
                 }
 
@@ -798,7 +883,7 @@ export const CategorySelector: React.FC<CategorySelectorProps> = ({
           </div>
         </div>
       )}
-    </section>
+    </GothicPanel>
   );
 };
 

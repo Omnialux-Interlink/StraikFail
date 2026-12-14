@@ -42,7 +42,17 @@ import {
   isSharedChoiceGameId,
   normalizeSelectedPair,
 } from '../lib/sharedChoiceEngine';
+import { buildAdQuadratumPath } from '../lib/gothicGeometry';
 import { useStraikExperience } from '../hooks/useStraikExperience';
+import { GothicFrame } from './GothicFrame';
+import {
+  GothicBadge,
+  GothicButton,
+  GothicDivider,
+  GothicIconButton,
+  GothicOnlineDot,
+  GothicPanel,
+} from './GothicPrimitives';
 import { StraikUnlockablesVault } from './StraikUnlockablesVault';
 import { MatchRecord, UserProfile } from '../types/models';
 import { StraikStageNumber } from '../types/straikExperience';
@@ -98,6 +108,7 @@ export const StraikExperienceContainer: React.FC<
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
   const [showRewardsPanel, setShowRewardsPanel] = useState<boolean>(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const stageDotPath = useMemo(() => buildAdQuadratumPath(8, 0.5), []);
 
   const partnerId = match.partner.id;
 
@@ -228,16 +239,25 @@ export const StraikExperienceContainer: React.FC<
         experience.status !== 'completed' &&
         viewedStage === experience.current_stage;
 
+      const outcomeFill =
+        activeStageResult.outcome === 'won'
+          ? 'rgba(0, 229, 255, 0.08)'
+          : activeStageResult.outcome === 'abandoned'
+            ? 'rgba(245, 158, 11, 0.1)'
+            : 'rgba(255, 0, 127, 0.08)';
+      const outcomeStroke =
+        activeStageResult.outcome === 'won'
+          ? 'rgba(0, 229, 255, 0.5)'
+          : activeStageResult.outcome === 'abandoned'
+            ? 'rgba(251, 191, 36, 0.5)'
+            : 'rgba(255, 0, 127, 0.45)';
+
       return (
         <div className="space-y-4">
-          <div
-            className={`rounded-2xl border p-5 space-y-3 ${
-              activeStageResult.outcome === 'won'
-                ? 'bg-[#00E5FF]/8 border-[#00E5FF]/50'
-                : activeStageResult.outcome === 'abandoned'
-                  ? 'bg-amber-500/10 border-amber-400/50'
-                  : 'bg-[#FF007F]/8 border-[#FF007F]/45'
-            }`}
+          <GothicPanel
+            fill={outcomeFill}
+            stroke={outcomeStroke}
+            contentClassName="p-6 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
@@ -256,18 +276,22 @@ export const StraikExperienceContainer: React.FC<
                       : `Etapa ${viewedStage} cerrada (derrota sin bloqueo)`}
                 </span>
               </div>
-              <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-full bg-[#0F0F13] border border-[#2A2A35] text-[#00E5FF]">
-                +{activeStageResult.score} pts
-              </span>
+              <GothicBadge tone="cyan">
+                <span className="font-mono">+{activeStageResult.score} pts</span>
+              </GothicBadge>
             </div>
-            <p className="text-xs sm:text-sm text-[#D1D1DC] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#E5E5F0] leading-relaxed">
               {activeStageResult.summary}
             </p>
-          </div>
+          </GothicPanel>
 
           {/* Revelación controlada de los datos que antes eran privados */}
           {revealedEntries.length > 0 && (
-            <div className="bg-[#0F0F13] border border-[#2A2A35] rounded-2xl p-4 space-y-3">
+            <GothicPanel
+              fill="var(--bg-primary)"
+              stroke="var(--border-subtle)"
+              contentClassName="p-6 space-y-3"
+            >
               <div className="flex items-center gap-2 text-xs font-bold text-[#00E5FF]">
                 <Unlock className="w-4 h-4" />
                 <span>Datos privados revelados al cerrar la etapa</span>
@@ -279,9 +303,12 @@ export const StraikExperienceContainer: React.FC<
                   const playerLabel = isMe ? 'Tú' : match.partner.full_name;
 
                   return (
-                    <div
+                    <GothicPanel
                       key={uid}
-                      className="rounded-xl bg-[#1A1A24] border border-[#2A2A35] p-3.5 space-y-2"
+                      fill="var(--bg-surface)"
+                      stroke="var(--border-subtle)"
+                      cornerRadius={10}
+                      contentClassName="p-5 space-y-2.5"
                     >
                       <p className="text-xs font-bold text-white flex items-center justify-between">
                         <span>{playerLabel}</span>
@@ -304,17 +331,14 @@ export const StraikExperienceContainer: React.FC<
                               ([pieceId, word]) => {
                                 const poly = getPolyominoById(pieceId);
                                 return (
-                                  <span
-                                    key={pieceId}
-                                    className="px-2.5 py-1 rounded-lg bg-[#0F0F13] border border-[#2A2A35] text-white text-[11px] flex items-center gap-1.5"
-                                  >
+                                  <GothicBadge key={pieceId} tone="surface">
                                     {poly && (
                                       <span className="text-[10px] font-mono text-[#00E5FF]">
                                         {poly.label}
                                       </span>
                                     )}
-                                    <span>«{word}»</span>
-                                  </span>
+                                    <span className="text-white">«{word}»</span>
+                                  </GothicBadge>
                                 );
                               }
                             )}
@@ -323,7 +347,7 @@ export const StraikExperienceContainer: React.FC<
                       )}
 
                       {payload.kind === 'stage2' && (
-                        <div className="space-y-1.5 text-xs text-[#8B8B99]">
+                        <div className="space-y-2 text-xs text-[#8B8B99]">
                           {payload.playerState &&
                           payload.playerState.playedClues.length > 0 ? (
                             payload.playerState.playedClues.map((clue) => {
@@ -331,9 +355,12 @@ export const StraikExperienceContainer: React.FC<
                                 clue.targetPhotoId
                               );
                               return (
-                                <div
+                                <GothicPanel
                                   key={`s2-clue-${clue.roundNumber}`}
-                                  className="rounded-lg bg-[#0F0F13] border border-[#2A2A35] px-2.5 py-2 space-y-0.5"
+                                  fill="var(--bg-primary)"
+                                  stroke="var(--border-subtle)"
+                                  cornerRadius={8}
+                                  contentClassName="px-4 py-3 space-y-0.5"
                                 >
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="font-mono text-[10px] text-[#00E5FF]">
@@ -343,7 +370,7 @@ export const StraikExperienceContainer: React.FC<
                                       «{formatAssociationWord(clue.chosenWord)}»
                                     </strong>
                                   </div>
-                                  <p className="text-[11px] text-[#D1D1DC] truncate">
+                                  <p className="text-[11px] text-[#E5E5F0] truncate">
                                     {photo?.title || clue.targetPhotoId}
                                   </p>
                                   {clue.otherSecretWords.length > 0 && (
@@ -354,7 +381,7 @@ export const StraikExperienceContainer: React.FC<
                                         .join(', ')}
                                     </p>
                                   )}
-                                </div>
+                                </GothicPanel>
                               );
                             })
                           ) : (
@@ -366,7 +393,7 @@ export const StraikExperienceContainer: React.FC<
                       )}
 
                       {payload.kind === 'stage3' && (
-                        <div className="space-y-1.5 text-xs text-[#8B8B99]">
+                        <div className="space-y-2 text-xs text-[#8B8B99]">
                           {payload.playerState &&
                           Object.keys(payload.playerState.turns).length > 0 ? (
                             Object.entries(payload.playerState.turns).map(
@@ -375,9 +402,12 @@ export const StraikExperienceContainer: React.FC<
                                   turnData.secretCharacterId
                                 );
                                 return (
-                                  <div
+                                  <GothicPanel
                                     key={`s3-turn-${turnNum}`}
-                                    className="rounded-lg bg-[#0F0F13] border border-[#2A2A35] px-2.5 py-2 space-y-1"
+                                    fill="var(--bg-primary)"
+                                    stroke="var(--border-subtle)"
+                                    cornerRadius={8}
+                                    contentClassName="px-4 py-3 space-y-1"
                                   >
                                     <div className="flex items-center justify-between gap-2">
                                       <span className="font-mono text-[10px] text-[#FF007F]">
@@ -388,7 +418,7 @@ export const StraikExperienceContainer: React.FC<
                                       </strong>
                                     </div>
                                     {turnData.chosenWords && (
-                                      <p className="text-[11px] text-[#D1D1DC]">
+                                      <p className="text-[11px] text-[#E5E5F0]">
                                         2 palabras elegidas:{' '}
                                         <strong className="text-[#00E5FF]">
                                           «{formatAssociationWord(turnData.chosenWords[0])}»
@@ -405,7 +435,7 @@ export const StraikExperienceContainer: React.FC<
                                         .map((w) => formatAssociationWord(w))
                                         .join(', ')}
                                     </p>
-                                  </div>
+                                  </GothicPanel>
                                 );
                               }
                             )
@@ -454,22 +484,26 @@ export const StraikExperienceContainer: React.FC<
                           )}
                         </div>
                       )}
-                    </div>
+                    </GothicPanel>
                   );
                 })}
               </div>
-            </div>
+            </GothicPanel>
           )}
 
           {/* Resultado destacado del juego ganador en Etapas 4 y 5 */}
           {(viewedStage === 4 || viewedStage === 5) &&
             activeStageResult.shared_choice_state?.winningGameId && (
-              <div className="bg-[#0F0F13] border border-[#00E5FF]/45 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="space-y-0.5">
+              <GothicPanel
+                fill="var(--bg-primary)"
+                stroke="rgba(0, 229, 255, 0.45)"
+                contentClassName="p-6 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="space-y-0.5 min-w-0">
                   <p className="text-[10px] font-mono uppercase tracking-wider text-[#00E5FF]">
                     Juego seleccionado en la Etapa {viewedStage}
                   </p>
-                  <p className="text-sm sm:text-base font-extrabold text-white">
+                  <p className="font-display text-lg font-bold text-white">
                     {getSharedChoiceGameById(
                       activeStageResult.shared_choice_state.winningGameId
                     )?.title ||
@@ -477,12 +511,12 @@ export const StraikExperienceContainer: React.FC<
                   </p>
                 </div>
                 {activeStageResult.shared_choice_state.resolutionMode && (
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-[#D1D1DC] px-3 py-1 rounded-full bg-[#1A1A24] border border-[#2A2A35]">
+                  <GothicBadge tone="surface">
                     {activeStageResult.shared_choice_state.resolutionMode ===
                       'tiebreak_random' && (
                       <Dices className="w-3.5 h-3.5 text-[#FF007F]" />
                     )}
-                    <span>
+                    <span className="font-mono text-[11px]">
                       {(
                         {
                           unique_overlap: 'Coincidencia única (2 de 3)',
@@ -491,9 +525,9 @@ export const StraikExperienceContainer: React.FC<
                         } as Record<SharedChoiceResolutionMode, string>
                       )[activeStageResult.shared_choice_state.resolutionMode]}
                     </span>
-                  </span>
+                  </GothicBadge>
                 )}
-              </div>
+              </GothicPanel>
             )}
 
           {/* Recompensa progresiva real de esta etapa */}
@@ -511,11 +545,14 @@ export const StraikExperienceContainer: React.FC<
           />
 
           {canAdvance && (
-            <button
+            <GothicButton
               type="button"
+              variant="primary"
+              size="lg"
+              fullWidth
+              glow="cyan-strong"
               disabled={submitting}
               onClick={() => handleAdvanceToNextStage(viewedStage)}
-              className="w-full min-h-[48px] px-6 py-3 rounded-full bg-[#00E5FF] text-[#0F0F13] font-extrabold text-sm flex items-center justify-center gap-2 shadow-[0_0_24px_rgba(0,229,255,0.35)] hover:opacity-95 transition-opacity cursor-pointer disabled:opacity-50"
             >
               <span>
                 {viewedStage === 5
@@ -523,16 +560,20 @@ export const StraikExperienceContainer: React.FC<
                   : `Continuar a la Etapa ${viewedStage + 1}`}
               </span>
               <ChevronRight className="w-4 h-4" />
-            </button>
+            </GothicButton>
           )}
         </div>
       );
     }
 
     const stageLoadingFallback = (
-      <div className="flex items-center justify-center min-h-[260px] rounded-2xl bg-[#0F0F13] border border-[#2A2A35] p-8">
+      <GothicPanel
+        fill="var(--bg-primary)"
+        stroke="var(--border-subtle)"
+        contentClassName="flex items-center justify-center min-h-[260px] p-8"
+      >
         <Loader2 className="w-7 h-7 text-[#00E5FF] animate-spin" />
-      </div>
+      </GothicPanel>
     );
 
     // ETAPA 1: PIEZAS Y PALABRAS
@@ -644,25 +685,34 @@ export const StraikExperienceContainer: React.FC<
   return (
     <div className="flex flex-col h-full w-full overflow-hidden bg-[#1A1A24]">
       {/* Cabecera fija del Straik */}
-      <div className="shrink-0 z-20 w-full px-3 sm:px-5 py-3 bg-[#0F0F13] border-b border-[#2A2A35] flex items-center justify-between gap-2">
+      <div className="shrink-0 z-30 w-full px-5 sm:px-6 py-3.5 bg-[#0F0F13] border-b border-[#2A2A35] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-          <button
-            type="button"
+          <GothicIconButton
+            size="sm"
+            tone="default"
             onClick={onBackMobile}
-            className="md:hidden w-9 h-9 rounded-full bg-[#1A1A24] border border-[#2A2A35] flex items-center justify-center text-white shrink-0 cursor-pointer"
+            className="md:hidden"
             aria-label="Volver a la lista de Straiks"
           >
             <ArrowLeft className="w-4 h-4" />
-          </button>
+          </GothicIconButton>
 
           <button
             type="button"
             onClick={() => onOpenPartnerProfile(match.partner)}
-            className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 text-left group cursor-pointer"
+            className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 text-left group cursor-pointer focus-visible:outline-2 focus-visible:outline-[#00E5FF]"
             title={`Ver perfil de ${match.partner.full_name}`}
           >
             <div className="relative shrink-0">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#1A1A24] border border-[#2A2A35] group-hover:border-[#00E5FF] overflow-hidden flex items-center justify-center transition-colors">
+              <GothicFrame
+                variant="adQuadratum"
+                clipContent
+                fill="var(--bg-surface)"
+                stroke="var(--border-subtle)"
+                strokeWidth={1.25}
+                className="w-10 h-10 gothic-transition"
+                contentClassName="w-full h-full flex items-center justify-center"
+              >
                 {partnerAvatar ? (
                   <img
                     src={partnerAvatar}
@@ -675,17 +725,19 @@ export const StraikExperienceContainer: React.FC<
                     {(match.partner.full_name?.[0] || 'S').toUpperCase()}
                   </span>
                 )}
-              </div>
+              </GothicFrame>
               {isPartnerOnline && (
                 <span
-                  className="absolute bottom-0 right-0 w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-emerald-400 ring-2 ring-[#0F0F13] shadow-[0_0_8px_rgba(52,211,153,0.85)]"
+                  className="absolute -bottom-0.5 -right-0.5 inline-flex"
                   title="Activo ahora"
                   aria-label="Usuario activo ahora"
-                />
+                >
+                  <GothicOnlineDot online size={10} />
+                </span>
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <h3 className="text-sm sm:text-base font-bold text-white group-hover:text-[#00E5FF] transition-colors truncate">
+              <h3 className="font-display text-base sm:text-lg font-bold text-white group-hover:text-[#00E5FF] gothic-transition truncate">
                 {match.partner.full_name}
               </h3>
               <p className="text-[11px] sm:text-xs text-[#8B8B99] truncate">
@@ -704,61 +756,66 @@ export const StraikExperienceContainer: React.FC<
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <button
+          <GothicButton
             type="button"
+            variant={showRewardsPanel ? 'primary' : 'secondary'}
+            size="sm"
             onClick={() => setShowRewardsPanel((prev) => !prev)}
-            className={`min-h-[36px] sm:min-h-[38px] px-3 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
-              showRewardsPanel
-                ? 'bg-[#00E5FF] text-[#0F0F13] border-[#00E5FF]'
-                : 'bg-[#1A1A24] border-[#2A2A35] text-white hover:border-[#00E5FF]'
-            }`}
             title="Desbloqueos progresivos de este Straik"
           >
             <Award className="w-3.5 h-3.5 shrink-0" />
             <span className="font-mono">{unlockedMilestonesCount}/5</span>
-          </button>
+          </GothicButton>
 
-          <button
+          <GothicButton
             type="button"
+            variant="surface-cyan"
+            size="sm"
             onClick={() => onOpenPartnerProfile(match.partner)}
-            className="min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 py-1.5 rounded-full bg-[#1A1A24] border border-[#00E5FF] text-[#00E5FF] hover:bg-[#00E5FF] hover:text-[#0F0F13] font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Eye className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">Ver perfil</span>
-          </button>
+          </GothicButton>
 
-          <button
+          <GothicButton
             type="button"
+            variant="danger"
+            size="sm"
             onClick={() => onRequestBlockUser(match)}
-            className="min-h-[36px] sm:min-h-[38px] px-3 sm:px-3.5 py-1.5 rounded-full bg-[#1A1A24] border border-red-500/40 text-red-400 hover:bg-red-500/15 hover:border-red-500 hover:text-red-300 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
             title={`Bloquear a ${match.partner.full_name}`}
             aria-label="Bloquear usuario"
           >
             <Ban className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden lg:inline">Bloquear usuario</span>
-          </button>
+          </GothicButton>
 
           <div ref={menuRef} className="relative">
-            <button
-              type="button"
+            <GothicIconButton
+              size="sm"
+              tone="default"
               onClick={() => setMenuOpen((prev) => !prev)}
               aria-expanded={menuOpen}
               aria-haspopup="menu"
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#1A1A24] border border-[#2A2A35] hover:border-[#00E5FF] flex items-center justify-center text-white cursor-pointer"
               aria-label="Opciones del Straik"
             >
               <MoreVertical className="w-4 h-4" />
-            </button>
+            </GothicIconButton>
 
             {menuOpen && (
-              <div className="absolute right-0 mt-2 w-52 bg-[#1A1A24] border border-[#2A2A35] rounded-xl shadow-2xl py-1.5 z-30">
+              <GothicPanel
+                fill="var(--bg-surface)"
+                stroke="var(--border-subtle)"
+                cornerRadius={8}
+                className="absolute right-0 mt-2 w-52 shadow-2xl z-40"
+                contentClassName="px-2 py-3 space-y-0.5"
+              >
                 <button
                   type="button"
                   onClick={() => {
                     setMenuOpen(false);
                     onUnmatch(match.id);
                   }}
-                  className="w-full text-left px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#0F0F13] transition-colors cursor-pointer"
+                  className="w-full text-left px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#20202C] gothic-transition cursor-pointer"
                 >
                   Deshacer Straik
                 </button>
@@ -768,12 +825,12 @@ export const StraikExperienceContainer: React.FC<
                     setMenuOpen(false);
                     onRequestBlockUser(match);
                   }}
-                  className="w-full text-left px-4 py-2.5 text-xs font-semibold text-red-400 hover:bg-[#0F0F13] flex items-center gap-2 transition-colors cursor-pointer"
+                  className="w-full text-left px-4 py-2.5 text-xs font-semibold text-[#EF4444] hover:bg-[#20202C] flex items-center gap-2 gothic-transition cursor-pointer"
                 >
                   <Ban className="w-3.5 h-3.5 shrink-0" />
                   <span>Bloquear usuario</span>
                 </button>
-              </div>
+              </GothicPanel>
             )}
           </div>
         </div>
@@ -786,13 +843,20 @@ export const StraikExperienceContainer: React.FC<
         </div>
       ) : needsPreGamePlanSetup ? (
         <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-6 flex items-start md:items-center justify-center">
-          <div className="w-full max-w-xl bg-[#0F0F13] border border-[#2A2A35] rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xl">
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1A1A24] border border-[#FF007F]/45 text-[#FF007F] text-[11px] font-mono font-bold">
+          <GothicPanel
+            fill="var(--bg-primary)"
+            stroke="var(--border-subtle)"
+            className="w-full max-w-xl shadow-2xl"
+            contentClassName="p-6 space-y-5"
+          >
+            <div className="space-y-2.5">
+              <GothicBadge tone="pink">
                 <CalendarHeart className="w-3.5 h-3.5" />
-                <span>ANTES DE EMPEZAR · PLAN EXCLUSIVO DE ESTE STRAIK</span>
-              </div>
-              <h2 className="text-lg sm:text-xl font-extrabold text-white">
+                <span className="font-mono text-[10px]">
+                  ANTES DE EMPEZAR · PLAN EXCLUSIVO DE ESTE STRAIK
+                </span>
+              </GothicBadge>
+              <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
                 ¿Qué plan propondrías para quedar con {match.partner.full_name}?
               </h2>
               <p className="text-xs text-[#8B8B99] leading-relaxed">
@@ -804,13 +868,10 @@ export const StraikExperienceContainer: React.FC<
                     Afinidad:
                   </span>
                   {sharedDisciplineHighlights.map((item) => (
-                    <span
-                      key={`plan-affinity-${item.id}`}
-                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#1A1A24] border border-[#00E5FF]/40 text-[11px] font-semibold text-white"
-                    >
+                    <GothicBadge key={`plan-affinity-${item.id}`} tone="cyan">
                       <span aria-hidden="true">{item.icon}</span>
-                      <span>{item.label}</span>
-                    </span>
+                      <span className="text-white">{item.label}</span>
+                    </GothicBadge>
                   ))}
                 </div>
               )}
@@ -818,42 +879,56 @@ export const StraikExperienceContainer: React.FC<
 
             <form onSubmit={handleSaveStraikPlan} className="space-y-4">
               <div className="space-y-2">
-                <textarea
-                  rows={3}
-                  maxLength={240}
-                  value={planDraftText}
-                  onChange={(e) => setPlanDraftText(e.target.value)}
-                  placeholder={`Ej. Tomar un café en ${match.partner.city_name || 'tu ciudad'} y organizar una quedada o actividad juntos...`}
-                  className="w-full rounded-xl bg-[#1A1A24] border border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none p-3.5 text-sm text-white transition-colors resize-none"
-                />
+                <GothicFrame
+                  variant="escociaPanel"
+                  fill="var(--bg-surface)"
+                  stroke="var(--border-subtle)"
+                  cornerRadius={10}
+                  className="gothic-field w-full"
+                  contentClassName="p-5"
+                >
+                  <textarea
+                    rows={3}
+                    maxLength={240}
+                    value={planDraftText}
+                    onChange={(e) => setPlanDraftText(e.target.value)}
+                    placeholder={`Ej. Tomar un café en ${match.partner.city_name || 'tu ciudad'} y organizar una quedada o actividad juntos...`}
+                    className="w-full bg-transparent border-0 focus:outline-none text-sm text-white placeholder:text-[#8B8B99] resize-none"
+                  />
+                </GothicFrame>
                 <div className="flex items-center justify-between text-[11px] text-[#8B8B99]">
                   <span>Privado hasta la Etapa 4 · No afecta a tus otros Straiks</span>
                   <span className="font-mono">{planDraftText.length}/240</span>
                 </div>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <p className="text-[11px] font-semibold text-[#8B8B99]">
                   Inspiración rápida (opcional):
                 </p>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   {STRAIK_PLAN_SUGGESTIONS.map((suggestion) => (
-                    <button
+                    <GothicButton
                       key={suggestion}
                       type="button"
+                      variant="secondary"
+                      size="xs"
                       onClick={() => setPlanDraftText(suggestion)}
-                      className="px-3 py-1.5 rounded-full bg-[#1A1A24] border border-[#2A2A35] hover:border-[#00E5FF] text-[11px] text-[#D1D1DC] hover:text-white transition-colors cursor-pointer text-left"
+                      className="text-left"
                     >
                       {suggestion}
-                    </button>
+                    </GothicButton>
                   ))}
                 </div>
               </div>
 
-              <button
+              <GothicButton
                 type="submit"
+                variant="primary"
+                size="lg"
+                fullWidth
+                glow="cyan-strong"
                 disabled={savingPlan || planDraftText.trim().length < 4}
-                className="w-full min-h-[48px] px-6 py-3 rounded-full bg-[#00E5FF] text-[#0F0F13] font-extrabold text-sm flex items-center justify-center gap-2 shadow-[0_0_24px_rgba(0,229,255,0.35)] hover:opacity-95 transition-opacity cursor-pointer disabled:opacity-45"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>
@@ -861,11 +936,16 @@ export const StraikExperienceContainer: React.FC<
                     ? 'Guardando plan...'
                     : 'Guardar plan y comenzar Etapa 1'}
                 </span>
-              </button>
+              </GothicButton>
             </form>
 
             {missingProfileUnlockablesCount > 0 && (
-              <div className="rounded-xl bg-[#1A1A24] border border-[#2A2A35] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8B8B99]">
+              <GothicPanel
+                fill="var(--bg-surface)"
+                stroke="var(--border-subtle)"
+                cornerRadius={8}
+                contentClassName="px-4 py-3.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8B8B99]"
+              >
                 <span>
                   Aún tienes {missingProfileUnlockablesCount} dato(s) desbloqueable(s) sin configurar en tu perfil (fotos, obra cultural o contacto externo).
                 </span>
@@ -876,19 +956,24 @@ export const StraikExperienceContainer: React.FC<
                 >
                   Configurar en Perfil
                 </button>
-              </div>
+              </GothicPanel>
             )}
-          </div>
+          </GothicPanel>
         </div>
       ) : (
         <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4 space-y-5">
           {/* Barra compacta del plan personalizado exclusivo de este Straik */}
           {!isStage4Revealed && (
-            <div className="bg-[#0F0F13] border border-[#2A2A35] rounded-2xl px-4 py-3 space-y-2.5">
+            <GothicPanel
+              fill="var(--bg-primary)"
+              stroke="var(--border-subtle)"
+              cornerRadius={10}
+              contentClassName="px-5 py-4 space-y-3"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <CalendarHeart className="w-4 h-4 text-[#FF007F] shrink-0" />
-                  <p className="text-xs text-[#D1D1DC] truncate">
+                  <p className="text-xs text-[#E5E5F0] truncate">
                     {ownPlanProposal ? (
                       <>
                         <span className="font-bold text-white">
@@ -907,60 +992,81 @@ export const StraikExperienceContainer: React.FC<
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {experience.plan_ready_by?.[partnerId] && (
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300">
-                      {match.partner.full_name} ya guardó su plan
-                    </span>
+                    <GothicBadge tone="online">
+                      <span className="font-mono text-[10px]">
+                        {match.partner.full_name} ya guardó su plan
+                      </span>
+                    </GothicBadge>
                   )}
-                  <button
+                  <GothicButton
                     type="button"
+                    variant="surface-cyan"
+                    size="xs"
                     onClick={() => {
                       setPlanDraftText(ownPlanProposal?.plan_text || '');
                       setEditingPlanInline((prev) => !prev);
                     }}
-                    className="px-3 py-1 rounded-full bg-[#1A1A24] border border-[#2A2A35] hover:border-[#00E5FF] text-[11px] font-semibold text-[#00E5FF] flex items-center gap-1 cursor-pointer"
                   >
                     <Edit3 className="w-3 h-3" />
                     <span>{ownPlanProposal ? 'Editar plan' : 'Añadir plan'}</span>
-                  </button>
+                  </GothicButton>
                 </div>
               </div>
 
               {editingPlanInline && (
-                <form
-                  onSubmit={handleSaveStraikPlan}
-                  className="pt-2 border-t border-[#2A2A35] flex flex-col sm:flex-row gap-2"
-                >
-                  <input
-                    type="text"
-                    maxLength={240}
-                    value={planDraftText}
-                    onChange={(e) => setPlanDraftText(e.target.value)}
-                    placeholder={`Propuesta de plan solo para ${match.partner.full_name}...`}
-                    className="flex-1 bg-[#1A1A24] border border-[#2A2A35] focus:border-[#00E5FF] focus:outline-none rounded-xl px-3 py-2 text-xs text-white"
-                  />
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setEditingPlanInline(false)}
-                      className="min-h-[36px] px-3 py-1.5 rounded-full bg-[#1A1A24] border border-[#2A2A35] text-[#8B8B99] text-xs font-semibold cursor-pointer"
+                <>
+                  <GothicDivider />
+                  <form
+                    onSubmit={handleSaveStraikPlan}
+                    className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center"
+                  >
+                    <GothicFrame
+                      variant="escociaPanel"
+                      fill="var(--bg-surface)"
+                      stroke="var(--border-subtle)"
+                      cornerRadius={8}
+                      className="gothic-field flex-1"
+                      contentClassName="px-4 py-2.5"
                     >
-                      Cancelar
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={savingPlan || planDraftText.trim().length < 4}
-                      className="min-h-[36px] px-4 py-1.5 rounded-full bg-[#00E5FF] text-[#0F0F13] text-xs font-bold cursor-pointer disabled:opacity-45"
-                    >
-                      {savingPlan ? 'Guardando...' : 'Guardar'}
-                    </button>
-                  </div>
-                </form>
+                      <input
+                        type="text"
+                        maxLength={240}
+                        value={planDraftText}
+                        onChange={(e) => setPlanDraftText(e.target.value)}
+                        placeholder={`Propuesta de plan solo para ${match.partner.full_name}...`}
+                        className="w-full bg-transparent border-0 focus:outline-none text-xs text-white placeholder:text-[#8B8B99]"
+                      />
+                    </GothicFrame>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <GothicButton
+                        type="button"
+                        variant="secondary"
+                        size="xs"
+                        onClick={() => setEditingPlanInline(false)}
+                      >
+                        Cancelar
+                      </GothicButton>
+                      <GothicButton
+                        type="submit"
+                        variant="primary"
+                        size="xs"
+                        disabled={savingPlan || planDraftText.trim().length < 4}
+                      >
+                        {savingPlan ? 'Guardando...' : 'Guardar'}
+                      </GothicButton>
+                    </div>
+                  </form>
+                </>
               )}
-            </div>
+            </GothicPanel>
           )}
 
           {/* Barra de progreso de 5 etapas */}
-          <div className="bg-[#0F0F13] border border-[#2A2A35] rounded-2xl p-3.5 space-y-3">
+          <GothicPanel
+            fill="var(--bg-primary)"
+            stroke="var(--border-subtle)"
+            contentClassName="p-6 space-y-3"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Layers className="w-4 h-4 text-[#00E5FF]" />
@@ -971,10 +1077,12 @@ export const StraikExperienceContainer: React.FC<
                 </span>
               </div>
               <div className="flex items-center gap-2 text-[11px] font-mono text-[#8B8B99]">
-                <span className="px-2 py-0.5 rounded-md bg-[#1A1A24] border border-[#2A2A35] text-[#00E5FF]">
-                  Semilla {experience.seed}
-                </span>
-                <span>{totalScore} pts</span>
+                <GothicBadge tone="cyan">
+                  <span className="font-mono text-[10px]">
+                    Semilla {experience.seed}
+                  </span>
+                </GothicBadge>
+                <span className="tabular-nums">{totalScore} pts</span>
               </div>
             </div>
 
@@ -988,18 +1096,35 @@ export const StraikExperienceContainer: React.FC<
                 const isViewed = viewedStage === stageMeta.number;
 
                 return (
-                  <button
+                  <GothicFrame
                     key={stageMeta.id}
+                    as="button"
                     type="button"
                     disabled={!isUnlocked}
                     onClick={() => setViewedStage(stageMeta.number)}
-                    className={`px-2 py-2 rounded-xl border text-left transition-all flex flex-col gap-1 ${
+                    variant="escociaPanel"
+                    cornerRadius={6}
+                    fill={
                       isViewed
-                        ? 'bg-[#1A1A24] border-[#00E5FF] shadow-[0_0_12px_rgba(0,229,255,0.2)]'
+                        ? 'var(--bg-surface)'
                         : isUnlocked
-                          ? 'bg-[#1A1A24]/60 border-[#2A2A35] hover:border-[#00E5FF]/50 cursor-pointer'
-                          : 'bg-[#0F0F13] border-[#2A2A35]/60 opacity-45 cursor-not-allowed'
+                          ? 'rgba(26, 26, 36, 0.6)'
+                          : 'var(--bg-primary)'
+                    }
+                    stroke={
+                      isViewed
+                        ? 'var(--accent-cyan)'
+                        : isUnlocked
+                          ? 'var(--border-subtle)'
+                          : 'rgba(42, 42, 53, 0.6)'
+                    }
+                    glow={isViewed ? 'cyan-soft' : 'none'}
+                    className={`gothic-transition text-left w-full focus-visible:outline-2 focus-visible:outline-[#00E5FF] ${
+                      isUnlocked
+                        ? 'gothic-interactive cursor-pointer'
+                        : 'opacity-45 cursor-not-allowed'
                     }`}
+                    contentClassName="px-3.5 py-2.5 flex flex-col gap-1 w-full"
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className="font-mono text-[10px] font-bold text-[#8B8B99]">
@@ -1014,17 +1139,25 @@ export const StraikExperienceContainer: React.FC<
                       ) : !isUnlocked ? (
                         <Lock className="w-3 h-3 text-[#8B8B99] shrink-0" />
                       ) : (
-                        <span className="w-2 h-2 rounded-full bg-[#00E5FF] shrink-0" />
+                        <svg
+                          width={8}
+                          height={8}
+                          viewBox="0 0 8 8"
+                          aria-hidden="true"
+                          className="shrink-0 overflow-visible"
+                        >
+                          <path d={stageDotPath} fill="var(--accent-cyan)" />
+                        </svg>
                       )}
                     </div>
                     <span className="text-[10px] sm:text-[11px] font-semibold text-white truncate">
                       {stageMeta.shortTitle}
                     </span>
-                  </button>
+                  </GothicFrame>
                 );
               })}
             </div>
-          </div>
+          </GothicPanel>
 
           {/* Bóveda persistente de desbloqueos progresivos por match_id */}
           {showRewardsPanel && (
@@ -1043,66 +1176,86 @@ export const StraikExperienceContainer: React.FC<
 
           {/* Banner de recorrido finalizado */}
           {experience.status === 'completed' && (
-            <div className="rounded-2xl bg-gradient-to-r from-[#00E5FF]/15 via-[#1A1A24] to-[#FF007F]/15 border border-[#00E5FF]/50 p-5 space-y-3">
+            <GothicFrame
+              variant="ogiveCard"
+              fill="rgba(0, 229, 255, 0.08)"
+              stroke="rgba(0, 229, 255, 0.55)"
+              strokeWidth={1.5}
+              glow="cyan-soft"
+              contentClassName="pt-[56px] px-6 pb-6 space-y-3"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <Trophy className="w-5 h-5 text-[#00E5FF]" />
-                  <h3 className="text-base font-extrabold text-white">
+                  <h3 className="font-display text-lg sm:text-xl font-bold text-white">
                     ¡Experiencia de 5 etapas completada!
                   </h3>
                 </div>
-                <span className="font-mono text-xs font-bold text-[#00E5FF]">
+                <span className="font-mono text-xs font-bold text-[#00E5FF] tabular-nums">
                   {winsCount} victorias · {lossesCount} derrotas
                   {abandonedCount > 0 ? ` · ${abandonedCount} abandonos` : ''} · {totalScore} pts
                 </span>
               </div>
-              <p className="text-xs text-[#D1D1DC] leading-relaxed">
+              <p className="text-xs text-[#E5E5F0] leading-relaxed">
                 Habéis completado los tres minijuegos y las dos elecciones compartidas con {match.partner.full_name}. Ya tenéis desbloqueados todos los contenidos progresivos y los contactos externos para seguir fuera de la app.
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <button
+                <GothicButton
                   type="button"
+                  variant="primary"
+                  size="sm"
                   onClick={() => setShowRewardsPanel(true)}
-                  className="min-h-[38px] px-4 py-1.5 rounded-full bg-[#00E5FF] text-[#0F0F13] font-bold text-xs flex items-center gap-1.5 cursor-pointer hover:opacity-90 transition-opacity"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>Ver todos los desbloqueos (5/5)</span>
-                </button>
+                </GothicButton>
               </div>
-            </div>
+            </GothicFrame>
           )}
 
           {/* Tarjeta principal de la etapa seleccionada */}
-          <div className="bg-[#1A1A24] border border-[#2A2A35] rounded-2xl p-4 sm:p-5 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-[#2A2A35] pb-4">
-              <div className="space-y-1">
+          <GothicPanel
+            fill="var(--bg-surface)"
+            stroke="var(--border-subtle)"
+            contentClassName="p-6 space-y-5"
+          >
+            <div className="space-y-3">
+              <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#0F0F13] border border-[#00E5FF]/40 text-[#00E5FF]">
-                    Etapa {activeStageMeta.number} · {activeStageMeta.category}
-                  </span>
+                  <GothicBadge tone="cyan">
+                    <span className="font-mono text-[10px] uppercase tracking-wider">
+                      Etapa {activeStageMeta.number} · {activeStageMeta.category}
+                    </span>
+                  </GothicBadge>
                   {isPartnerSubmitted && !isStageResolved && (
-                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 flex items-center gap-1">
+                    <GothicBadge tone="online">
                       <Check className="w-3 h-3" />
                       <span>{match.partner.full_name} ya bloqueó su jugada</span>
-                    </span>
+                    </GothicBadge>
                   )}
                 </div>
-                <h2 className="text-lg font-extrabold text-white">
+                <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
                   {activeStageMeta.title}
                 </h2>
                 <p className="text-xs text-[#8B8B99] leading-relaxed">
                   {activeStageMeta.subtitle}
                 </p>
               </div>
+              <GothicDivider />
             </div>
 
-            <div className="rounded-xl bg-[#0F0F13] border border-[#2A2A35] px-3.5 py-2.5 flex items-center gap-2.5 text-[11px] text-[#8B8B99]">
+            <GothicPanel
+              fill="var(--bg-primary)"
+              stroke="var(--border-subtle)"
+              cornerRadius={8}
+              contentClassName="px-4 py-3.5 flex items-center gap-2.5 text-[11px] text-[#8B8B99]"
+            >
               <ShieldCheck className="w-4 h-4 text-[#00E5FF] shrink-0" />
               <span>{activeStageMeta.privacyRule}</span>
-            </div>
+            </GothicPanel>
 
             {renderStageInteractiveBody()}
-          </div>
+          </GothicPanel>
         </div>
       )}
     </div>

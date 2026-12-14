@@ -666,4 +666,188 @@ describe('Arquitectura de hooks, resolución asíncrona, Realtime y accesibilida
       expect(result.current.matchesState.activeMatch?.id).toBe(MATCH_ID);
     });
   });
+
+  describe('(f) Deshacer Straik (unmatch_straik) y desbloqueo: limpieza de swipedIdsRef y recarga de Explorar', () => {
+    it('handleUnmatch invoca unmatch_straik, elimina partner.id de swipedIdsRef y refresca el feed de descubrimiento', async () => {
+      const onShowSnackbar = vi.fn();
+      let matchRows: Array<{
+        id: string;
+        user1_id: string;
+        user2_id: string;
+        created_at: string;
+      }> = [
+        {
+          id: MATCH_ID,
+          user1_id: USER_ID,
+          user2_id: PARTNER_ID,
+          created_at: '2026-05-01T10:00:00.000Z',
+        },
+      ];
+
+      tableHandlers.user_blocks = () => ({
+        select: vi.fn(() => ({
+          or: vi.fn().mockResolvedValue({ data: [], error: null }),
+        })),
+      });
+
+      const matchesDeleteSpy = vi.fn();
+      tableHandlers.matches = () => ({
+        select: vi.fn(() => ({
+          or: vi.fn(() => ({
+            order: vi.fn().mockImplementation(async () => ({
+              data: matchRows,
+              error: null,
+            })),
+          })),
+        })),
+        delete: matchesDeleteSpy,
+      });
+
+      tableHandlers.profiles = () => ({
+        select: vi.fn(() => ({
+          in: vi.fn().mockResolvedValue({
+            data: [
+              {
+                id: PARTNER_ID,
+                full_name: 'Elena',
+                bio: 'Guitarrista',
+                level: 'Avanzado',
+                city_id: 1,
+                instruments: ['Guitarra'],
+                genres: ['Rock'],
+                media_urls: [],
+                disciplines_profile: [],
+              },
+            ],
+            error: null,
+          }),
+        })),
+      });
+
+      let feedCalls = 0;
+      mockRpc.mockImplementation(async (fnName: string) => {
+        if (fnName === 'get_discovery_feed') {
+          feedCalls += 1;
+          return {
+            data:
+              feedCalls === 1
+                ? [makeFeedRow(OTHER_ID, 'Mateo')]
+                : [
+                    makeFeedRow(PARTNER_ID, 'Elena'),
+                    makeFeedRow(OTHER_ID, 'Mateo'),
+                  ],
+            error: null,
+          };
+        }
+        if (fnName === 'unmatch_straik') {
+          matchRows = [];
+          return { data: null, error: null };
+        }
+        throw new Error(`RPC inesperada: ${fnName}`);
+      });
+
+      const { result } = renderHook(() => {
+        const discovery = useDiscoveryFeed({
+          currentUserId: USER_ID,
+          currentProfile: readyProfile,
+          isProfileSectionActive: false,
+          onShowSnackbar,
+        });
+        const matchesState = useMatchesAndPresence({
+          currentUserId: USER_ID,
+          blockedUserIdsRef: discovery.blockedUserIdsRef,
+          swipedIdsRef: discovery.swipedIdsRef,
+          fetchBidirectionalBlockedIds: discovery.fetchBidirectionalBlockedIds,
+          onShowSnackbar,
+          onRealtimeUserBlocked: discovery.purgeBlockedUserFromDiscovery,
+          onUnmatchSuccess: discovery.handlePartnerUnmatched,
+        });
+        return { discovery, matchesState };
+      });
+
+      await waitFor(() => {
+        expect(result.current.matchesState.matches).toHaveLength(1);
+        expect(result.current.discovery.discoveryFeed).toHaveLength(1);
+      });
+
+      // Simular que PARTNER_ID estaba en swipedIdsRef durante la sesión actual
+      result.current.discovery.swipedIdsRef.current.add(PARTNER_ID);
+      expect(result.current.discovery.swipedIdsRef.current.has(PARTNER_ID)).toBe(
+        true
+      );
+
+      await act(async () => {
+        await result.current.matchesState.handleUnmatch(MATCH_ID);
+      });
+
+      // Debe invocar la RPC autoritativa `unmatch_straik` y NO DELETE directo sobre `matches`
+      expect(mockRpc).toHaveBeenCalledWith('unmatch_straik', {
+        p_match_id: MATCH_ID,
+      });
+      expect(matchesDeleteSpy).not.toHaveBeenCalled();
+
+      // PARTNER_ID se elimina de swipedIdsRef y vuelve a aparecer al refrescar Explorar
+      expect(result.current.discovery.swipedIdsRef.current.has(PARTNER_ID)).toBe(
+        false
+      );
+      expect(result.current.matchesState.matches).toHaveLength(0);
+
+      await waitFor(() => {
+        expect(
+          result.current.discovery.discoveryFeed.map((item) => item.id)
+        ).toEqual([PARTNER_ID, OTHER_ID]);
+      });
+    });
+
+    it('handleUnblockUser elimina blockedId de swipedIdsRef antes de recargar el feed', async () => {
+      const onShowSnackbar = vi.fn();
+
+      tableHandlers.user_blocks = () => ({
+        select: vi.fn(() => ({
+          or: vi.fn().mockResolvedValue({ data: [], error: null }),
+        })),
+        delete: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            eq: vi.fn().mockResolvedValue({ error: null }),
+          })),
+        })),
+      });
+
+      mockRpc.mockResolvedValue({
+        data: [makeFeedRow(PARTNER_ID, 'Elena')],
+        error: null,
+      });
+
+      const { result } = renderHook(() =>
+        useDiscoveryFeed({
+          currentUserId: USER_ID,
+          currentProfile: readyProfile,
+          isProfileSectionActive: false,
+          onShowSnackbar,
+        })
+      );
+
+      await waitFor(() => {
+        expect(result.current.loadingFeed).toBe(false);
+      });
+
+      result.current.blockedUserIdsRef.current.add(PARTNER_ID);
+      result.current.swipedIdsRef.current.add(PARTNER_ID);
+
+      await act(async () => {
+        await result.current.handleUnblockUser(PARTNER_ID);
+      });
+
+      expect(result.current.blockedUserIdsRef.current.has(PARTNER_ID)).toBe(
+        false
+      );
+      expect(result.current.swipedIdsRef.current.has(PARTNER_ID)).toBe(false);
+
+      await waitFor(() => {
+        expect(
+          result.current.discoveryFeed.map((item) => item.id)
+        ).toContain(PARTNER_ID);
+      });
+    });
+  });
 });
