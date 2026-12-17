@@ -836,6 +836,167 @@ BEGIN
         RAISE EXCEPTION 'FALLO [9]: Las RPCs redundantes get_own_external_contacts / get_straik_unlocked_contacts siguen existiendo.';
     END IF;
 
+    -- ------------------------------------------------------------------------
+    -- 9b. Verificación de `resolve_shared_choice_stage` en Etapas 4 y 5:
+    --     - Etapa 4: ambos eligen exactamente los mismos 2 juegos -> desempate
+    --       (`tiebreak_one`) sin error 42P10 (SELECT DISTINCT + ORDER BY) -> resolución.
+    --     - Etapa 5: intersección única de 1 juego -> resolución inmediata (`unique_overlap`).
+    -- ------------------------------------------------------------------------
+    SELECT *
+    INTO v_exp
+    FROM public.advance_straik_stage(v_match_id, 3::smallint);
+
+    IF v_exp.current_stage <> 4 THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [9b]: No se pudo avanzar a la Etapa 4 (obtenido: %).', v_exp.current_stage;
+    END IF;
+
+    -- Usuario A bloquea su par en Etapa 4 (orden invertido deliberadamente)
+    PERFORM set_config('request.jwt.claim.sub', v_user_a::text, true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_a::text, 'role', 'authenticated')::text,
+        true
+    );
+
+    PERFORM *
+    FROM public.save_straik_stage_secret(
+        v_match_id,
+        4::smallint,
+        '{"kind":"stage4","phase":1,"selectedPair":["the_impostor","private_word_tetris"]}'::jsonb,
+        TRUE
+    );
+
+    -- Mientras falte Usuario B, resolve_shared_choice_stage no debe revelar ni cambiar de fase
+    SELECT *
+    INTO v_exp
+    FROM public.resolve_shared_choice_stage(v_match_id, 4::smallint);
+
+    IF COALESCE((v_exp.stage_results -> '4' ->> 'revealed')::boolean, FALSE) = TRUE
+       OR COALESCE(v_exp.stage_results -> '4' -> 'shared_choice_state' ->> 'phase', 'pick_two') <> 'pick_two' THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [9b]: Etapa 4 se resolvió o cambió de fase antes de que el segundo participante enviara su par.';
+    END IF;
+
+    -- Usuario B elige exactamente los mismos 2 juegos en Etapa 4
+    PERFORM set_config('request.jwt.claim.sub', v_user_b::text, true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_b::text, 'role', 'authenticated')::text,
+        true
+    );
+
+    PERFORM *
+    FROM public.save_straik_stage_secret(
+        v_match_id,
+        4::smallint,
+        '{"kind":"stage4","phase":1,"selectedPair":["private_word_tetris","the_impostor"]}'::jsonb,
+        TRUE
+    );
+
+    -- Al comprobar coincidencias con el mismo par exacto debe abrirse tiebreak_one sin error SQL
+    SELECT *
+    INTO v_exp
+    FROM public.resolve_shared_choice_stage(v_match_id, 4::smallint);
+
+    IF COALESCE(v_exp.stage_results -> '4' -> 'shared_choice_state' ->> 'phase', '') <> 'tiebreak_one'
+       OR COALESCE(v_exp.stage_results -> '4' -> 'shared_choice_state' -> 'tiedPair', '[]'::jsonb) <> '["private_word_tetris","the_impostor"]'::jsonb
+       OR COALESCE((v_exp.stage_results -> '4' ->> 'revealed')::boolean, FALSE) <> FALSE THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [9b]: resolve_shared_choice_stage no abrió correctamente tiebreak_one al coincidir exactamente en los mismos 2 juegos.';
+    END IF;
+
+    -- Fase 2 (desempate): Usuario B envía su voto de desempate sin necesidad de reenviar selectedPair
+    PERFORM *
+    FROM public.save_straik_stage_secret(
+        v_match_id,
+        4::smallint,
+        '{"kind":"stage4","phase":2,"tiebreakPick":"the_impostor"}'::jsonb,
+        TRUE
+    );
+
+    SELECT *
+    INTO v_exp
+    FROM public.resolve_shared_choice_stage(v_match_id, 4::smallint);
+
+    IF COALESCE((v_exp.stage_results -> '4' ->> 'revealed')::boolean, FALSE) = TRUE THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [9b]: El desempate de Etapa 4 se resolvió antes de que ambos votaran.';
+    END IF;
+
+    -- Usuario A confirma el mismo voto de desempate -> unanimidad
+    PERFORM set_config('request.jwt.claim.sub', v_user_a::text, true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_a::text, 'role', 'authenticated')::text,
+        true
+    );
+
+    PERFORM *
+    FROM public.save_straik_stage_secret(
+        v_match_id,
+        4::smallint,
+        '{"kind":"stage4","phase":2,"selectedPair":["private_word_tetris","the_impostor"],"tiebreakPick":"the_impostor"}'::jsonb,
+        TRUE
+    );
+
+    SELECT *
+    INTO v_exp
+    FROM public.resolve_shared_choice_stage(v_match_id, 4::smallint);
+
+    IF NOT public.is_straik_stage_completed(v_exp.stage_results, 4::smallint)
+       OR COALESCE(v_exp.stage_results -> '4' -> 'shared_choice_state' ->> 'phase', '') <> 'resolved'
+       OR COALESCE(v_exp.stage_results -> '4' -> 'shared_choice_state' ->> 'winningGameId', '') <> 'the_impostor'
+       OR COALESCE(v_exp.stage_results -> '4' -> 'shared_choice_state' ->> 'resolutionMode', '') <> 'tiebreak_unanimous' THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [9b]: resolve_shared_choice_stage no resolvió correctamente el desempate unánime de Etapa 4.';
+    END IF;
+
+    -- Avanzar a Etapa 5 y verificar coincidencia única (1 juego en común)
+    SELECT *
+    INTO v_exp
+    FROM public.advance_straik_stage(v_match_id, 4::smallint);
+
+    IF v_exp.current_stage <> 5 THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [9b]: No se pudo avanzar a la Etapa 5 (obtenido: %).', v_exp.current_stage;
+    END IF;
+
+    PERFORM *
+    FROM public.save_straik_stage_secret(
+        v_match_id,
+        5::smallint,
+        '{"kind":"stage5","phase":1,"selectedPair":["private_word_tetris","image_word_association"]}'::jsonb,
+        TRUE
+    );
+
+    PERFORM set_config('request.jwt.claim.sub', v_user_b::text, true);
+    PERFORM set_config(
+        'request.jwt.claims',
+        jsonb_build_object('sub', v_user_b::text, 'role', 'authenticated')::text,
+        true
+    );
+
+    PERFORM *
+    FROM public.save_straik_stage_secret(
+        v_match_id,
+        5::smallint,
+        '{"kind":"stage5","phase":1,"selectedPair":["image_word_association","the_impostor"]}'::jsonb,
+        TRUE
+    );
+
+    SELECT *
+    INTO v_exp
+    FROM public.resolve_shared_choice_stage(v_match_id, 5::smallint);
+
+    IF NOT public.is_straik_stage_completed(v_exp.stage_results, 5::smallint)
+       OR v_exp.status <> 'completed'
+       OR COALESCE(v_exp.stage_results -> '5' -> 'shared_choice_state' ->> 'winningGameId', '') <> 'image_word_association'
+       OR COALESCE(v_exp.stage_results -> '5' -> 'shared_choice_state' ->> 'resolutionMode', '') <> 'unique_overlap' THEN
+        RESET ROLE;
+        RAISE EXCEPTION 'FALLO [9b]: resolve_shared_choice_stage no resolvió correctamente la coincidencia única de Etapa 5.';
+    END IF;
+
     -- Cambiar de nuevo a Usuario B para la comprobación de bloqueo/desbloqueo
     PERFORM set_config('request.jwt.claim.sub', v_user_b::text, true);
     PERFORM set_config(

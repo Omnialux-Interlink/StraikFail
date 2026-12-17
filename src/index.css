@@ -305,3 +305,128 @@ input[type="range"].straik-slider::-moz-range-thumb {
   animation: cardEnterFadeUp 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
+
+/* Animaciones CSS puras (GPU: transform y opacity) para MatchCelebrationModal */
+@keyframes matchCardEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes matchCardEnterReduced {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes matchShockwaveCyan {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  6% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.3);
+  }
+}
+
+@keyframes matchShockwavePink {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  6% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+}
+
+@keyframes matchParticleFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -20px, 0);
+  }
+  15% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 102vh, 0);
+  }
+}
+
+@keyframes matchEqPulse {
+  0% {
+    transform: scaleY(0.2);
+  }
+  50% {
+    transform: scaleY(var(--eq-peak, 0.7));
+  }
+  100% {
+    transform: scaleY(0.28);
+  }
+}
+
+.match-celebration-card {
+  animation: matchCardEnter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.match-shockwave-cyan {
+  animation: matchShockwaveCyan 2.1s cubic-bezier(0.22, 1, 0.36, 1) var(--shockwave-delay, 0s) 3 both;
+  will-change: transform, opacity;
+}
+
+.match-shockwave-pink {
+  animation: matchShockwavePink 2.1s cubic-bezier(0.22, 1, 0.36, 1) 0.42s 3 both;
+  will-change: transform, opacity;
+}
+
+.match-particle-fall {
+  animation: matchParticleFall var(--particle-duration, 2.2s) linear var(--particle-delay, 0s) 2 both;
+  will-change: transform, opacity;
+}
+
+.match-eq-bar {
+  animation: matchEqPulse var(--eq-duration, 0.65s) ease-in-out 6 alternate both;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-card-enter {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .match-celebration-motion-only {
+    display: none;
+  }
+
+  .match-celebration-card {
+    animation: matchCardEnterReduced 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .match-eq-bar {
+    animation: none;
+    transform: scaleY(calc(var(--eq-peak, 0.7) * 0.7));
+  }
+}
+

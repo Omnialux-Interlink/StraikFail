@@ -17,7 +17,10 @@ import {
   savePrivateStageSecret,
   saveStraikPlanProposal,
 } from '../lib/straikExperienceUtils';
-import { fetchStraikUnlockedPartnerRewards } from '../lib/profileUtils';
+import {
+  fetchStraikUnlockedPartnerRewards,
+  getErrorMessage,
+} from '../lib/profileUtils';
 import {
   WordTetrisGameState,
   createInitialWordTetrisGameState,
@@ -62,19 +65,6 @@ interface UseStraikExperienceParams {
   onShowSnackbar: (message: string, type?: 'info' | 'error') => void;
 }
 
-const getErrorMessage = (error: unknown, fallback: string): string => {
-  if (
-    error &&
-    typeof error === 'object' &&
-    'message' in error &&
-    typeof (error as { message?: unknown }).message === 'string' &&
-    (error as { message: string }).message.trim().length > 0
-  ) {
-    return (error as { message: string }).message;
-  }
-  return fallback;
-};
-
 export function useStraikExperience({
   match,
   currentUserId,
@@ -115,6 +105,8 @@ export function useStraikExperience({
   const stage3PrivateSyncKeyRef = useRef<string>('');
   // Bloqueo síncrono para evitar disparos duplicados por doble clic rápido antes de que React re-renderice `submitting`
   const inFlightActionRef = useRef<boolean>(false);
+  const ownPlanProposalRef = useRef<StraikPlanProposal | null>(ownPlanProposal);
+  ownPlanProposalRef.current = ownPlanProposal;
   const onShowSnackbarRef = useRef(onShowSnackbar);
   onShowSnackbarRef.current = onShowSnackbar;
   const notifySnackbar = useCallback(
@@ -355,7 +347,7 @@ export function useStraikExperience({
           if (stageNum === 4) {
             const plans = await fetchRevealedStraikPlans(
               matchId,
-              ownPlanProposal
+              ownPlanProposalRef.current
             );
             setRevealedPlans(plans);
             notifySnackbar(
@@ -391,7 +383,7 @@ export function useStraikExperience({
         return exp;
       }
     },
-    [getSharedChoiceStateFor, matchId, notifySnackbar, ownPlanProposal]
+    [getSharedChoiceStateFor, matchId, notifySnackbar]
   );
 
   // Sincronizar planes revelados cuando la Etapa 4 pasa a estar resuelta (localmente o por Realtime)
@@ -399,7 +391,7 @@ export function useStraikExperience({
   useEffect(() => {
     if (!isStage4Revealed) return;
     let isActive = true;
-    void fetchRevealedStraikPlans(matchId, ownPlanProposal)
+    void fetchRevealedStraikPlans(matchId, ownPlanProposalRef.current)
       .then((plans) => {
         if (isActive) {
           setRevealedPlans(plans);
@@ -419,7 +411,7 @@ export function useStraikExperience({
     return () => {
       isActive = false;
     };
-  }, [isStage4Revealed, matchId, ownPlanProposal, notifySnackbar]);
+  }, [isStage4Revealed, matchId, notifySnackbar]);
 
   // Sincronizar recompensas progresivas del perfil del compañero (Etapas 1, 2, 3 y 5) exclusivamente vía RPC segura
   const unlockedProfileRewardSignature = useMemo(() => {
@@ -577,14 +569,24 @@ export function useStraikExperience({
       setOwnSecrets((prev) => ({ ...prev, 1: record }));
       setStage1PieceNames(pieceNames);
 
-      const persisted = await patchStraikStageResult(matchId, 1, {
-        ...experience.stage_results['1'],
-        game_state: nextGameState,
-      });
-      setExperience(persisted);
+      // Sincronizar el estado local con la fila actualizada en servidor sin sobrescribir con datos del closure anterior
+      const { experience: freshExperience, ownSecrets: freshSecrets } =
+        await loadOrCreateStraikExperience(matchId, currentUserId);
+      setExperience(freshExperience);
+      setOwnSecrets((prev) => ({ ...prev, ...freshSecrets, 1: record }));
 
+      const serverStage1 = freshExperience.stage_results['1'];
+      const serverNamedBy: Record<string, boolean> = {
+        ...(serverStage1?.submitted_by ?? {}),
+        ...(serverStage1?.game_state?.namedBy ?? {}),
+      };
+      const bothNamed =
+        Boolean(serverNamedBy[match.user1_id]) &&
+        Boolean(serverNamedBy[match.user2_id]);
       const resolvedPhase =
-        persisted.stage_results['1']?.game_state?.phase ?? nextGameState.phase;
+        serverStage1?.game_state?.phase ??
+        (bothNamed ? 'playing' : nextGameState.phase);
+
       onShowSnackbar(
         resolvedPhase === 'playing'
           ? '¡Ambos habéis nombrado las piezas! Comienza la partida sobre el tablero validado.'
@@ -1344,7 +1346,16 @@ export function useStraikExperience({
 
   const stage1GameState = useMemo<WordTetrisGameState | null>(() => {
     if (!experience) return null;
-    const existing = experience.stage_results['1']?.game_state;
+    const stage1Result = experience.stage_results['1'];
+    const existing = stage1Result?.game_state;
+    const mergedNamedBy: Record<string, boolean> = {
+      ...(stage1Result?.submitted_by ?? {}),
+      ...(existing?.namedBy ?? {}),
+    };
+    const bothNamed =
+      Boolean(mergedNamedBy[match.user1_id]) &&
+      Boolean(mergedNamedBy[match.user2_id]);
+
     if (
       existing &&
       Array.isArray(existing.pieceIds) &&
@@ -1352,13 +1363,33 @@ export function useStraikExperience({
       existing.board &&
       Array.isArray(existing.board.targetCells)
     ) {
-      return existing;
+      return {
+        ...existing,
+        namedBy: mergedNamedBy,
+        phase:
+          existing.phase === 'finished' || existing.phase === 'playing'
+            ? existing.phase
+            : bothNamed
+              ? 'playing'
+              : existing.phase,
+      };
     }
-    return createInitialWordTetrisGameState(
+
+    const base = createInitialWordTetrisGameState(
       experience.seed,
       match.user1_id,
       match.user2_id
     );
+    return {
+      ...base,
+      namedBy: mergedNamedBy,
+      phase:
+        existing?.phase === 'finished' || existing?.phase === 'playing'
+          ? existing.phase
+          : bothNamed
+            ? 'playing'
+            : base.phase,
+    };
   }, [experience, match.user1_id, match.user2_id]);
 
   const stage2GameState = useMemo<ImageWordAssociationGameState | null>(() => {

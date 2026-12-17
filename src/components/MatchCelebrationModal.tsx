@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { Sparkles, Compass, Zap, Volume2 } from 'lucide-react';
 import { MatchRecord, UserProfile } from '../types/models';
 import {
@@ -13,6 +12,7 @@ import {
   GothicButton,
   GothicDivider,
 } from './GothicPrimitives';
+import { ModalDialog } from './ModalDialog';
 
 interface MatchCelebrationModalProps {
   match: MatchRecord | null;
@@ -125,8 +125,6 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
   onStartExperience,
   onKeepExploring,
 }) => {
-  const prefersReducedMotion = useReducedMotion();
-
   useEffect(() => {
     if (!match) return;
     const cleanupAudio = playMatchStudioChord();
@@ -142,8 +140,8 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
       Array.from({ length: 12 }, (_, i) => ({
         id: i,
         left: `${(i * 41 + 7) % 94}%`,
-        delay: (i % 6) * 0.14,
-        duration: 1.9 + (i % 4) * 0.35,
+        delay: `${((i % 6) * 0.14).toFixed(2)}s`,
+        duration: `${(1.9 + (i % 4) * 0.35).toFixed(2)}s`,
         size: 7 + (i % 3) * 2,
         isCyan: i % 2 === 0,
       })),
@@ -155,8 +153,8 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
     () =>
       Array.from({ length: 14 }, (_, i) => ({
         id: i,
-        peakScale: 0.35 + ((i * 29) % 65) / 100,
-        duration: 0.5 + (i % 4) * 0.12,
+        peakScale: (0.35 + ((i * 29) % 65) / 100).toFixed(2),
+        duration: `${(0.5 + (i % 4) * 0.12).toFixed(2)}s`,
         isCyan: i % 3 !== 0,
       })),
     []
@@ -180,127 +178,103 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
   );
 
   return (
-    <AnimatePresence>
+    <ModalDialog
+      isOpen={Boolean(match)}
+      onClose={onKeepExploring}
+      titleId="match-celebration-modal-title"
+      contentClassName="w-full max-w-lg"
+    >
       {match && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-          className="fixed inset-0 z-50 gothic-modal-backdrop flex items-center justify-center p-4 overflow-y-auto"
-        >
+        <>
           {/* ONDAS EXPANSIVAS AD QUADRATUM EN CIAN (#00E5FF) Y MAGENTA (#FF007F) */}
-          {!prefersReducedMotion && (
-            <div className="pointer-events-none fixed inset-0 flex items-center justify-center overflow-hidden">
-              {[0, 1].map((ringIdx) => (
-                <motion.svg
-                  key={`ring-cyan-${ringIdx}`}
-                  width={288}
-                  height={288}
-                  viewBox="0 0 288 288"
-                  aria-hidden="true"
-                  initial={{ scale: 0.4, opacity: 0.7 }}
-                  animate={{ scale: 2.3, opacity: 0 }}
-                  transition={{
-                    duration: 2.1,
-                    repeat: 2,
-                    delay: ringIdx * 0.85,
-                    ease: [0.22, 1, 0.36, 1],
-                  }}
-                  className="absolute w-72 h-72 overflow-visible will-change-transform drop-shadow-[0_0_20px_rgba(0,229,255,0.5)]"
-                >
-                  <path
-                    d={shockwavePath}
-                    fill="none"
-                    stroke="#00E5FF"
-                    strokeWidth={1.75}
-                  />
-                </motion.svg>
-              ))}
-              <motion.svg
-                key="ring-pink-0"
+          <div
+            aria-hidden="true"
+            className="match-celebration-motion-only pointer-events-none fixed inset-0 z-0 flex items-center justify-center overflow-hidden"
+          >
+            {[0, 1].map((ringIdx) => (
+              <svg
+                key={`ring-cyan-${ringIdx}`}
                 width={288}
                 height={288}
                 viewBox="0 0 288 288"
                 aria-hidden="true"
-                initial={{ scale: 0.45, opacity: 0.6 }}
-                animate={{ scale: 2.15, opacity: 0 }}
-                transition={{
-                  duration: 2.1,
-                  repeat: 2,
-                  delay: 0.42,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                className="absolute w-72 h-72 overflow-visible will-change-transform drop-shadow-[0_0_20px_rgba(255,0,127,0.45)]"
+                style={
+                  {
+                    '--shockwave-delay': `${(ringIdx * 0.85).toFixed(2)}s`,
+                  } as React.CSSProperties
+                }
+                className="match-shockwave-cyan absolute w-72 h-72 overflow-visible drop-shadow-[0_0_20px_rgba(0,229,255,0.5)]"
               >
                 <path
                   d={shockwavePath}
                   fill="none"
-                  stroke="#FF007F"
+                  stroke="#00E5FF"
                   strokeWidth={1.75}
                 />
-              </motion.svg>
-            </div>
-          )}
+              </svg>
+            ))}
+            <svg
+              width={288}
+              height={288}
+              viewBox="0 0 288 288"
+              aria-hidden="true"
+              className="match-shockwave-pink absolute w-72 h-72 overflow-visible drop-shadow-[0_0_20px_rgba(255,0,127,0.45)]"
+            >
+              <path
+                d={shockwavePath}
+                fill="none"
+                stroke="#FF007F"
+                strokeWidth={1.75}
+              />
+            </svg>
+          </div>
 
           {/* RÁFAGA DE PARTÍCULAS AD QUADRATUM (FINITA PARA CUIDAR GPU/BATERÍA) */}
-          {!prefersReducedMotion && (
-            <div className="pointer-events-none fixed inset-0 overflow-hidden">
-              {particles.map((p) => (
-                <motion.svg
-                  key={p.id}
-                  width={p.size}
-                  height={p.size}
-                  viewBox="0 0 10 10"
-                  aria-hidden="true"
-                  style={{ left: p.left }}
-                  initial={{ y: -20, opacity: 0 }}
-                  animate={{
-                    y: ['0vh', '102vh'],
-                    opacity: [0, 0.95, 0.8, 0],
-                  }}
-                  transition={{
-                    duration: p.duration,
-                    repeat: 1,
-                    delay: p.delay,
-                    ease: 'linear',
-                  }}
-                  className="absolute top-0 overflow-visible will-change-transform"
-                >
-                  <path
-                    d={particlePath}
-                    fill={p.isCyan ? '#00E5FF' : '#FF007F'}
-                  />
-                </motion.svg>
-              ))}
-            </div>
-          )}
+          <div
+            aria-hidden="true"
+            className="match-celebration-motion-only pointer-events-none fixed inset-0 z-0 overflow-hidden"
+          >
+            {particles.map((p) => (
+              <svg
+                key={p.id}
+                width={p.size}
+                height={p.size}
+                viewBox="0 0 10 10"
+                aria-hidden="true"
+                style={
+                  {
+                    left: p.left,
+                    '--particle-duration': p.duration,
+                    '--particle-delay': p.delay,
+                  } as React.CSSProperties
+                }
+                className="match-particle-fall absolute top-0 overflow-visible"
+              >
+                <path
+                  d={particlePath}
+                  fill={p.isCyan ? '#00E5FF' : '#FF007F'}
+                />
+              </svg>
+            ))}
+          </div>
 
           {/* AGUJAS DE ECUALIZADOR GÓTICO ANIMADAS EN GPU (scaleY, SIN REFLOW) */}
-          <div className="pointer-events-none fixed bottom-0 inset-x-0 h-40 flex items-end justify-center gap-2 px-4 opacity-30">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed bottom-0 inset-x-0 z-0 h-40 flex items-end justify-center gap-2 px-4 opacity-30"
+          >
             {eqBars.map((bar) => (
-              <motion.div
+              <div
                 key={bar.id}
-                initial={{ scaleY: 0.22 }}
-                animate={
-                  prefersReducedMotion
-                    ? { scaleY: bar.peakScale * 0.7 }
-                    : { scaleY: [0.2, bar.peakScale, 0.28] }
+                style={
+                  {
+                    clipPath:
+                      'polygon(50% 0%, 100% 16%, 100% 100%, 0% 100%, 0% 16%)',
+                    '--eq-peak': bar.peakScale,
+                    '--eq-duration': bar.duration,
+                  } as React.CSSProperties
                 }
-                transition={
-                  prefersReducedMotion
-                    ? { duration: 0.18 }
-                    : {
-                        duration: bar.duration,
-                        repeat: 5,
-                        repeatType: 'mirror',
-                        ease: 'easeInOut',
-                      }
-                }
-                style={{
-                  clipPath: 'polygon(50% 0%, 100% 16%, 100% 100%, 0% 100%, 0% 16%)',
-                }}
-                className={`w-3 sm:w-4 h-full origin-bottom will-change-transform ${
+                className={`match-eq-bar w-3 sm:w-4 h-full origin-bottom ${
                   bar.isCyan
                     ? 'bg-gradient-to-t from-[#00E5FF]/20 to-[#00E5FF]'
                     : 'bg-gradient-to-t from-[#FF007F]/20 to-[#FF007F]'
@@ -310,20 +284,7 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
           </div>
 
           {/* TARJETA HERO OGIVAL CON TRANSICIÓN SECA GÓTICA */}
-          <motion.div
-            initial={
-              prefersReducedMotion
-                ? { opacity: 0 }
-                : { opacity: 0, y: 16 }
-            }
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={{
-              duration: 0.18,
-              ease: [0.22, 1, 0.36, 1],
-            }}
-            className="relative z-10 w-full max-w-lg my-auto"
-          >
+          <div className="match-celebration-card relative z-10 w-full">
             <GothicFrame
               variant="ogiveCard"
               fill="var(--bg-surface)"
@@ -335,15 +296,23 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
             >
               {/* Insignia sonora superior */}
               <div className="flex justify-center">
-                <GothicBadge tone="surface" className="font-mono text-[#00E5FF] max-w-full">
+                <GothicBadge
+                  tone="surface"
+                  className="font-mono text-[#00E5FF] max-w-full"
+                >
                   <Volume2 className="w-3.5 h-3.5 text-[#FF007F] shrink-0" />
-                  <span className="truncate">¡ES UN STRAIK! · AFINIDAD CONFIRMADA</span>
+                  <span className="truncate">
+                    ¡ES UN STRAIK! · AFINIDAD CONFIRMADA
+                  </span>
                 </GothicBadge>
               </div>
 
               {/* Título monumental en Cormorant Garamond */}
               <div className="space-y-2">
-                <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-wide leading-tight bg-gradient-to-r from-[#00E5FF] via-white to-[#FF007F] bg-clip-text text-transparent">
+                <h2
+                  id="match-celebration-modal-title"
+                  className="font-display text-3xl sm:text-4xl font-bold tracking-wide leading-tight bg-gradient-to-r from-[#00E5FF] via-white to-[#FF007F] bg-clip-text text-transparent"
+                >
                   ¡CONEXIÓN STRAIK!
                 </h2>
                 <p className="text-sm text-[#8B8B99]">
@@ -459,9 +428,9 @@ export const MatchCelebrationModal: React.FC<MatchCelebrationModalProps> = ({
                 </GothicButton>
               </div>
             </GothicFrame>
-          </motion.div>
-        </motion.div>
+          </div>
+        </>
       )}
-    </AnimatePresence>
+    </ModalDialog>
   );
 };

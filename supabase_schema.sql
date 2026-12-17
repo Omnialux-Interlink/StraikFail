@@ -4235,32 +4235,54 @@ BEGIN
     v_phase := COALESCE(v_choice ->> 'phase', 'pick_two');
     v_stage_label := CASE WHEN p_stage_number = 4 THEN 'Primera elección compartida' ELSE 'Segunda elección compartida' END;
 
-    -- Extraer y canonizar pares válidos de 2 juegos distintos
-    SELECT ARRAY(
-        SELECT DISTINCT g
-        FROM jsonb_array_elements_text(COALESCE(v_s1 -> 'selectedPair', '[]'::jsonb)) AS g
-        WHERE g = ANY(v_valid_games)
-        ORDER BY array_position(v_valid_games, g)
-    ) INTO v_pair1;
-
-    SELECT ARRAY(
-        SELECT DISTINCT g
-        FROM jsonb_array_elements_text(COALESCE(v_s2 -> 'selectedPair', '[]'::jsonb)) AS g
-        WHERE g = ANY(v_valid_games)
-        ORDER BY array_position(v_valid_games, g)
-    ) INTO v_pair2;
-
-    IF cardinality(v_pair1) <> 2 OR cardinality(v_pair2) <> 2 THEN
-        RETURN v_row;
-    END IF;
-
     IF v_phase = 'pick_two' THEN
+        -- Extraer y canonizar pares válidos de 2 juegos distintos respetando el orden canónico
+        -- sin usar SELECT DISTINCT con expresiones de ORDER BY fuera del SELECT list
         SELECT ARRAY(
-            SELECT g
-            FROM unnest(v_pair1) AS g
-            WHERE g = ANY(v_pair2)
-            ORDER BY array_position(v_valid_games, g)
+            SELECT vg.game_id
+            FROM unnest(v_valid_games) WITH ORDINALITY AS vg(game_id, ord)
+            WHERE vg.game_id IN (
+                SELECT elem
+                FROM jsonb_array_elements_text(
+                    CASE WHEN jsonb_typeof(v_s1 -> 'selectedPair') = 'array'
+                         THEN v_s1 -> 'selectedPair'
+                         ELSE '[]'::jsonb
+                    END
+                ) AS elem
+            )
+            ORDER BY vg.ord
+        ) INTO v_pair1;
+
+        SELECT ARRAY(
+            SELECT vg.game_id
+            FROM unnest(v_valid_games) WITH ORDINALITY AS vg(game_id, ord)
+            WHERE vg.game_id IN (
+                SELECT elem
+                FROM jsonb_array_elements_text(
+                    CASE WHEN jsonb_typeof(v_s2 -> 'selectedPair') = 'array'
+                         THEN v_s2 -> 'selectedPair'
+                         ELSE '[]'::jsonb
+                    END
+                ) AS elem
+            )
+            ORDER BY vg.ord
+        ) INTO v_pair2;
+
+        IF cardinality(v_pair1) <> 2 OR cardinality(v_pair2) <> 2 THEN
+            RETURN v_row;
+        END IF;
+
+        SELECT ARRAY(
+            SELECT vg.game_id
+            FROM unnest(v_valid_games) WITH ORDINALITY AS vg(game_id, ord)
+            WHERE vg.game_id = ANY(v_pair1)
+              AND vg.game_id = ANY(v_pair2)
+            ORDER BY vg.ord
         ) INTO v_overlap;
+
+        IF cardinality(v_overlap) < 1 THEN
+            RETURN v_row;
+        END IF;
 
         IF cardinality(v_overlap) = 2 THEN
             -- Mismo par exacto: abrir Fase 2 de desempate manteniendo is_revealed = FALSE
@@ -4281,6 +4303,7 @@ BEGIN
                 'stage', p_stage_number,
                 'outcome', 'pending',
                 'submitted_by', jsonb_build_object(v_user1::text, TRUE, v_user2::text, TRUE),
+                'forfeit_requested_by', COALESCE(v_existing_stage -> 'forfeit_requested_by', '{}'::jsonb),
                 'revealed', FALSE,
                 'score', 0,
                 'summary', NULL,
@@ -4324,10 +4347,18 @@ BEGIN
         );
     ELSIF v_phase = 'tiebreak_one' THEN
         SELECT ARRAY(
-            SELECT g
-            FROM jsonb_array_elements_text(COALESCE(v_choice -> 'tiedPair', '[]'::jsonb)) AS g
-            WHERE g = ANY(v_valid_games)
-            ORDER BY array_position(v_valid_games, g)
+            SELECT vg.game_id
+            FROM unnest(v_valid_games) WITH ORDINALITY AS vg(game_id, ord)
+            WHERE vg.game_id IN (
+                SELECT elem
+                FROM jsonb_array_elements_text(
+                    CASE WHEN jsonb_typeof(v_choice -> 'tiedPair') = 'array'
+                         THEN v_choice -> 'tiedPair'
+                         ELSE '[]'::jsonb
+                    END
+                ) AS elem
+            )
+            ORDER BY vg.ord
         ) INTO v_tied_pair;
 
         v_pick1 := NULLIF(btrim(COALESCE(v_s1 ->> 'tiebreakPick', '')), '');
@@ -4345,7 +4376,7 @@ BEGIN
             v_score := 300;
         ELSE
             v_winner := v_tied_pair[
-                1 + (abs(hashtext('straikfail:tiebreak:' || v_row.seed || ':' || p_stage_number::text || ':' || v_tied_pair[1] || ':' || v_tied_pair[2])) % 2)
+                1 + (abs(hashtext('straikfail:tiebreak:' || v_row.seed || ':' || p_stage_number::text || ':' || v_tied_pair[1] || ':' || v_tied_pair[2])::bigint) % 2)::int
             ];
             v_res_mode := 'tiebreak_random';
             v_score := 250;
@@ -4401,6 +4432,7 @@ BEGIN
         'outcome', 'won',
         'resolution_type', 'completed',
         'submitted_by', jsonb_build_object(v_user1::text, TRUE, v_user2::text, TRUE),
+        'forfeit_requested_by', '{}'::jsonb,
         'revealed', TRUE,
         'score', v_score,
         'summary', v_summary,

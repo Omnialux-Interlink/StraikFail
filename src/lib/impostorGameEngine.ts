@@ -4,6 +4,13 @@ import {
   getImpostorCharacterById,
 } from '../data/impostorCharactersCatalog';
 import { ASSOCIATION_WORDS_CATALOG } from '../data/associationWordsCatalog';
+import {
+  createMulberry32,
+  deterministicShuffle,
+  generatePrivateRandomHex,
+  hashStringToUint32,
+  secureRandomUint32,
+} from './randomUtils';
 
 export const IMPOSTOR_VISIBLE_CHARACTERS_COUNT = 10;
 export const IMPOSTOR_WORDS_PER_TURN = 7;
@@ -70,56 +77,6 @@ export interface ImpostorPrivatePlayerState {
   privateSalt: string;
   /** Asignación privada indexada por turno ('1' o '2') solo para el turno en el que este jugador es emisor */
   turns: Record<string, ImpostorPrivateTurnAssignment>;
-}
-
-function hashStringToUint32(input: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
-}
-
-function createMulberry32(seedInt: number): () => number {
-  let state = seedInt >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function deterministicShuffle<T>(items: readonly T[], rng: () => number): T[] {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
-function secureRandomUint32(): number {
-  if (
-    typeof globalThis !== 'undefined' &&
-    globalThis.crypto &&
-    typeof globalThis.crypto.getRandomValues === 'function'
-  ) {
-    const arr = new Uint32Array(1);
-    globalThis.crypto.getRandomValues(arr);
-    return arr[0] >>> 0;
-  }
-  return Math.floor(Math.random() * 0xffffffff) >>> 0;
-}
-
-function generatePrivateHex(bytes = 8): string {
-  const parts: string[] = [];
-  const words = Math.ceil(bytes / 4);
-  for (let i = 0; i < words; i++) {
-    parts.push(secureRandomUint32().toString(16).padStart(8, '0'));
-  }
-  return parts.join('').slice(0, bytes * 2);
 }
 
 /**
@@ -229,7 +186,7 @@ export function ensureImpostorPrivatePlayerState(
   const privateSalt =
     existing?.privateSalt && existing.privateSalt.length >= 8
       ? existing.privateSalt
-      : ((changed = true), generatePrivateHex(8));
+      : ((changed = true), generatePrivateRandomHex(8));
 
   const turns: Record<string, ImpostorPrivateTurnAssignment> = {
     ...(existing?.turns || {}),
@@ -275,7 +232,7 @@ export function ensureImpostorPrivatePlayerState(
 
       turns[key] = {
         secretCharacterId: pickedChar,
-        nonce: generatePrivateHex(8),
+        nonce: generatePrivateRandomHex(8),
         words7,
       };
       changed = true;

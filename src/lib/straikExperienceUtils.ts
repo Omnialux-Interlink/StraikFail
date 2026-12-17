@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { hashStringToUint32 } from './randomUtils';
 import {
   StraikDeterministicConfig,
   StraikExperienceRow,
@@ -95,18 +96,6 @@ export const STRAIK_PLAN_SUGGESTIONS: readonly string[] = [
   'Hacer una ruta al aire libre, deporte o plan activo en la ciudad',
   'Visitar una exposición, taller creativo o tarde de juegos de mesa',
 ];
-
-/**
- * Hash FNV-1a 32-bit determinista para derivar semillas reproducibles desde `match_id`.
- */
-function hashStringToUint32(input: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
-}
 
 /**
  * Genera una semilla determinista compartida a partir del `match_id`.

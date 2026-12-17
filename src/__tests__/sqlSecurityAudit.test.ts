@@ -575,6 +575,67 @@ describe('Soporte de Supabase Vault, rotación de claves y verificación de segu
     expect(VERIFY_SECURITY_SQL).toMatch(/public\.unmatch_straik\(/i);
     expect(VERIFY_SECURITY_SQL).toMatch(/tgrelid\s*=\s*'public\.profiles'::regclass/i);
   });
+
+  it('corrige el error SELECT DISTINCT + ORDER BY (42P10) en public.resolve_shared_choice_stage en 20260510 y supabase_schema.sql', () => {
+    const SHARED_CHOICE_FIX_PATH = path.join(
+      ROOT_DIR,
+      'supabase/migrations/20260510_fix_resolve_shared_choice_distinct_order_by.sql'
+    );
+    expect(fs.existsSync(SHARED_CHOICE_FIX_PATH)).toBe(true);
+    const SHARED_CHOICE_FIX_SQL = fs.readFileSync(SHARED_CHOICE_FIX_PATH, 'utf8');
+
+    for (const content of [SCHEMA_SQL, SHARED_CHOICE_FIX_SQL]) {
+      const fnMatch = content.match(
+        /CREATE OR REPLACE FUNCTION public\.resolve_shared_choice_stage\([\s\S]*?^\$\$;/m
+      );
+      expect(fnMatch).not.toBeNull();
+      const fnBody = fnMatch?.[0] ?? '';
+      const fnCodeOnly = fnBody.replace(/--.*$/gm, '');
+      const contentCodeOnly = content.replace(/--.*$/gm, '');
+
+      // Ningún SELECT DISTINCT en el código SQL de resolve_shared_choice_stage (evita error 42P10 con ORDER BY)
+      expect(fnCodeOnly).not.toMatch(/SELECT\s+DISTINCT\b/i);
+
+      // Usa unnest(v_valid_games) WITH ORDINALITY para deduplicar y ordenar canónicamente
+      expect(fnCodeOnly).toMatch(
+        /FROM\s+unnest\(v_valid_games\)\s+WITH\s+ORDINALITY\s+AS\s+vg\(game_id,\s*ord\)/i
+      );
+      expect(fnCodeOnly).toMatch(/ORDER BY vg\.ord/i);
+
+      // Conserva las reglas de seguridad, cifrado y fases (pick_two, tiebreak_one, unique_overlap)
+      expect(fnCodeOnly).toMatch(/SECURITY DEFINER/i);
+      expect(fnCodeOnly).toMatch(/SET search_path = public, private_security/i);
+      expect(fnCodeOnly).toMatch(/private_security\.decrypt_stage_secret/i);
+      expect(fnCodeOnly).toMatch(/IF v_phase = 'pick_two' THEN/i);
+      expect(fnCodeOnly).toMatch(/IF cardinality\(v_overlap\) = 2 THEN/i);
+      expect(fnCodeOnly).toMatch(/'phase',\s*'tiebreak_one'/i);
+      expect(fnCodeOnly).toMatch(/'tiedPair',\s*to_jsonb\(v_overlap\)/i);
+      expect(fnCodeOnly).toMatch(/ELSIF v_phase = 'tiebreak_one' THEN/i);
+      expect(fnCodeOnly).toMatch(/unique_overlap/);
+      expect(fnCodeOnly).toMatch(/tiebreak_unanimous/);
+      expect(fnCodeOnly).toMatch(/tiebreak_random/);
+
+      // Ningún SELECT DISTINCT seguido de ORDER BY array_position en todo el archivo
+      expect(contentCodeOnly).not.toMatch(
+        /SELECT\s+DISTINCT\b[\s\S]{0,240}ORDER BY\s+array_position\(/i
+      );
+    }
+
+    expect(SHARED_CHOICE_FIX_SQL).toMatch(
+      /REVOKE ALL ON FUNCTION public\.resolve_shared_choice_stage\(UUID, SMALLINT\) FROM PUBLIC, anon/i
+    );
+    expect(SHARED_CHOICE_FIX_SQL).toMatch(
+      /GRANT EXECUTE ON FUNCTION public\.resolve_shared_choice_stage\(UUID, SMALLINT\) TO authenticated/i
+    );
+    expect(SHARED_CHOICE_FIX_SQL).toMatch(/NOTIFY pgrst, 'reload schema';\s*$/i);
+
+    // verify_security.sql ejercita resolve_shared_choice_stage con empate exacto 2/2 y coincidencia única
+    expect(VERIFY_SECURITY_SQL).toMatch(/resolve_shared_choice_stage\(v_match_id,\s*4::smallint\)/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/resolve_shared_choice_stage\(v_match_id,\s*5::smallint\)/i);
+    expect(VERIFY_SECURITY_SQL).toMatch(/tiebreak_one/);
+    expect(VERIFY_SECURITY_SQL).toMatch(/tiebreak_unanimous/);
+    expect(VERIFY_SECURITY_SQL).toMatch(/unique_overlap/);
+  });
 });
 
 

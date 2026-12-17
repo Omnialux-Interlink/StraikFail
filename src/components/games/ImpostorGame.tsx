@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  ExternalLink,
   Eye,
   EyeOff,
   History,
@@ -15,7 +14,6 @@ import {
   Skull,
   Sparkles,
   User,
-  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -47,6 +45,7 @@ import {
   GothicPanel,
 } from '../GothicPrimitives';
 import { MutualForfeitControl } from './MutualForfeitControl';
+import { MediaCreditsModal } from './MediaCreditsModal';
 
 interface ImpostorGameProps {
   gameState: ImpostorGameState;
@@ -933,90 +932,26 @@ export const ImpostorGame: React.FC<ImpostorGameProps> = ({
         />
       </div>
 
-      {/* MODAL LIGERO DE FICHA Y LICENCIA DE LA FIGURA */}
+      {/* MODAL ACCESIBLE DE FICHA Y LICENCIA DE LA FIGURA */}
       {inspectedCharacter && (
-        <div
-          className="fixed inset-0 z-50 gothic-modal-backdrop overflow-y-auto flex items-center justify-center p-4"
-          onClick={() => setInspectedCharacter(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Ficha de ${inspectedCharacter.name}`}
-        >
-          <GothicFrame
-            variant="escociaPanel"
-            clipContent
-            fill="var(--bg-surface)"
-            stroke="var(--border-subtle)"
-            strokeWidth={1.25}
-            cornerRadius={14}
-            className="w-full max-w-md my-auto shadow-2xl"
-            contentClassName="w-full"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="relative h-64 bg-[#0F0F13]">
-              <img
-                src={inspectedCharacter.imageUrl}
-                alt={inspectedCharacter.alt}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-contain bg-[#0F0F13]"
-              />
-              <GothicIconButton
-                size="sm"
-                tone="default"
-                onClick={() => setInspectedCharacter(null)}
-                className="absolute top-5 right-5"
-                aria-label="Cerrar ficha"
-              >
-                <X className="w-4 h-4" />
-              </GothicIconButton>
-            </div>
-            <div className="p-6 space-y-3.5 text-xs">
-              <div>
-                <p className="text-[#00E5FF] font-mono text-[11px]">
-                  {inspectedCharacter.category} · {inspectedCharacter.eraOrOrigin}
-                </p>
-                <h4 className="font-display text-lg font-bold text-white mt-0.5">
-                  {inspectedCharacter.name}
-                </h4>
-                <p className="text-[#E5E5F0] mt-1">
-                  {inspectedCharacter.roleTag}
-                </p>
-              </div>
-
-              <GothicDivider />
-
-              <div className="space-y-1 text-[#8B8B99]">
-                <p>Autoría / archivo: {inspectedCharacter.author}</p>
-                <p>
-                  Fuente: {inspectedCharacter.source} · Licencia:{' '}
-                  {inspectedCharacter.license}
-                </p>
-              </div>
-
-              <GothicDivider />
-
-              <div className="flex items-center justify-between gap-2">
-                <a
-                  href={inspectedCharacter.sourceUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[#00E5FF] hover:underline font-semibold inline-flex items-center gap-1"
-                >
-                  <span>Ver archivo en Wikimedia Commons</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-                <GothicButton
-                  type="button"
-                  variant="secondary"
-                  size="xs"
-                  onClick={() => setInspectedCharacter(null)}
-                >
-                  Cerrar
-                </GothicButton>
-              </div>
-            </div>
-          </GothicFrame>
-        </div>
+        <MediaCreditsModal
+          isOpen
+          onClose={() => setInspectedCharacter(null)}
+          imageUrl={inspectedCharacter.imageUrl}
+          imageAlt={inspectedCharacter.alt}
+          imageContainerClassName="h-64"
+          metaLabel={`${inspectedCharacter.category} · ${inspectedCharacter.eraOrOrigin}`}
+          title={inspectedCharacter.name}
+          subtitle={inspectedCharacter.roleTag}
+          author={inspectedCharacter.author}
+          authorLabel="Autoría / archivo:"
+          source={inspectedCharacter.source}
+          license={inspectedCharacter.license}
+          sourceUrl={inspectedCharacter.sourceUrl}
+          sourceLinkLabel="Ver archivo en Wikimedia Commons"
+          closeAriaLabel="Cerrar ficha"
+          maxWidthClassName="max-w-md"
+        />
       )}
     </div>
   );

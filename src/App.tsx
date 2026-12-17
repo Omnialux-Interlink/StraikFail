@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useRef, useCallback } from 'react';
 import {
   Compass,
   Sliders,
@@ -29,20 +29,33 @@ import { useDiscoveryFeed } from './hooks/useDiscoveryFeed';
 import { useMatchesAndPresence } from './hooks/useMatchesAndPresence';
 import { SwipeCard } from './components/SwipeCard';
 import { ModalDialog } from './components/ModalDialog';
-import { MatchCelebrationModal } from './components/MatchCelebrationModal';
 import { BrandLogo } from './components/BrandLogo';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { LoginView } from './components/views/LoginView';
 import { ExploreView } from './components/views/ExploreView';
-import { MatchesView } from './components/views/MatchesView';
-import { ProfileEditorView } from './components/views/ProfileEditorView';
 import { GothicFrame } from './components/GothicFrame';
 import {
   GothicButton,
   GothicDivider,
   GothicPanel,
 } from './components/GothicPrimitives';
+
+const MatchesView = lazy(() =>
+  import('./components/views/MatchesView').then((m) => ({
+    default: m.MatchesView,
+  }))
+);
+const ProfileEditorView = lazy(() =>
+  import('./components/views/ProfileEditorView').then((m) => ({
+    default: m.ProfileEditorView,
+  }))
+);
+const MatchCelebrationModal = lazy(() =>
+  import('./components/MatchCelebrationModal').then((m) => ({
+    default: m.MatchCelebrationModal,
+  }))
+);
 
 type MainSection = 'explore' | 'matches' | 'profile';
 
@@ -138,16 +151,12 @@ export default function App() {
     }, []),
   });
 
-  // 2. Cargar catálogo `cities_spain` y perfil del usuario autenticado (público + campos privados vía RPC)
+  // 2. Cargar perfil del usuario autenticado (público + campos privados vía RPC) y su municipio actual bajo demanda
   const fetchCitiesAndProfile = useCallback(
     async (userId: string): Promise<boolean> => {
       setLoadingProfile(true);
       try {
-        const [citiesRes, profileRes, ownPrivateData] = await Promise.all([
-          supabase
-            .from('cities_spain')
-            .select('id, name, province, latitude, longitude')
-            .order('name', { ascending: true }),
+        const [profileRes, ownPrivateData] = await Promise.all([
           supabase
             .from('profiles')
             .select(PROFILE_PUBLIC_SELECT)
@@ -155,16 +164,6 @@ export default function App() {
             .maybeSingle(),
           fetchOwnPrivateProfileData().catch(() => null),
         ]);
-
-        const loadedCities = (citiesRes.data as CitySpain[] | null) ?? [];
-        if (citiesRes.error) {
-          showSnackbar(
-            `Error al cargar catálogo cities_spain: ${citiesRes.error.message}`,
-            'error'
-          );
-        } else {
-          setCitiesCatalog(loadedCities);
-        }
 
         if (profileRes.error) {
           showSnackbar(
@@ -186,6 +185,29 @@ export default function App() {
             seeking_disciplines: ownPrivateData?.seeking_disciplines ?? [],
           });
           setCurrentProfile(normalizedProfile);
+
+          if (normalizedProfile.city_id !== null) {
+            const { data: userCityData, error: userCityError } = await supabase
+              .from('cities_spain')
+              .select('id, name, province, latitude, longitude')
+              .eq('id', normalizedProfile.city_id)
+              .maybeSingle();
+
+            if (userCityError) {
+              showSnackbar(
+                `Error al cargar tu municipio en cities_spain: ${userCityError.message}`,
+                'error'
+              );
+            } else if (userCityData) {
+              const loadedCity = userCityData as CitySpain;
+              setCitiesCatalog((prev) =>
+                prev.some((c) => c.id === loadedCity.id)
+                  ? prev.map((c) => (c.id === loadedCity.id ? loadedCity : c))
+                  : [...prev, loadedCity]
+              );
+            }
+          }
+
           return true;
         }
 
@@ -570,41 +592,57 @@ export default function App() {
             onSwipe={discovery.handleSwipe}
           />
         ) : activeSection === 'matches' ? (
-          <MatchesView
-            matches={matchesState.matches}
-            loadingMatches={matchesState.loadingMatches}
-            activeMatch={matchesState.activeMatch}
-            currentUserId={auth.currentUserId}
-            currentProfile={currentProfile}
-            onlineUserIds={matchesState.onlineUserIds}
-            mobileExperienceOpen={matchesState.mobileExperienceOpen}
-            onSelectMatch={(matchId) => {
-              matchesState.setSelectedMatchId(matchId);
-              matchesState.setMobileExperienceOpen(true);
-            }}
-            onBackMobile={() => matchesState.setMobileExperienceOpen(false)}
-            onRefreshMatches={matchesState.fetchMatches}
-            onOpenExplore={() => setActiveSection('explore')}
-            onOpenPartnerProfile={handleOpenPartnerProfile}
-            onOpenProfileEditor={() => setActiveSection('profile')}
-            onUnmatch={matchesState.handleUnmatch}
-            onRequestBlockUser={discovery.handleRequestBlockUser}
-            onShowSnackbar={showSnackbar}
-          />
-        ) : (
-          <ProfileEditorView
-            editor={profileEditor}
-            currentProfile={currentProfile}
-            blockedUsers={discovery.blockedUsers}
-            loadingBlockedUsers={discovery.loadingBlockedUsers}
-            unblockingUserId={discovery.unblockingUserId}
-            onUnblockUser={discovery.handleUnblockUser}
-            onOpenPreview={() => setIsPreviewModalOpen(true)}
-            onSignOut={auth.handleSignOut}
-            onOpenDeleteAccountModal={() =>
-              auth.setIsDeleteAccountModalOpen(true)
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center">
+                <Loader2 className="w-8 h-8 text-[#00E5FF] animate-spin" />
+              </div>
             }
-          />
+          >
+            <MatchesView
+              matches={matchesState.matches}
+              loadingMatches={matchesState.loadingMatches}
+              activeMatch={matchesState.activeMatch}
+              currentUserId={auth.currentUserId}
+              currentProfile={currentProfile}
+              onlineUserIds={matchesState.onlineUserIds}
+              mobileExperienceOpen={matchesState.mobileExperienceOpen}
+              onSelectMatch={(matchId) => {
+                matchesState.setSelectedMatchId(matchId);
+                matchesState.setMobileExperienceOpen(true);
+              }}
+              onBackMobile={() => matchesState.setMobileExperienceOpen(false)}
+              onRefreshMatches={matchesState.fetchMatches}
+              onOpenExplore={() => setActiveSection('explore')}
+              onOpenPartnerProfile={handleOpenPartnerProfile}
+              onOpenProfileEditor={() => setActiveSection('profile')}
+              onUnmatch={matchesState.handleUnmatch}
+              onRequestBlockUser={discovery.handleRequestBlockUser}
+              onShowSnackbar={showSnackbar}
+            />
+          </Suspense>
+        ) : (
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center">
+                <Loader2 className="w-8 h-8 text-[#00E5FF] animate-spin" />
+              </div>
+            }
+          >
+            <ProfileEditorView
+              editor={profileEditor}
+              currentProfile={currentProfile}
+              blockedUsers={discovery.blockedUsers}
+              loadingBlockedUsers={discovery.loadingBlockedUsers}
+              unblockingUserId={discovery.unblockingUserId}
+              onUnblockUser={discovery.handleUnblockUser}
+              onOpenPreview={() => setIsPreviewModalOpen(true)}
+              onSignOut={auth.handleSignOut}
+              onOpenDeleteAccountModal={() =>
+                auth.setIsDeleteAccountModalOpen(true)
+              }
+            />
+          </Suspense>
         )}
       </main>
 
@@ -704,17 +742,21 @@ export default function App() {
       </ModalDialog>
 
       {/* MODAL DE CELEBRACIÓN ÉPICA DE NUEVO STRAIK (VISUAL + WEB AUDIO API CHORD) */}
-      <MatchCelebrationModal
-        match={matchesState.celebratedMatch}
-        currentProfile={currentProfile}
-        onStartExperience={(matchedRecord) => {
-          matchesState.setCelebratedMatch(null);
-          matchesState.setSelectedMatchId(matchedRecord.id);
-          matchesState.setMobileExperienceOpen(true);
-          setActiveSection('matches');
-        }}
-        onKeepExploring={() => matchesState.setCelebratedMatch(null)}
-      />
+      {matchesState.celebratedMatch && (
+        <Suspense fallback={null}>
+          <MatchCelebrationModal
+            match={matchesState.celebratedMatch}
+            currentProfile={currentProfile}
+            onStartExperience={(matchedRecord) => {
+              matchesState.setCelebratedMatch(null);
+              matchesState.setSelectedMatchId(matchedRecord.id);
+              matchesState.setMobileExperienceOpen(true);
+              setActiveSection('matches');
+            }}
+            onKeepExploring={() => matchesState.setCelebratedMatch(null)}
+          />
+        </Suspense>
+      )}
 
       {/* MODAL DE CONFIRMACIÓN PARA BLOQUEAR USUARIO DESDE EL STRAIK */}
       <ModalDialog

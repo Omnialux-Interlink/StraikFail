@@ -7,6 +7,7 @@ import {
   GothicIconButton,
   GothicPanel,
 } from './GothicPrimitives';
+import { ModalDialog } from './ModalDialog';
 
 export const PWAInstallButton: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -47,48 +48,54 @@ export const PWAInstallButton: React.FC = () => {
           <span>Instalar en iOS</span>
         </GothicButton>
 
-        {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center gothic-modal-backdrop p-4 overflow-y-auto">
-            <GothicPanel
-              stroke="var(--accent-cyan)"
-              glow="cyan-soft"
-              className="w-full max-w-sm my-auto shadow-2xl"
-              contentClassName="p-6 space-y-4"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 text-[#00E5FF] min-w-0">
-                  <Share className="w-5 h-5 shrink-0" />
-                  <h3 className="font-display text-lg font-bold text-white leading-snug">
-                    Instalar en iPhone / iPad
-                  </h3>
-                </div>
-                <GothicIconButton
-                  size="sm"
-                  onClick={() => setShowIOSGuide(false)}
-                  aria-label="Cerrar guía de instalación"
+        <ModalDialog
+          isOpen={showIOSGuide}
+          onClose={() => setShowIOSGuide(false)}
+          titleId="ios-pwa-install-guide-title"
+          contentClassName="w-full max-w-sm my-auto"
+        >
+          <GothicPanel
+            stroke="var(--accent-cyan)"
+            glow="cyan-soft"
+            className="w-full shadow-2xl"
+            contentClassName="p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-[#00E5FF] min-w-0">
+                <Share className="w-5 h-5 shrink-0" />
+                <h3
+                  id="ios-pwa-install-guide-title"
+                  className="font-display text-lg font-bold text-white leading-snug"
                 >
-                  <X className="w-4 h-4" />
-                </GothicIconButton>
+                  Instalar en iPhone / iPad
+                </h3>
               </div>
-              <GothicDivider />
-              <p className="text-xs text-[#8B8B99] leading-relaxed">
-                1. Pulsa el botón <strong className="text-white">Compartir</strong> en la barra inferior de Safari.
-                <br />
-                2. Desliza hacia abajo y selecciona{' '}
-                <strong className="text-[#00E5FF]">Añadir a pantalla de inicio</strong>.
-              </p>
-              <GothicButton
-                type="button"
-                variant="primary"
-                size="md"
-                fullWidth
+              <GothicIconButton
+                size="sm"
                 onClick={() => setShowIOSGuide(false)}
+                aria-label="Cerrar guía de instalación"
               >
-                Entendido
-              </GothicButton>
-            </GothicPanel>
-          </div>
-        )}
+                <X className="w-4 h-4" />
+              </GothicIconButton>
+            </div>
+            <GothicDivider />
+            <p className="text-xs text-[#8B8B99] leading-relaxed">
+              1. Pulsa el botón <strong className="text-white">Compartir</strong> en la barra inferior de Safari.
+              <br />
+              2. Desliza hacia abajo y selecciona{' '}
+              <strong className="text-[#00E5FF]">Añadir a pantalla de inicio</strong>.
+            </p>
+            <GothicButton
+              type="button"
+              variant="primary"
+              size="md"
+              fullWidth
+              onClick={() => setShowIOSGuide(false)}
+            >
+              Entendido
+            </GothicButton>
+          </GothicPanel>
+        </ModalDialog>
       </>
     );
   }

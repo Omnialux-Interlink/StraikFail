@@ -1,6 +1,7 @@
 import {
   buildWikimediaFilePageUrl,
   buildWikimediaThumbUrl,
+  getHistoricalPhotoById,
 } from './historicalPhotosCatalog';
 
 /**
@@ -9,6 +10,8 @@ import {
  *
  * Todas las imágenes proceden de Wikimedia Commons bajo Dominio Público o
  * licencias Creative Commons abiertas y se sirven como miniaturas ligeras (480 px).
+ * Las figuras ya catalogadas en `historicalPhotosCatalog` reutilizan sus metadatos
+ * comunes (`wikimediaFile`, `author`, `source`, `license`) mediante resolución por ID.
  */
 
 export type ImpostorFigureCategory =
@@ -33,15 +36,67 @@ export interface ImpostorCharacterEntry {
   alt: string;
 }
 
-interface RawImpostorCharacterSpec {
+interface RawImpostorBaseSpec {
   name: string;
   eraOrOrigin: string;
   roleTag: string;
   category: ImpostorFigureCategory;
+}
+
+interface RawImpostorStandaloneSpec extends RawImpostorBaseSpec {
   author: string;
   source: string;
   license: string;
   wikimediaFile: string;
+}
+
+interface RawImpostorSharedPhotoSpec extends RawImpostorBaseSpec {
+  historicalPhotoId: string;
+  author?: string;
+  source?: string;
+  license?: string;
+}
+
+type RawImpostorCharacterSpec =
+  | RawImpostorStandaloneSpec
+  | RawImpostorSharedPhotoSpec;
+
+interface ResolvedImpostorMedia {
+  author: string;
+  source: string;
+  license: string;
+  wikimediaFile: string;
+}
+
+function resolveImpostorMediaMetadata(
+  item: RawImpostorCharacterSpec
+): ResolvedImpostorMedia {
+  if (!('historicalPhotoId' in item)) {
+    return {
+      author: item.author,
+      source: item.source,
+      license: item.license,
+      wikimediaFile: item.wikimediaFile,
+    };
+  }
+
+  const photo = getHistoricalPhotoById(item.historicalPhotoId);
+  if (!photo) {
+    throw new Error(
+      `Fotografía histórica no encontrada para ${item.name}: ${item.historicalPhotoId}`
+    );
+  }
+
+  return {
+    author: item.author ?? `${photo.author} (${photo.year})`,
+    source: item.source ?? photo.source,
+    license:
+      item.license ??
+      (photo.license.startsWith('Dominio público')
+        ? 'Dominio público'
+        : photo.license),
+    wikimediaFile: photo.wikimediaFile,
+  };
 }
 
 const RAW_IMPOSTOR_CHARACTERS: readonly RawImpostorCharacterSpec[] = [
@@ -72,20 +127,15 @@ const RAW_IMPOSTOR_CHARACTERS: readonly RawImpostorCharacterSpec[] = [
     eraOrOrigin: '1809–1865 · Estados Unidos',
     roleTag: '16.º presidente de Estados Unidos',
     category: 'Historia y liderazgo',
-    author: 'Alexander Gardner (1863)',
-    source: 'Wikimedia Commons / Library of Congress',
-    license: 'Dominio público',
-    wikimediaFile: 'Abraham Lincoln O-77 matte collodion print.jpg',
+    historicalPhotoId: 'hist-065',
   },
   {
     name: 'Mahatma Gandhi',
     eraOrOrigin: '1869–1948 · India',
     roleTag: 'Líder de la resistencia pacífica e independencia',
     category: 'Historia y liderazgo',
+    historicalPhotoId: 'hist-062',
     author: 'Archivo histórico (1946)',
-    source: 'Wikimedia Commons',
-    license: 'Dominio público',
-    wikimediaFile: 'Gandhi spinning.jpg',
   },
   {
     name: 'Juana de Arco',
@@ -142,10 +192,8 @@ const RAW_IMPOSTOR_CHARACTERS: readonly RawImpostorCharacterSpec[] = [
     eraOrOrigin: '1929–1968 · Estados Unidos',
     roleTag: 'Referente de los derechos civiles',
     category: 'Historia y liderazgo',
+    historicalPhotoId: 'hist-061',
     author: 'Rowland Scherman (1963)',
-    source: 'Wikimedia Commons / NARA',
-    license: 'Dominio público',
-    wikimediaFile: 'Martin Luther King - March on Washington.jpg',
   },
   {
     name: 'Ernesto «Che» Guevara',
@@ -164,40 +212,30 @@ const RAW_IMPOSTOR_CHARACTERS: readonly RawImpostorCharacterSpec[] = [
     eraOrOrigin: '1879–1955 · Física teórica',
     roleTag: 'Padre de la teoría de la relatividad',
     category: 'Ciencia e ingenio',
-    author: 'Ferdinand Schmutzer (1921)',
-    source: 'Wikimedia Commons',
-    license: 'Dominio público',
-    wikimediaFile: 'Einstein 1921 by F Schmutzer - restoration.jpg',
+    historicalPhotoId: 'hist-018',
   },
   {
     name: 'Marie Curie',
     eraOrOrigin: '1867–1934 · Física y química',
     roleTag: 'Doble Premio Nobel y pionera de la radiactividad',
     category: 'Ciencia e ingenio',
+    historicalPhotoId: 'hist-020',
     author: 'Archivo histórico (c. 1920)',
-    source: 'Wikimedia Commons',
-    license: 'Dominio público',
-    wikimediaFile: 'Marie Curie c. 1920s.jpg',
   },
   {
     name: 'Nikola Tesla',
     eraOrOrigin: '1856–1943 · Ingeniería eléctrica',
     roleTag: 'Inventor de la corriente alterna y la bobina de Tesla',
     category: 'Ciencia e ingenio',
+    historicalPhotoId: 'hist-021',
     author: 'Dickenson V. Alley (1899)',
-    source: 'Wikimedia Commons / Wellcome Collection',
-    license: 'Dominio público',
-    wikimediaFile: 'Nikola Tesla, with his equipment Wellcome M0014782.jpg',
   },
   {
     name: 'Charles Darwin',
     eraOrOrigin: '1809–1882 · Biología',
     roleTag: 'Naturalista autor de El origen de las especies',
     category: 'Ciencia e ingenio',
-    author: 'Elliott & Fry (1874)',
-    source: 'Wikimedia Commons',
-    license: 'Dominio público',
-    wikimediaFile: 'Charles Darwin seated crop.jpg',
+    historicalPhotoId: 'hist-022',
   },
   {
     name: 'Isaac Newton',
@@ -224,20 +262,15 @@ const RAW_IMPOSTOR_CHARACTERS: readonly RawImpostorCharacterSpec[] = [
     eraOrOrigin: '1912–1954 · Computación',
     roleTag: 'Matemático, criptoanalista y padre de la informática',
     category: 'Ciencia e ingenio',
+    historicalPhotoId: 'hist-023',
     author: 'Archivo Sherborne School (1928)',
-    source: 'Wikimedia Commons',
-    license: 'Dominio público',
-    wikimediaFile: 'Alan Turing Aged 16.jpg',
   },
   {
     name: 'Ada Lovelace',
     eraOrOrigin: '1815–1852 · Matemáticas',
     roleTag: 'Primera programadora de la historia',
     category: 'Ciencia e ingenio',
-    author: 'Antoine Claudet (1843)',
-    source: 'Wikimedia Commons',
-    license: 'Dominio público',
-    wikimediaFile: 'Ada Lovelace daguerreotype by Antoine Claudet 1843.jpg',
+    historicalPhotoId: 'hist-029',
   },
   {
     name: 'Sócrates',
@@ -287,71 +320,53 @@ const RAW_IMPOSTOR_CHARACTERS: readonly RawImpostorCharacterSpec[] = [
     eraOrOrigin: '1907–1954 · México',
     roleTag: 'Pintora icónica de autorretratos y surrealismo',
     category: 'Arte, cine y literatura',
-    author: 'Guillermo Kahlo (1932)',
-    source: 'Wikimedia Commons',
-    license: 'Dominio público',
-    wikimediaFile: 'Frida Kahlo, by Guillermo Kahlo.jpg',
+    historicalPhotoId: 'hist-088',
   },
   {
     name: 'Salvador Dalí',
     eraOrOrigin: '1904–1989 · España',
     roleTag: 'Maestro del surrealismo y los relojes blandos',
     category: 'Arte, cine y literatura',
+    historicalPhotoId: 'hist-089',
     author: 'Roger Higgins (1965)',
-    source: 'Wikimedia Commons / Library of Congress',
-    license: 'Dominio público',
-    wikimediaFile: 'Salvador Dali NYWTS.jpg',
   },
   {
     name: 'Pablo Picasso',
     eraOrOrigin: '1881–1973 · España',
     roleTag: 'Cofundador del cubismo y autor del Guernica',
     category: 'Arte, cine y literatura',
+    historicalPhotoId: 'hist-090',
     author: 'Archivo París (1908)',
-    source: 'Wikimedia Commons',
-    license: 'Dominio público',
-    wikimediaFile: 'Pablo picasso 1.jpg',
   },
   {
     name: 'Charlie Chaplin',
     eraOrOrigin: '1889–1977 · Cine mudo',
     roleTag: 'Actor, director y creador de Charlot',
     category: 'Arte, cine y literatura',
+    historicalPhotoId: 'hist-086',
     author: 'P. D. Strauss (c. 1920)',
-    source: 'Wikimedia Commons',
-    license: 'Dominio público',
-    wikimediaFile: 'Charlie Chaplin portrait.jpg',
   },
   {
     name: 'Audrey Hepburn',
     eraOrOrigin: '1929–1993 · Cine clásico',
     roleTag: 'Actriz de Desayuno con diamantes y Vacaciones en Roma',
     category: 'Arte, cine y literatura',
+    historicalPhotoId: 'hist-087',
     author: 'Paramount Pictures (1956)',
-    source: 'Wikimedia Commons',
-    license: 'Dominio público',
-    wikimediaFile: 'Audrey Hepburn 1956.jpg',
   },
   {
     name: 'Edgar Allan Poe',
     eraOrOrigin: '1809–1849 · Literatura gótica',
     roleTag: 'Maestro del relato de terror y misterio',
     category: 'Arte, cine y literatura',
-    author: 'W. S. Hartshorn (1848)',
-    source: 'Wikimedia Commons',
-    license: 'Dominio público',
-    wikimediaFile: 'Edgar Allan Poe daguerreotype crop.png',
+    historicalPhotoId: 'hist-095',
   },
   {
     name: 'Virginia Woolf',
     eraOrOrigin: '1882–1941 · Literatura',
     roleTag: 'Novelista clave del modernismo literario',
     category: 'Arte, cine y literatura',
-    author: 'George Charles Beresford (1902)',
-    source: 'Wikimedia Commons / National Portrait Gallery',
-    license: 'Dominio público',
-    wikimediaFile:
-      'George Charles Beresford - Virginia Woolf in 1902 - Restoration.jpg',
+    historicalPhotoId: 'hist-093',
   },
   {
     name: 'Julio Verne',
@@ -390,11 +405,7 @@ const RAW_IMPOSTOR_CHARACTERS: readonly RawImpostorCharacterSpec[] = [
     eraOrOrigin: '1946–1991 · Rock',
     roleTag: 'Vocalista y frontman de Queen',
     category: 'Música',
-    author: 'Carl Lender (1977)',
-    source: 'Wikimedia Commons',
-    license: 'CC BY-SA 3.0',
-    wikimediaFile:
-      'Freddie Mercury performing in New Haven, CT, November 1977.jpg',
+    historicalPhotoId: 'hist-085',
   },
   {
     name: 'Elvis Presley',
@@ -411,30 +422,24 @@ const RAW_IMPOSTOR_CHARACTERS: readonly RawImpostorCharacterSpec[] = [
     eraOrOrigin: '1942–1970 · Rock psicodélico',
     roleTag: 'Guitarrista revolucionario de la escena eléctrica',
     category: 'Música',
-    author: 'VPRO / Archivo Beeld en Geluid (1967)',
+    historicalPhotoId: 'hist-078',
     source: 'Wikimedia Commons',
-    license: 'CC BY-SA 3.0 nl',
-    wikimediaFile: 'Jimi Hendrix 1967.png',
   },
   {
     name: 'Billie Holiday',
     eraOrOrigin: '1915–1959 · Jazz',
     roleTag: 'Voz legendaria del jazz y el blues',
     category: 'Música',
-    author: 'William P. Gottlieb (1947)',
+    historicalPhotoId: 'hist-069',
     source: 'Wikimedia Commons / Library of Congress',
-    license: 'Dominio público',
-    wikimediaFile: 'Billie Holiday 0001 original.jpg',
   },
   {
     name: 'Louis Armstrong',
     eraOrOrigin: '1901–1971 · Jazz',
     roleTag: 'Trompetista y pionero del jazz de Nueva Orleans',
     category: 'Música',
+    historicalPhotoId: 'hist-068',
     author: 'World Telegram & Sun (1953)',
-    source: 'Wikimedia Commons / Library of Congress',
-    license: 'Dominio público',
-    wikimediaFile: 'Louis Armstrong restored.jpg',
   },
 
   // Ficción e iconos culturales
@@ -496,39 +501,34 @@ const RAW_IMPOSTOR_CHARACTERS: readonly RawImpostorCharacterSpec[] = [
     eraOrOrigin: '1897–1937 · Aviación',
     roleTag: 'Pionera de los vuelos transatlánticos',
     category: 'Ficción e iconos',
-    author: 'Archivo histórico de aviación (1937)',
-    source: 'Wikimedia Commons',
-    license: 'Dominio público',
-    wikimediaFile:
-      'Amelia Earhart standing under nose of her Lockheed Model 10-E Electra, small.jpg',
+    historicalPhotoId: 'hist-037',
   },
   {
     name: 'Muhammad Ali',
     eraOrOrigin: '1942–2016 · Boxeo',
     roleTag: 'Campeón mundial de los pesos pesados',
     category: 'Ficción e iconos',
+    historicalPhotoId: 'hist-100',
     author: 'Ira Rosenberg (1967)',
-    source: 'Wikimedia Commons / Library of Congress',
-    license: 'Dominio público',
-    wikimediaFile: 'Muhammad Ali NYWTS.jpg',
   },
 ];
 
 export const IMPOSTOR_CHARACTERS_CATALOG: readonly ImpostorCharacterEntry[] =
   RAW_IMPOSTOR_CHARACTERS.map((item, idx) => {
     const id = `fig-${String(idx + 1).padStart(2, '0')}`;
+    const media = resolveImpostorMediaMetadata(item);
     return {
       id,
       name: item.name,
       eraOrOrigin: item.eraOrOrigin,
       roleTag: item.roleTag,
       category: item.category,
-      author: item.author,
-      source: item.source,
-      license: item.license,
-      wikimediaFile: item.wikimediaFile,
-      imageUrl: buildWikimediaThumbUrl(item.wikimediaFile, 480),
-      sourceUrl: buildWikimediaFilePageUrl(item.wikimediaFile),
+      author: media.author,
+      source: media.source,
+      license: media.license,
+      wikimediaFile: media.wikimediaFile,
+      imageUrl: buildWikimediaThumbUrl(media.wikimediaFile, 480),
+      sourceUrl: buildWikimediaFilePageUrl(media.wikimediaFile),
       alt: `${item.name} — ${item.roleTag}`,
     };
   });

@@ -34,6 +34,7 @@ export default defineConfig(() => {
           orientation: 'portrait',
           start_url: '/',
           scope: '/',
+          categories: ['social', 'music', 'lifestyle'],
           icons: [
             {
               src: '/pwa-192x192.png',
@@ -124,7 +125,7 @@ export default defineConfig(() => {
             if (id.includes('node_modules/@supabase')) {
               return 'vendor-supabase';
             }
-            if (id.includes('node_modules/motion') || id.includes('node_modules/lucide-react')) {
+            if (id.includes('node_modules/lucide-react')) {
               return 'vendor-ui';
             }
             if (id.includes('node_modules/react')) {

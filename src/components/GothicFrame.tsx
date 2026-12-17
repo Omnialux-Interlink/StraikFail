@@ -7,6 +7,7 @@ import {
   buildOgiveCardPath,
   buildVesicaPath,
 } from '../lib/gothicGeometry';
+import { observeElementResize } from '../lib/sharedResizeObserver';
 
 export type GothicGlowVariant =
   | 'none'
@@ -216,37 +217,14 @@ export const GothicFrame: React.FC<GothicFrameProps> = ({
       });
     }
 
-    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
-    if (fonts?.ready && typeof fonts.ready.then === 'function') {
-      fonts.ready.then(() => {
-        if (!cancelled) measureNow();
-      });
-    }
-
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver((entries) => {
-        const entry = entries[0];
-        if (!entry) return;
-        const borderBox = Array.isArray(entry.borderBoxSize)
-          ? entry.borderBoxSize[0]
-          : entry.borderBoxSize;
-        if (borderBox && borderBox.inlineSize > 0 && borderBox.blockSize > 0) {
-          updateSize(borderBox.inlineSize, borderBox.blockSize);
-        } else {
-          updateSize(entry.contentRect.width, entry.contentRect.height);
-        }
-      });
-
-      observer.observe(el);
-    }
+    const unsubscribe = observeElementResize(el, updateSize);
 
     return () => {
       cancelled = true;
       if (rafId !== null && typeof cancelAnimationFrame !== 'undefined') {
         cancelAnimationFrame(rafId);
       }
-      observer?.disconnect();
+      unsubscribe();
     };
   }, []);
 

@@ -4,6 +4,7 @@ import {
   buildNavetaPath,
   buildVesicaPath,
 } from '../lib/gothicGeometry';
+import { observeElementResize } from '../lib/sharedResizeObserver';
 import { GothicFrame, GothicGlowVariant } from './GothicFrame';
 
 const useIsomorphicLayoutEffect =
@@ -325,26 +326,21 @@ export function GothicSegmentedControl<T extends string>({
       rafId = requestAnimationFrame(measure);
     }
 
-    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
-    if (fonts?.ready && typeof fonts.ready.then === 'function') {
-      fonts.ready.then(measure);
-    }
-
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(measure);
-      observer.observe(el);
-      optionRefs.current.forEach((btn) => {
-        if (btn) observer?.observe(btn);
-      });
-    }
+    const unsubscribers: Array<() => void> = [];
+    const onResize = () => measure();
+    unsubscribers.push(observeElementResize(el, onResize));
+    optionRefs.current.forEach((btn) => {
+      if (btn) {
+        unsubscribers.push(observeElementResize(btn, onResize));
+      }
+    });
 
     return () => {
       cancelled = true;
       if (rafId !== null && typeof cancelAnimationFrame !== 'undefined') {
         cancelAnimationFrame(rafId);
       }
-      observer?.disconnect();
+      unsubscribers.forEach((unsubscribe) => unsubscribe());
     };
   }, [activeIndex, count, p, options]);
 

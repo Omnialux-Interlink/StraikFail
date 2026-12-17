@@ -873,19 +873,26 @@ export function getSharedDisciplineHighlights(
 /**
  * Extrae de forma segura un mensaje legible desde cualquier excepción capturada.
  */
-export function getErrorMessage(error: unknown): string {
-  if (error instanceof Error && error.message) {
+export function getErrorMessage(
+  error: unknown,
+  fallback = 'Error desconocido'
+): string {
+  if (error instanceof Error && error.message.trim().length > 0) {
     return error.message;
   }
   if (
     typeof error === 'object' &&
     error !== null &&
     'message' in error &&
-    typeof (error as { message: unknown }).message === 'string'
+    typeof (error as { message: unknown }).message === 'string' &&
+    (error as { message: string }).message.trim().length > 0
   ) {
     return (error as { message: string }).message;
   }
-  return String(error ?? 'Error desconocido');
+  if (typeof error === 'string' && error.trim().length > 0) {
+    return error;
+  }
+  return fallback;
 }
 
 /**

@@ -1003,4 +1003,304 @@ describe('useStraikExperience integración con mocks de Supabase', () => {
     );
     expect(resolveCalls).toHaveLength(1);
   });
+
+  it('9. Etapa 4 cuando ambos eligen exactamente los mismos 2 juegos: abre tiebreak_one sin atascarse y resuelve en Fase 2', async () => {
+    const baseExp = createInitialStraikExperience(MATCH_ID);
+    const initialStage4Choice = {
+      ...createInitialSharedChoiceState(baseExp.seed, 4),
+      phase1SubmittedBy: { [PARTNER_ID]: true },
+    };
+
+    const stage4ReadyExp: StraikExperienceRow = {
+      ...baseExp,
+      current_stage: 4,
+      stage_results: {
+        ...baseExp.stage_results,
+        '1': { ...baseExp.stage_results['1'], outcome: 'won', revealed: true },
+        '2': { ...baseExp.stage_results['2'], outcome: 'won', revealed: true },
+        '3': { ...baseExp.stage_results['3'], outcome: 'won', revealed: true },
+        '4': {
+          ...baseExp.stage_results['4'],
+          submitted_by: { [PARTNER_ID]: true },
+          shared_choice_state: initialStage4Choice,
+        },
+      },
+    };
+
+    const tiebreakStage4Exp: StraikExperienceRow = {
+      ...stage4ReadyExp,
+      stage_results: {
+        ...stage4ReadyExp.stage_results,
+        '4': {
+          ...stage4ReadyExp.stage_results['4'],
+          outcome: 'pending',
+          revealed: false,
+          submitted_by: { [PARTNER_ID]: true, [USER_ID]: true },
+          shared_choice_state: {
+            ...initialStage4Choice,
+            phase: 'tiebreak_one',
+            phase1SubmittedBy: { [PARTNER_ID]: true, [USER_ID]: true },
+            phase1RevealedPairs: {
+              [USER_ID]: ['private_word_tetris', 'the_impostor'],
+              [PARTNER_ID]: ['private_word_tetris', 'the_impostor'],
+            },
+            tiedPair: ['private_word_tetris', 'the_impostor'],
+            phase2SubmittedBy: {},
+          },
+        },
+      },
+    };
+
+    const resolvedAfterTiebreakExp: StraikExperienceRow = {
+      ...tiebreakStage4Exp,
+      stage_results: {
+        ...tiebreakStage4Exp.stage_results,
+        '4': {
+          ...tiebreakStage4Exp.stage_results['4'],
+          outcome: 'won',
+          resolution_type: 'completed',
+          revealed: true,
+          score: 300,
+          summary: 'Primera elección compartida resuelta por unanimidad en el desempate.',
+          shared_choice_state: {
+            ...tiebreakStage4Exp.stage_results['4'].shared_choice_state!,
+            phase: 'resolved',
+            phase2SubmittedBy: { [PARTNER_ID]: true, [USER_ID]: true },
+            phase2RevealedPicks: {
+              [USER_ID]: 'the_impostor',
+              [PARTNER_ID]: 'the_impostor',
+            },
+            winningGameId: 'the_impostor',
+            resolutionMode: 'tiebreak_unanimous',
+          },
+          completed_at: '2026-05-10T12:00:00.000Z',
+        },
+      },
+    };
+
+    const ownPlan: StraikPlanProposal = {
+      match_id: MATCH_ID,
+      author_user_id: USER_ID,
+      plan_text: 'Tarde de estudio y grabación acústica',
+      is_revealed: false,
+      updated_at: '2026-05-10T10:00:00.000Z',
+    };
+    const partnerPlan: StraikPlanProposal = {
+      match_id: MATCH_ID,
+      author_user_id: PARTNER_ID,
+      plan_text: 'Exposición de fotografía y café tranquilo',
+      is_revealed: true,
+      updated_at: '2026-05-10T10:05:00.000Z',
+    };
+
+    const onShowSnackbar = vi.fn();
+    mockPlanMaybeSingle.mockResolvedValue({ data: ownPlan, error: null });
+
+    let resolveCallCount = 0;
+    mockRpc.mockImplementation(async (fnName: string, params?: Record<string, unknown>) => {
+      if (fnName === 'init_straik_experience') {
+        return { data: stage4ReadyExp, error: null };
+      }
+      if (fnName === 'get_own_straik_stage_secrets') {
+        return { data: [], error: null };
+      }
+      if (fnName === 'get_straik_unlocked_profile_rewards') {
+        return { data: [], error: null };
+      }
+      if (fnName === 'save_straik_stage_secret') {
+        return {
+          data: [
+            {
+              match_id: MATCH_ID,
+              stage_number: 4,
+              user_id: USER_ID,
+              secret_payload: params?.p_secret_payload,
+              is_locked: true,
+              is_revealed: false,
+              updated_at: '2026-05-10T11:59:00.000Z',
+            },
+          ],
+          error: null,
+        };
+      }
+      if (fnName === 'resolve_shared_choice_stage') {
+        resolveCallCount += 1;
+        return {
+          data: resolveCallCount === 1 ? tiebreakStage4Exp : resolvedAfterTiebreakExp,
+          error: null,
+        };
+      }
+      if (fnName === 'reveal_straik_plan_proposals') {
+        return {
+          data: [{ ...ownPlan, is_revealed: true }, partnerPlan],
+          error: null,
+        };
+      }
+      throw new Error(`RPC inesperada: ${fnName}`);
+    });
+
+    const { result } = renderHook(() =>
+      useStraikExperience({
+        match: baseMatch,
+        currentUserId: USER_ID,
+        onShowSnackbar,
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    // Fase 1: ambos eligen el mismo par -> debe abrir tiebreak_one sin atascarse en pick_two
+    await act(async () => {
+      await result.current.handleSharedChoicePhase1Submit(4, [
+        'private_word_tetris',
+        'the_impostor',
+      ]);
+    });
+
+    expect(
+      result.current.experience?.stage_results['4'].shared_choice_state?.phase
+    ).toBe('tiebreak_one');
+    expect(
+      result.current.experience?.stage_results['4'].shared_choice_state?.tiedPair
+    ).toEqual(['private_word_tetris', 'the_impostor']);
+    expect(result.current.experience?.stage_results['4'].revealed).toBe(false);
+    expect(onShowSnackbar).toHaveBeenCalledWith(
+      '¡Elegisteis exactamente el mismo par! Escoged 1 de esos 2 juegos para desempatar.',
+      undefined
+    );
+
+    // Fase 2: enviar voto de desempate -> resuelve la etapa y revela planes
+    await act(async () => {
+      await result.current.handleSharedChoicePhase2Submit(4, 'the_impostor');
+    });
+
+    expect(
+      result.current.experience?.stage_results['4'].shared_choice_state?.phase
+    ).toBe('resolved');
+    expect(
+      result.current.experience?.stage_results['4'].shared_choice_state?.winningGameId
+    ).toBe('the_impostor');
+    expect(result.current.experience?.stage_results['4'].revealed).toBe(true);
+    await waitFor(() => {
+      expect(result.current.revealedPlans[PARTNER_ID]?.plan_text).toBe(
+        partnerPlan.plan_text
+      );
+    });
+  });
+
+  it('10. handleStage1SavePrivateNames sincroniza con servidor tras save_straik_stage_secret sin llamar a patch_straik_stage_result', async () => {
+    const initialExp = createInitialStraikExperience(MATCH_ID);
+    const localNextState = {
+      ...createInitialWordTetrisGameState(initialExp.seed, USER_ID, PARTNER_ID),
+      namedBy: { [USER_ID]: true },
+      phase: 'naming' as const,
+    };
+
+    // El servidor ya había registrado al compañero concurrentemente y al bloquear nuestro secreto promueve a `playing`
+    const serverUpdatedExp: StraikExperienceRow = {
+      ...initialExp,
+      stage_results: {
+        ...initialExp.stage_results,
+        '1': {
+          ...initialExp.stage_results['1'],
+          submitted_by: { [PARTNER_ID]: true, [USER_ID]: true },
+          game_state: {
+            namedBy: { [PARTNER_ID]: true, [USER_ID]: true },
+            phase: 'playing',
+          } as unknown as ReturnType<typeof createInitialWordTetrisGameState>,
+        },
+      },
+    };
+
+    const pieceNames = {
+      p0: 'Sol',
+      p1: 'Luna',
+      p2: 'Estrella',
+    };
+    let secretSaved = false;
+    const onShowSnackbar = vi.fn();
+
+    mockRpc.mockImplementation(async (fnName: string) => {
+      if (fnName === 'init_straik_experience') {
+        return { data: secretSaved ? serverUpdatedExp : initialExp, error: null };
+      }
+      if (fnName === 'get_own_straik_stage_secrets') {
+        return {
+          data: secretSaved
+            ? [
+                {
+                  match_id: MATCH_ID,
+                  stage_number: 1,
+                  user_id: USER_ID,
+                  secret_payload: { kind: 'stage1', pieceNames },
+                  is_locked: true,
+                  is_revealed: false,
+                  updated_at: '2026-05-02T12:00:00.000Z',
+                },
+              ]
+            : [],
+          error: null,
+        };
+      }
+      if (fnName === 'save_straik_stage_secret') {
+        secretSaved = true;
+        return {
+          data: {
+            match_id: MATCH_ID,
+            stage_number: 1,
+            user_id: USER_ID,
+            secret_payload: { kind: 'stage1', pieceNames },
+            is_locked: true,
+            is_revealed: false,
+            updated_at: '2026-05-02T12:00:00.000Z',
+          },
+          error: null,
+        };
+      }
+      throw new Error(`RPC inesperada: ${fnName}`);
+    });
+
+    const { result } = renderHook(() =>
+      useStraikExperience({
+        match: baseMatch,
+        currentUserId: USER_ID,
+        onShowSnackbar,
+      })
+    );
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    await act(async () => {
+      await result.current.handleStage1SavePrivateNames(
+        pieceNames,
+        localNextState
+      );
+    });
+
+    expect(mockRpc).toHaveBeenCalledWith('save_straik_stage_secret', {
+      p_match_id: MATCH_ID,
+      p_stage_number: 1,
+      p_secret_payload: { kind: 'stage1', pieceNames },
+      p_is_locked: true,
+    });
+    expect(mockRpc).not.toHaveBeenCalledWith(
+      'patch_straik_stage_result',
+      expect.anything()
+    );
+    expect(result.current.stage1GameState?.phase).toBe('playing');
+    expect(result.current.stage1GameState?.namedBy).toEqual({
+      [PARTNER_ID]: true,
+      [USER_ID]: true,
+    });
+    expect(result.current.stage1GameState?.pieceIds).toHaveLength(3);
+    expect(onShowSnackbar).toHaveBeenCalledWith(
+      '¡Ambos habéis nombrado las piezas! Comienza la partida sobre el tablero validado.'
+    );
+  });
 });
+
+

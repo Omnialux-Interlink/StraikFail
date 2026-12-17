@@ -1,3 +1,5 @@
+import { createMulberry32, hashStringToUint32 } from './randomUtils';
+
 export type GridCoord = readonly [number, number];
 
 export interface PolyominoDefinition {
@@ -300,25 +302,6 @@ const PIECE_SLOT_COLORS: readonly [string, string, string] = [
 export const BOARD_ROWS = 6;
 export const BOARD_COLS = 6;
 
-function hashStringUint32(input: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
-}
-
-function createMulberry32(seedInt: number): () => number {
-  let state = seedInt >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 export function coordKey(row: number, col: number): string {
   return `${row},${col}`;
 }
@@ -408,7 +391,7 @@ export function resolveMatchPolyominoes(
 export function selectDeterministicPieces(
   seed: string
 ): [PolyominoDefinition, PolyominoDefinition, PolyominoDefinition] {
-  const rng = createMulberry32(hashStringUint32(`pieces:${seed}`));
+  const rng = createMulberry32(hashStringToUint32(`pieces:${seed}`));
 
   const smallPool = POLYOMINO_REPERTOIRE.filter((p) => p.size <= 4);
   const mediumPool = POLYOMINO_REPERTOIRE.filter(
@@ -786,7 +769,7 @@ export function generateValidatedSolvableBoard(
   seed: string,
   pieces: readonly [PolyominoDefinition, PolyominoDefinition, PolyominoDefinition]
 ): WordTetrisBoard {
-  const rng = createMulberry32(hashStringUint32(`board:${seed}`));
+  const rng = createMulberry32(hashStringToUint32(`board:${seed}`));
   const orientationsByPiece = pieces.map((p) =>
     getUniquePieceOrientations(p.cells)
   );
