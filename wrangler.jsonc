@@ -5,6 +5,9 @@
   "name": "straikfail",
   "main": "worker/index.ts",
   "compatibility_date": "2025-05-01",
+  // Conserva las variables de ejecución configuradas en el panel de Cloudflare
+  // para que los despliegues automáticos desde GitHub no las eliminen ni sobrescriban.
+  "keep_vars": true,
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

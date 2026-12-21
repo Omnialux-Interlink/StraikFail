@@ -985,6 +985,7 @@ describe('Cloudflare Worker — Etapa 2: API segura y escalable de fotografías 
     );
     expect(wranglerRaw).toMatch(/"name"\s*:\s*"straikfail"/);
     expect(wranglerRaw).toMatch(/"main"\s*:\s*"worker\/index\.ts"/);
+    expect(wranglerRaw).toMatch(/"keep_vars"\s*:\s*true/);
     expect(wranglerRaw).toMatch(/"binding"\s*:\s*"PHOTOS_BUCKET"/);
     expect(wranglerRaw).toMatch(/"bucket_name"\s*:\s*"red-social-fotografias"/);
     expect(wranglerRaw).toMatch(/"run_worker_first"\s*:\s*\[\s*"\/api\/\*"\s*\]/);
