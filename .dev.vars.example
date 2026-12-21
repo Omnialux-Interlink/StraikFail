@@ -1,0 +1,23 @@
+# Variables y secretos exclusivos del servidor para desarrollo local con `wrangler dev`.
+# Copia este archivo a `.dev.vars` (ignorado por Git) y rellena tus valores reales.
+# En producción, configúralos en Cloudflare Dashboard -> Workers & Pages -> straikfail -> Settings -> Variables and Secrets
+# (NUNCA con prefijo VITE_ ni en el repositorio).
+
+# Verificación de JWT de usuarios y autorización de recompensas privadas en Supabase
+SUPABASE_URL="https://tu-proyecto.supabase.co"
+SUPABASE_ANON_KEY="tu-supabase-anon-key"
+
+# Opcional: solo si tu proyecto Supabase aún emite JWTs con HS256 y quieres verificación local 0 ms
+# (si tu proyecto usa claves asimétricas JWKS ES256/RS256, déjalo vacío).
+SUPABASE_JWT_SECRET=""
+
+# Configuración privada de Cloudflare R2 (bucket PRIVADO `red-social-fotografias`)
+# para firmar URLs temporales PUT (subida directa) y GET (fotografías privadas autorizadas).
+R2_ACCOUNT_ID="tu-cloudflare-account-id"
+R2_BUCKET_NAME="red-social-fotografias"
+R2_ACCESS_KEY_ID="tu-r2-s3-access-key-id"
+R2_SECRET_ACCESS_KEY="tu-r2-s3-secret-access-key"
+
+# Opcional: lista separada por comas de orígenes adicionales permitidos para CORS en /api/*
+# Por defecto ya están permitidos el mismo origen del Worker, https://straikfail.com y https://www.straikfail.com.
+ALLOWED_ORIGINS="https://straikfail.com,https://www.straikfail.com"

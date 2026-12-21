@@ -1,0 +1,23 @@
+{
+  // Conserva el nombre exacto de tu Worker en Cloudflare.
+  // Si en el panel de Cloudflare tu proyecto tiene otro slug, ajusta este campo
+  // para actualizar el Worker existente y mantener exactamente la misma URL.
+  "name": "straikfail",
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-05-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "r2_buckets": [
+    {
+      "binding": "PHOTOS_BUCKET",
+      "bucket_name": "red-social-fotografias"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}

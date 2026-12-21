@@ -1,0 +1,432 @@
+@import "tailwindcss";
+
+:root {
+  --font-display: 'Cormorant Garamond', Georgia, serif;
+  --font-ui: 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --bg-primary: #0F0F13;
+  --bg-surface: #1A1A24;
+  --bg-cell-inactive: #0B0B0F;
+  --bg-media: #14141C;
+  --bg-wildcard: #151824;
+  --bg-hover: #20202C;
+  --border-subtle: #2A2A35;
+
+  --bg-field: #0F0F13;
+  --bg-field-disabled: #0B0B0F;
+  --border-field: #2A2A35;
+  --border-field-hover: #424256;
+  --border-field-focus: #00E5FF;
+  --border-field-error: #FF007F;
+  --text-field: #FFFFFF;
+  --placeholder-field: #8B8B99;
+
+  --accent-cyan: #00E5FF;
+  --accent-pink: #FF007F;
+  --accent-violet: #A78BFA;
+
+  --text-primary: #FFFFFF;
+  --text-secondary: #8B8B99;
+  --text-tertiary-1: #E5E5F0;
+  --text-tertiary-2: #D1D1DC;
+  --text-tertiary-3: #B8B8C7;
+
+  --status-online: #34D399;
+  --status-online-text: #6EE7B7;
+  --status-online-bg: rgba(16, 185, 129, 0.15);
+  --status-online-glow: rgba(52, 211, 153, 0.85);
+
+  --status-danger-bg: #DC2626;
+  --status-danger-border: #EF4444;
+  --status-danger-text: #F87171;
+
+  --glow-cyan-soft: 0 0 12px rgba(0, 229, 255, 0.20);
+  --glow-cyan-strong: 0 0 22px rgba(0, 229, 255, 0.65);
+  --glow-pink-soft: 0 0 12px rgba(255, 0, 127, 0.22);
+  --glow-pink-strong: 0 0 22px rgba(255, 0, 127, 0.55);
+  --modal-backdrop: rgba(15, 15, 19, 0.92);
+
+  --ease-gothic: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-gothic: 180ms;
+}
+
+@layer base {
+  html,
+  body {
+    color-scheme: dark;
+    background-color: var(--bg-primary);
+    background-image: none;
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: 'Roboto Mono', monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-ui {
+  font-family: var(--font-ui);
+}
+
+.gothic-transition {
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Hover / focus-within reactivo acotado al SVG directo de GothicFrame */
+.gothic-interactive > .gothic-frame-svg > .gothic-frame-path {
+  transition:
+    fill 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    stroke 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gothic-btn-primary:hover:not(:disabled) > .gothic-frame-svg {
+  filter: drop-shadow(0 0 16px rgba(0, 229, 255, 0.65));
+}
+
+.gothic-btn-secondary:hover:not(:disabled) > .gothic-frame-svg > .gothic-frame-path {
+  fill: var(--bg-hover);
+  stroke: var(--accent-cyan);
+}
+
+.gothic-btn-tertiary:hover:not(:disabled) > .gothic-frame-svg > .gothic-frame-path {
+  stroke: var(--accent-cyan);
+}
+
+.gothic-btn-destructive:hover:not(:disabled) > .gothic-frame-svg {
+  filter: drop-shadow(0 0 16px rgba(255, 0, 127, 0.55));
+}
+
+.gothic-btn-danger:hover:not(:disabled) > .gothic-frame-svg {
+  filter: drop-shadow(0 0 14px rgba(239, 68, 68, 0.55));
+}
+
+/* Sistema centralizado y uniforme para todos los campos de formulario */
+.gothic-field > .gothic-frame-svg > .gothic-frame-path {
+  fill: var(--bg-field);
+  stroke: var(--border-field);
+  transition:
+    fill var(--duration-gothic) var(--ease-gothic),
+    stroke var(--duration-gothic) var(--ease-gothic);
+}
+
+.gothic-field:hover:not(:has(:disabled)) > .gothic-frame-svg > .gothic-frame-path {
+  stroke: var(--border-field-hover);
+}
+
+.gothic-field:focus-within > .gothic-frame-svg > .gothic-frame-path,
+.gothic-field:active:not(:has(:disabled)) > .gothic-frame-svg > .gothic-frame-path {
+  fill: var(--bg-field);
+  stroke: var(--border-field-focus);
+}
+
+.gothic-field:focus-within > .gothic-frame-svg {
+  filter: drop-shadow(0 0 10px rgba(0, 229, 255, 0.24));
+}
+
+.gothic-field:has([aria-invalid="true"]) > .gothic-frame-svg > .gothic-frame-path,
+.gothic-field:has(:user-invalid) > .gothic-frame-svg > .gothic-frame-path,
+.gothic-field-error > .gothic-frame-svg > .gothic-frame-path {
+  stroke: var(--border-field-error);
+}
+
+.gothic-field:has([aria-invalid="true"]) > .gothic-frame-svg,
+.gothic-field:has(:user-invalid) > .gothic-frame-svg,
+.gothic-field-error > .gothic-frame-svg {
+  filter: drop-shadow(0 0 10px rgba(255, 0, 127, 0.26));
+}
+
+.gothic-field:has(:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.gothic-field:has(:disabled) > .gothic-frame-svg > .gothic-frame-path {
+  fill: var(--bg-field-disabled);
+  stroke: var(--border-subtle);
+}
+
+input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="submit"]):not([type="button"]),
+textarea,
+select {
+  color-scheme: dark;
+  background-color: transparent;
+  color: var(--text-field);
+  -webkit-text-fill-color: var(--text-field);
+  caret-color: var(--accent-cyan);
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+
+.gothic-field input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.gothic-field textarea {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.gothic-field select option,
+select option {
+  background-color: var(--bg-field);
+  color: var(--text-field);
+}
+
+input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"])::placeholder,
+textarea::placeholder {
+  color: var(--placeholder-field);
+  -webkit-text-fill-color: var(--placeholder-field);
+  opacity: 1;
+}
+
+input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):disabled,
+textarea:disabled,
+select:disabled {
+  color: var(--text-secondary);
+  -webkit-text-fill-color: var(--text-secondary);
+  cursor: not-allowed;
+}
+
+/* Neutralización estricta de autocompletado del navegador (Chrome, Edge, Safari, Firefox y móvil) */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active,
+textarea:-webkit-autofill,
+textarea:-webkit-autofill:hover,
+textarea:-webkit-autofill:focus,
+textarea:-webkit-autofill:active,
+select:-webkit-autofill,
+select:-webkit-autofill:hover,
+select:-webkit-autofill:focus,
+select:-webkit-autofill:active,
+input:autofill,
+input:autofill:hover,
+input:autofill:focus,
+input:autofill:active,
+textarea:autofill,
+select:autofill {
+  -webkit-box-shadow: 0 0 0 1000px var(--bg-field) inset !important;
+  box-shadow: 0 0 0 1000px var(--bg-field) inset !important;
+  background-color: var(--bg-field) !important;
+  background-image: none !important;
+  color: var(--text-field) !important;
+  -webkit-text-fill-color: var(--text-field) !important;
+  caret-color: var(--accent-cyan) !important;
+  transition:
+    background-color 99999s ease-in-out 0s,
+    color 99999s ease-in-out 0s;
+}
+
+.gothic-modal-backdrop {
+  background-color: var(--modal-backdrop);
+  backdrop-filter: blur(4px);
+}
+
+/* Control deslizante geométrico de StraikFail (sin esquinas redondeadas genéricas) */
+input[type="range"].straik-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--border-subtle);
+  height: 5px;
+  clip-path: polygon(4px 0%, calc(100% - 4px) 0%, 100% 50%, calc(100% - 4px) 100%, 4px 100%, 0% 50%);
+  outline: none;
+}
+
+input[type="range"].straik-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+  background: var(--accent-cyan);
+  cursor: pointer;
+  filter: drop-shadow(0 0 10px rgba(0, 229, 255, 0.65));
+  border: none;
+  transition: filter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+input[type="range"].straik-slider::-webkit-slider-thumb:hover {
+  filter: drop-shadow(0 0 18px rgba(0, 229, 255, 0.9));
+}
+
+input[type="range"].straik-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+  background: var(--accent-cyan);
+  cursor: pointer;
+  border: none;
+}
+
+/* Scrollbar minimalista gótico sin bordes redondeados genéricos */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-primary);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-cyan);
+}
+
+/* Entrada limpia para tarjetas de Explorar (curva seca sin rebote) */
+@keyframes cardEnterFadeUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-card-enter {
+  animation: cardEnterFadeUp 180ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* Animaciones CSS puras (GPU: transform y opacity) para MatchCelebrationModal */
+@keyframes matchCardEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes matchCardEnterReduced {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes matchShockwaveCyan {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  6% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.3);
+  }
+}
+
+@keyframes matchShockwavePink {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  6% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+}
+
+@keyframes matchParticleFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -20px, 0);
+  }
+  15% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 102vh, 0);
+  }
+}
+
+@keyframes matchEqPulse {
+  0% {
+    transform: scaleY(0.2);
+  }
+  50% {
+    transform: scaleY(var(--eq-peak, 0.7));
+  }
+  100% {
+    transform: scaleY(0.28);
+  }
+}
+
+.match-celebration-card {
+  animation: matchCardEnter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.match-shockwave-cyan {
+  animation: matchShockwaveCyan 2.1s cubic-bezier(0.22, 1, 0.36, 1) var(--shockwave-delay, 0s) 3 both;
+  will-change: transform, opacity;
+}
+
+.match-shockwave-pink {
+  animation: matchShockwavePink 2.1s cubic-bezier(0.22, 1, 0.36, 1) 0.42s 3 both;
+  will-change: transform, opacity;
+}
+
+.match-particle-fall {
+  animation: matchParticleFall var(--particle-duration, 2.2s) linear var(--particle-delay, 0s) 2 both;
+  will-change: transform, opacity;
+}
+
+.match-eq-bar {
+  animation: matchEqPulse var(--eq-duration, 0.65s) ease-in-out 6 alternate both;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-card-enter {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .match-celebration-motion-only {
+    display: none;
+  }
+
+  .match-celebration-card {
+    animation: matchCardEnterReduced 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .match-eq-bar {
+    animation: none;
+    transform: scaleY(calc(var(--eq-peak, 0.7) * 0.7));
+  }
+}
+
